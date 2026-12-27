@@ -1,0 +1,195 @@
+# Video Plus tasks
+
+One lightweight, self-hosted app that replaces Plex, the Servarr apps, Tdarr, Synology Photos and an IPTV proxy. It covers movies, TV, anime, music, books, photos, games, adult media, YouTube and live TV.
+
+The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH.md).
+
+**How to use this list**
+
+- Tick a box when the task is merged and meets its "done when" line, if it has one.
+- Phases are in build order. Each one ends with something you can install and use.
+- Refer to tasks by id, for example "start F-03".
+
+**Rules for every task**
+
+- **Lightweight.** One program and one SQLite database. No required second container. Modules that are switched off use no memory and run no jobs. The limits are in F-02.
+- **Works like Servarr.** Same ideas and words: root folders, quality profiles, custom formats, monitored items, queue, history, activity.
+- **Easy.** A new user gets from install to playing a file without editing a config file.
+- **Your sources.** The app ships with no indexers, playlists or content. Users add their own.
+
+## Phase 0: Decisions and foundations
+
+- [ ] **F-01 Confirm the approach.** Recommended: build one new Go program with a Svelte web app and SQLite, and serve a Jellyfin-compatible API so existing Jellyfin apps can connect. *Done when:* the choice is recorded in `docs/`.
+- [ ] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
+- [ ] **F-03 Create the project skeleton.** Server, embedded web app, database migrations, settings, logging, background job queue and module on/off switches.
+- [ ] **F-04 Set up CI.** Build and test on Linux, Windows and macOS, for x64 and ARM64.
+- [ ] **F-05 Pick a licence and check reuse.** Jellyfin is GPL-2.0, Immich and RomM are AGPL-3.0, Whisparr is GPL-3.0 and Tdarr is closed. Decide the licence before copying any code.
+- [ ] **F-06 Define the shared library model.** One design for items, files, people, tags, collections and watch or read progress across every media type.
+- [ ] **F-07 Publish a documented API.** REST API with keys, webhooks and live updates, used by the web app and the mobile apps.
+- [ ] **F-08 Decide who can download releases.** This repository is private, so other people cannot reach its releases. Make it public, or publish releases somewhere else.
+
+## Phase 1: Install, accounts and playback
+
+### Installers and releases
+
+- [ ] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
+- [ ] **I-02 Windows installer** that runs as a service, with a tray icon.
+- [ ] **I-03 macOS app**, signed and notarised, for Apple silicon and Intel.
+- [ ] **I-04 Linux packages:** `.deb`, `.rpm`, a plain archive and a systemd service.
+- [ ] **I-05 Synology package (`.spk`) for DSM 7.** It must run as a non-root package user. DSM 7 warns on any package that is not from Synology, so document that step.
+- [ ] **I-06 Docker image** for x64 and ARM64, as the fallback for other NAS brands.
+- [ ] **I-07 In-app updates** with backup before upgrade and a way to roll back.
+- [ ] **I-08 First-run wizard:** create the admin, pick folders, choose modules, test playback.
+
+### Accounts and sign-in
+
+- [ ] **A-01 Local accounts** with admin, member, child and guest roles.
+- [ ] **A-02 Easy sign-in:** passkeys, QR or short-code sign-in for TVs, and PIN switching between profiles.
+- [ ] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
+- [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
+- [ ] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
+- [ ] **A-06 Remote access without port forwarding knowledge:** guided setup, automatic HTTPS and a connection test.
+- [ ] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
+
+### Library and playback (Plex features)
+
+- [ ] **P-01 Scan and match** movies and TV, watch folders for changes, and allow manual fixes.
+- [ ] **P-02 Metadata providers:** TMDB and TheTVDB with the attribution each requires, local NFO files and artwork.
+- [ ] **P-03 Streaming engine:** direct play first, then remux, then transcode with FFmpeg.
+- [ ] **P-04 Hardware transcoding:** Intel, NVIDIA, AMD, Apple and Synology models that support it, with HDR to SDR tone mapping.
+- [ ] **P-05 Web player:** subtitles, audio tracks, chapters, quality, speed, resume and preview thumbnails.
+- [ ] **P-06 Home screen:** continue watching, next up, recently added, recommendations and search across all media.
+- [ ] **P-07 Collections, playlists, watchlist, ratings and multiple versions** of a title.
+- [ ] **P-08 Skip intro and credits.**
+- [ ] **P-09 Offline downloads** to phones and tablets, with optional smaller copies.
+- [ ] **P-10 Watch together, casting (Chromecast, AirPlay) and DLNA.**
+- [ ] **P-11 Trailers, extras and theme music.**
+- [ ] **P-12 Parental controls** using age ratings and labels.
+- [ ] **P-13 Statistics:** who is watching, history and bandwidth, like Tautulli.
+- [ ] **P-14 Plex parity checklist.** List every feature on the Plex plans page and mark it done, planned or not wanted. The page's comparison table could not be read automatically, so check it by hand.
+
+## Phase 2: Servarr features in one place
+
+### Shared engine
+
+- [ ] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
+- [ ] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
+- [ ] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
+- [ ] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
+- [ ] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
+- [ ] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
+- [ ] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
+- [ ] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
+- [ ] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
+- [ ] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
+
+### Each app covered
+
+- [ ] **S-11 Movies (replaces Radarr).**
+- [ ] **S-12 TV (replaces Sonarr)**, with season packs and daily shows.
+- [ ] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
+- [ ] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
+- [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
+- [ ] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
+- [ ] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
+- [ ] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
+- [ ] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
+- [ ] **S-20 Cleanup (replaces Maintainerr and Decluttarr):** rules for watched or stale items and stuck downloads. Always preview before deleting.
+
+### Moving over and connecting
+
+- [ ] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
+- [ ] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
+- [ ] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
+- [ ] **S-24 Links to other platforms:** Trakt, Last.fm, Discord, Home Assistant, and keeping an existing Plex, Jellyfin or Emby server updated.
+
+## Phase 3: Mobile and TV apps
+
+- [ ] **M-01 Jellyfin-compatible API** so apps such as Swiftfin, Findroid and Infuse can play from the server before our own apps exist. *Done when:* each supported app passes a sign-in, browse, play and resume test.
+- [ ] **M-02 iPhone and iPad app:** browse, play, offline downloads, photo backup and server management.
+- [ ] **M-03 Android app** with the same features.
+- [ ] **M-04 TV apps:** Android TV and Google TV first, then Apple TV, then Samsung, LG and Roku.
+- [ ] **M-05 Installable web app** with notifications.
+- [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
+- [ ] **M-07 Other open protocols:** Subsonic for music apps and OPDS for reading apps.
+
+## Phase 4: Photos
+
+- [ ] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
+- [ ] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
+- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone.
+- [ ] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
+- [ ] **H-05 Plain-language search**, such as "dog on a beach".
+- [ ] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.
+- [ ] **H-07 Personal and shared spaces per account**, with partner sharing and shared albums.
+- [ ] **H-08 Albums:** manual, automatic by rule, memories, and upload request links.
+- [ ] **H-09 Find duplicates and similar shots,** with review before deleting.
+- [ ] **H-10 Import** from Synology Photos, Google Takeout, iCloud exports and Immich.
+- [ ] **H-11 Private map tiles.** Choose a map source that allows this use, and offer an offline option so photo locations are not sent to a third party.
+
+## Phase 5: Conversion and compression (Tdarr features)
+
+Tdarr's licence bans redistribution without written permission, so this is our own feature built on FFmpeg.
+
+- [ ] **T-01 Conversion rules:** choose the codec, quality, size limit, audio and subtitle tracks per library.
+- [ ] **T-02 Presets** such as "save space" and "plays everywhere", with a simple flow editor for advanced users.
+- [ ] **T-03 Safe replacement:** check the new file, compare quality and size, keep the original until it passes, and allow undo.
+- [ ] **T-04 Worker nodes** so other computers can share the work.
+- [ ] **T-05 Schedules and limits:** quiet hours, pause while someone is streaming, and CPU or GPU limits.
+- [ ] **T-06 Health check** that finds corrupt files and can request a replacement.
+- [ ] **T-07 Space saved dashboard.**
+- [ ] **T-08 Optional link to an existing Tdarr install** for people who already run it.
+
+## Phase 6: Live TV and IPTV
+
+- [ ] **L-01 Add sources** by M3U web address, M3U file or Xtream login.
+- [ ] **L-02 TV guide** from XMLTV, with automatic channel matching.
+- [ ] **L-03 Channel editor:** groups, order, logos, numbers, hiding and merging duplicates with fallback.
+- [ ] **L-04 Share lists.** Share a curated channel list with other users by link or subscription. Remove private logins from shared lists by default.
+- [ ] **L-05 Live player** with fast channel changes, pause, rewind and catch-up.
+- [ ] **L-06 Recording:** one-off and series, with optional ad skipping.
+- [ ] **L-07 Connection limits** per source and a dead channel check.
+- [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players.
+- [ ] **L-09 Aerial tuners** through HDHomeRun.
+
+## Phase 7: Books, games, YouTube and adult
+
+### Books, comics and audiobooks
+
+- [ ] **B-01 Library** for EPUB, PDF, CBZ, CBR and audiobook files.
+- [ ] **B-02 Readers:** ebook, comic and manga (including right to left), and an audiobook player with chapters and a sleep timer.
+- [ ] **B-03 Progress sync** across devices, including KOReader.
+- [ ] **B-04 Find and monitor** authors and series. Readarr was retired because its metadata broke, so support more than one source from the start.
+- [ ] **B-05 Send to an e-reader** by email.
+
+### Games
+
+- [ ] **G-01 Game library** with artwork and details from IGDB and similar sources.
+- [ ] **G-02 Play retro games in the browser** with saves that sync. Users supply their own games and BIOS files.
+- [ ] **G-03 Links to Steam, GOG, Epic and Playnite** to show owned games in one place.
+- [ ] **G-04 Monitor and organise** game files with the same engine as other media.
+
+### YouTube
+
+- [ ] **Y-01 Link channels and playlists,** with subscriptions and new video alerts.
+- [ ] **Y-02 Watch in the app** through the official embedded player.
+- [ ] **Y-03 Download with yt-dlp:** quality, audio only, subtitles, chapters and automatic channel rules. Off by default, with a notice about YouTube's terms and copyright.
+- [ ] **Y-04 Keep downloads working.** yt-dlp now needs a JavaScript runtime such as Deno for YouTube. Install both only when this module is on, and update them separately from the app.
+- [ ] **Y-05 Keep or delete rules,** such as "last 20 videos" or "delete after watching".
+
+### Adult
+
+- [ ] **X-01 Off by default,** enabled by an admin and allowed per account, behind a separate PIN.
+- [ ] **X-02 Fully separate** from home screens, search, history, notifications and recommendations for everyone else.
+- [ ] **X-03 Scenes, performers and studios,** matched through StashDB and similar databases. TMDB's terms do not allow its data to be used with pornographic content.
+- [ ] **X-04 Monitor and organise** scenes and studios, as Whisparr does.
+
+## Phase 8: Polish and launch
+
+- [ ] **Z-01 Backup and restore** of the whole app in one file.
+- [ ] **Z-02 Health page** that explains each problem and offers a fix.
+- [ ] **Z-03 Plugins** for extra metadata sources, indexers and notifications.
+- [ ] **Z-04 Accessibility and translations.**
+- [ ] **Z-05 Large library test:** 100,000 items and 500,000 photos within the F-02 limits.
+- [ ] **Z-06 Security review** before the first public release.
+- [ ] **Z-07 User guide** with an install page for each platform and "coming from Plex or Sonarr" guides.
