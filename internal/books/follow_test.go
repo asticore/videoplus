@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -63,5 +65,23 @@ func TestBookSources(t *testing.T) {
 	got, err := lookup(context.Background(), nil, "Frank Herbert")
 	if err != nil || len(got) != 2 {
 		t.Error(got, err)
+	}
+}
+
+func TestOwnedAndDownloaded(t *testing.T) {
+	units := []arr.Unit{{Title: "Dune"}, {Title: "Dune Messiah"}}
+	if u := adopt(units, arr.Item{Title: "dune messiah"}); u == nil || u.Title != "Dune Messiah" {
+		t.Fatal(u)
+	}
+	bad := filepath.Join(t.TempDir(), "x.epub")
+	if err := os.WriteFile(bad, []byte("not a zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readBook(context.Background(), nil, bad); err == nil {
+		t.Error("a damaged book passed")
+	}
+	look, err := readAudio(context.Background(), nil, filepath.Join("Book", "CD2", "01.mp3"))
+	if err != nil || look.Quality != "MP3" || look.Tokens["part"] != "CD2 01" {
+		t.Fatal(look, err)
 	}
 }

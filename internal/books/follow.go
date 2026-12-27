@@ -5,24 +5,31 @@ package books
 // A followed title is an author or a series, and its units are their books.
 
 import (
+	"archive/zip"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
 	"net/http"
 	"net/url"
+	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/asticore/videoplus/internal/arr"
 	"github.com/asticore/videoplus/internal/arr/indexer"
 	"github.com/asticore/videoplus/internal/arr/release"
+	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/httpx"
+	"github.com/asticore/videoplus/internal/media"
 )
 
 // The sources, replaced in tests. There are several so that one breaking, as
@@ -40,7 +47,7 @@ var (
 // profiles leave the first step refused.
 var (
 	bookQualities  = qualities("Unreadable", release.Unknown, "PDF", "CBR", "CBZ", "EPUB")
-	audioQualities = qualities("Unreadable", release.Unknown, "MP3", "FLAC", "M4A", "M4B")
+	audioQualities = qualities("Unreadable", release.Unknown, "MP3", "OGG", "OPUS", "FLAC", "M4A", "M4B")
 )
 
 func qualities(names ...string) []release.Quality {
@@ -52,8 +59,17 @@ func qualities(names ...string) []release.Quality {
 }
 
 func init() {
-	arr.RegisterKind(followKind("books", "Books", "book", []int{7000}, bookQualities, bookTypes))
-	arr.RegisterKind(followKind("audiobooks", "Audiobooks", "audiobook", []int{3030}, audioQualities, audioTypes))
+	text := followKind("books", "Books", "book", []int{7000}, bookQualities, bookTypes)
+	text.Verb, text.Read = "read", readBook
+	text.Naming = arr.Naming{Folder: "{Title}", File: "{Title} - {Unit Title}"}
+	arr.RegisterKind(text)
+
+	// An audiobook can be a folder of tracks, which keep their names.
+	audio := followKind("audiobooks", "Audiobooks", "audiobook", []int{3030}, audioQualities, audioTypes)
+	audio.Verb, audio.Read, audio.Many = "play", readAudio, true
+	audio.FileTokens = map[string]any{"part": "01"}
+	audio.Naming = arr.Naming{Folder: "{Title}", Season: "{Unit Title}", File: "{Part}"}
+	arr.RegisterKind(audio)
 }
 
 func followKind(id, name, one string, categories []int, q []release.Quality, extensions []string) arr.Kind {
@@ -63,10 +79,94 @@ func followKind(id, name, one string, categories []int, q []release.Quality, ext
 		Categories: categories, Qualities: q, Extensions: extensions,
 		Parse: parse, ParseFile: parse,
 		Lookup: lookup, Fetch: fetch, Queries: queries, Match: match,
-		// TODO: adopt books already in the library, once the engine passes titles.
-		Adopt:  func([]arr.Unit, string, int, int) *arr.Unit { return nil },
-		Naming: arr.Naming{Folder: "{Title}", File: "{Title} - {Unit Title}"},
+		Adopt: adopt, ByName: true, By: owner,
 	}
+}
+
+func extQuality(file string) string {
+	return strings.ToUpper(strings.TrimPrefix(path.Ext(filepath.ToSlash(file)), "."))
+}
+
+// readBook checks that a downloaded book opens, which FFmpeg can't tell.
+func readBook(_ context.Context, _ *arr.Service, full string) (arr.Look, error) {
+	look := arr.Look{Quality: extQuality(full)}
+	if look.Quality != "EPUB" && look.Quality != "CBZ" {
+		return look, nil
+	}
+	z, err := zip.OpenReader(full)
+	if err != nil {
+		return look, err
+	}
+	defer z.Close()
+	a := archive{Reader: &z.Reader}
+	if look.Quality == "EPUB" {
+		_, err = readEPUB(a)
+	} else if len(pageNames(zipNames(a))) == 0 {
+		err = errors.New("there are no pictures in it")
+	}
+	return look, err
+}
+
+func readAudio(ctx context.Context, s *arr.Service, full string) (arr.Look, error) {
+	// Discs often repeat track names, so the disc is part of the name.
+	part := release.Base(filepath.ToSlash(full))
+	if dir := filepath.Base(filepath.Dir(full)); discFolder.MatchString(dir) {
+		part = dir + " " + part
+	}
+	look := arr.Look{Quality: extQuality(full), Tokens: map[string]any{"part": part}}
+	if s == nil {
+		return look, nil
+	}
+	if _, err := s.Probe(ctx, full); err != nil && !errors.Is(err, media.ErrNoFFmpeg) {
+		return look, err
+	}
+	return look, nil
+}
+
+// adopt finds the followed book that a book in the library is.
+func adopt(units []arr.Unit, item arr.Item) *arr.Unit {
+	i := slices.IndexFunc(units, func(u arr.Unit) bool { return release.Key(u.Title) == release.Key(item.Title) })
+	if i < 0 {
+		return nil
+	}
+	return &units[i]
+}
+
+// nameKey is the same for "Herbert, Frank" and "Frank Herbert".
+func nameKey(name string) string {
+	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	slices.Sort(words)
+	return strings.Join(words, " ")
+}
+
+// owner says which followed title a library book belongs under: its author,
+// or a followed series that lists it by that author.
+func owner(ctx context.Context, q db.Querier, item int64) (string, error) {
+	var by, title string
+	err := q.QueryRowContext(ctx, `SELECT m.author, i.title FROM books_meta m JOIN items i ON i.id = m.item_id WHERE i.id = ?`, item).Scan(&by, &title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT t.title, u.title, coalesce(json_extract(u.extra, '$.author'), '') FROM arr_titles t
+		JOIN arr_title_ids d ON d.title_id = t.id AND d.source = 'wikidata' JOIN arr_units u ON u.title_id = t.id
+		WHERE t.kind IN ('books', 'audiobooks')`)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var series, book, writer string
+		if err := rows.Scan(&series, &book, &writer); err != nil {
+			return "", err
+		}
+		if release.Key(book) == release.Key(title) && nameKey(writer) == nameKey(by) {
+			return series, nil
+		}
+	}
+	return by, rows.Err()
 }
 
 func getJSON(ctx context.Context, address string, query url.Values, out any) error {
