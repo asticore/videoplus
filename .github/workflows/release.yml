@@ -3,7 +3,7 @@
 name: Release
 on:
   push:
-    branches: ["**"]
+    branches: [main, claude/project-thread-ywvboh]
     tags: ["v*"]
     paths: ["packaging/**", ".github/workflows/release.yml", "cmd/videoplus/service_*", "cmd/videoplus-tray/**"]
   workflow_dispatch:
