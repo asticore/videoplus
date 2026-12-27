@@ -22,8 +22,8 @@ type Config struct {
 	Protocol indexer.Protocol `json:"protocol"`
 	URL      string           `json:"url"`
 	Username string           `json:"username"`
-	Password string           `json:"password"`
-	APIKey   string           `json:"apiKey"`
+	Password string           `json:"password" secret:"1"`
+	APIKey   string           `json:"apiKey" secret:"1"`
 	Category string           `json:"category"`
 	Priority int              `json:"priority"` // 1 is tried first
 	Enabled  bool             `json:"enabled"`

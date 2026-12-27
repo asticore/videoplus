@@ -152,6 +152,16 @@ func ParseQuality(name string) Quality {
 	return PickQuality(src, res, mod)
 }
 
+// HasSource reports whether a name says where the video came from.
+func HasSource(name string) bool {
+	for _, s := range sources {
+		if s.re.MatchString(name) {
+			return true
+		}
+	}
+	return remux.MatchString(name)
+}
+
 func parseResolution(name string) int {
 	if m := resolution.FindStringSubmatch(name); m != nil {
 		if n, err := strconv.Atoi(m[1]); err == nil {

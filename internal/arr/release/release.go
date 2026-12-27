@@ -245,7 +245,7 @@ func Parse(raw string) Release {
 	if m := version.FindStringSubmatch(s); m != nil {
 		r.Revision, _ = strconv.Atoi(m[1])
 	}
-	if realRE.MatchString(s[min(cut, len(s)):]) {
+	if realRE.MatchString(strings.TrimSuffix(s[min(cut, len(s)):], r.Group)) {
 		r.Revision++
 	}
 	rest := s[min(cut, len(s)):]

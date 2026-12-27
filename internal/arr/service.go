@@ -1,0 +1,357 @@
+// Package arr finds, downloads, renames and sorts media, the way Sonarr, Radarr
+// and Prowlarr do.
+//
+// One engine serves every kind of media. This package registers movies and TV.
+// Another package adds a kind by calling RegisterKind from an init function
+// with a Kind that says how names are read, where details come from, and what
+// to ask an indexer. Queue, history, profiles, naming, the recycle bin and the
+// web pages then work for it without more code. The kind's ID has to be the ID
+// of a library kind.
+package arr
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/asticore/videoplus/internal/auth"
+	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/events"
+	"github.com/asticore/videoplus/internal/jobs"
+	"github.com/asticore/videoplus/internal/library"
+	"github.com/asticore/videoplus/internal/media"
+	"github.com/asticore/videoplus/internal/module"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Module is the Servarr part of Video Plus.
+var Module = module.Module{
+	ID:          "arr",
+	Name:        "Find and download",
+	Description: "Follow movies and shows, download them, and sort them into your library.",
+	Migrations:  sub(),
+	Init:        initModule,
+}
+
+func sub() fs.FS {
+	f, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		panic(err) // the folder is embedded above
+	}
+	return f
+}
+
+// Service is the engine.
+type Service struct {
+	db    *sql.DB
+	log   *slog.Logger
+	hub   *events.Hub
+	jobs  *jobs.Queue
+	lib   *library.Service
+	media *media.Tools
+	auth  *auth.Service
+	data  string // our data folder
+	http  *http.Client
+
+	services
+
+	kick chan struct{} // look at the queue now
+
+	mu         sync.Mutex
+	clientDown map[int64]down
+	searches   map[string]*Candidate // what a person was shown, by id
+	searchAge  []string
+}
+
+// services are the web services used. Tests point them elsewhere.
+type services struct{ tmdbAPI, tvmazeAPI, telegramAPI, pushoverAPI string }
+
+var online = services{"https://api.themoviedb.org/3", "https://api.tvmaze.com", "https://api.telegram.org", "https://api.pushover.net"}
+
+// Shorter in tests.
+var pollEvery, settle = 20 * time.Second, 3 * time.Second
+
+func newService(d module.Deps) *Service {
+	return &Service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, media: d.Media, auth: d.Auth, data: d.Config.DataDir, http: &http.Client{Timeout: 30 * time.Second},
+		services: online,
+		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}}
+}
+
+func initModule(d module.Deps) (module.Parts, error) {
+	s := newService(d)
+	return module.Parts{
+		Jobs: map[string]jobs.Handler{
+			"arr.search":  {MaxAttempts: 2, Run: s.runSearch},
+			"arr.import":  {MaxAttempts: 1, Run: s.runImport},
+			"arr.refresh": {MaxAttempts: 2, Run: s.runRefresh},
+		},
+		Routes: s.routes(),
+		Run:    s.run,
+	}, nil
+}
+
+func (s *Service) wake() {
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+}
+
+// setup makes the profiles of a new install.
+func (s *Service) setup(ctx context.Context) error {
+	have, err := profiles.list(ctx, s.db)
+	if err != nil {
+		return err
+	}
+	for _, k := range kinds {
+		found := false
+		for _, p := range have {
+			found = found || p.Kind == k.ID
+		}
+		if found {
+			continue
+		}
+		for _, p := range starters(k) {
+			if err := checkProfile(ctx, s, &p); err != nil {
+				return err
+			}
+			if err := profiles.save(ctx, s.db, &p); err != nil {
+				return err
+			}
+		}
+	}
+	// What was being imported when the server stopped starts over.
+	if _, err := s.db.ExecContext(ctx, `UPDATE arr_grabs SET state = 'queued' WHERE state = 'importing' AND NOT EXISTS
+		(SELECT 1 FROM jobs j WHERE j.kind = 'arr.import' AND j.status IN ('queued', 'running') AND json_extract(j.payload, '$.grab') = arr_grabs.id)`); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) run(ctx context.Context) error {
+	if err := s.setup(ctx); err != nil {
+		return err
+	}
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() { defer wg.Done(); s.watchLibrary(ctx) }()
+	go func() { defer wg.Done(); s.watchQueue(ctx) }()
+	go func() { defer wg.Done(); s.clock(ctx) }()
+	wg.Wait()
+	return nil
+}
+
+// try runs a step of the background work and logs what goes wrong.
+func (s *Service) try(ctx context.Context, what string, f func(context.Context) error) {
+	if ctx.Err() != nil {
+		return
+	}
+	if err := f(ctx); err != nil && ctx.Err() == nil {
+		s.log.Error("could not "+what, "error", err)
+	}
+}
+
+func (s *Service) watchLibrary(ctx context.Context) {
+	ch, cancel := s.hub.Subscribe()
+	defer cancel()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case e := <-ch:
+			switch e.Type {
+			case "library.scanned":
+				data, _ := e.Data.(map[string]int64)
+				lib := data["libraryId"]
+				s.try(ctx, "look for removed files", func(ctx context.Context) error { return s.lost(ctx, lib) })
+				s.try(ctx, "match files to titles", func(ctx context.Context) error { return s.adopt(ctx, lib, 0) })
+			case "library.replace":
+				s.try(ctx, "replace a file", func(ctx context.Context) error { return s.replace(ctx, e.Data) })
+			}
+		}
+	}
+}
+
+func (s *Service) watchQueue(ctx context.Context) {
+	for {
+		wait := 15 * time.Minute // nothing to follow
+		s.try(ctx, "read the download programs", func(ctx context.Context) error {
+			busy, err := s.poll(ctx)
+			if busy || err != nil {
+				wait = pollEvery
+			}
+			return err
+		})
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.kick:
+			select { // give the program a moment
+			case <-ctx.Done():
+				return
+			case <-time.After(settle):
+			}
+		case <-time.After(wait):
+		}
+	}
+}
+
+// clock does what is due, once a minute.
+func (s *Service) clock(ctx context.Context) {
+	due := map[string]time.Time{}
+	every := func(name string, d time.Duration, f func(context.Context) error) {
+		last, err := s.lastRun(ctx, name)
+		if err != nil || d == 0 || time.Since(last) < d || time.Now().Before(due[name]) {
+			return
+		}
+		due[name] = time.Now().Add(min(d, 10*time.Minute)) // not at once again after an error
+		s.try(ctx, name, func(ctx context.Context) error {
+			if err := f(ctx); err != nil {
+				return err
+			}
+			return s.markRun(ctx, name)
+		})
+	}
+	for {
+		conf, err := s.Settings(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.log.Error("could not read the settings", "error", err)
+		}
+		if err == nil {
+			every("check for new releases", time.Duration(conf.RSSMinutes)*time.Minute, s.rss)
+			every("take delayed releases", time.Minute, s.releasePending)
+			every("refresh titles", time.Hour, s.refreshDue)
+			every("search for what is missing", 6*time.Hour, s.searchMissing)
+			every("tidy up", 24*time.Hour, s.tidy)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Minute):
+		}
+	}
+}
+
+func (s *Service) lastRun(ctx context.Context, name string) (time.Time, error) {
+	var at int64
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key = ?), 0)`, "arr.run."+name).Scan(&at)
+	return time.UnixMilli(at), err
+}
+
+func (s *Service) markRun(ctx context.Context, name string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, "arr.run."+name, db.Now())
+	return err
+}
+
+// searchMissing looks for a few wanted units that have waited longest. New
+// releases come in by themselves, so this only fills gaps.
+func (s *Service) searchMissing(ctx context.Context) error {
+	list, err := indexers.list(ctx, s.db)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id FROM arr_titles t JOIN arr_units u ON u.title_id = t.id
+		WHERE t.monitored = 1 AND u.monitored = 1 AND u.file_id IS NULL AND u.released <> '' AND u.released <= date('now') AND u.searched_at < ?
+		GROUP BY t.id ORDER BY min(u.searched_at) LIMIT 10`, db.Now()-7*86_400_000)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.QueueSearch(ctx, id, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) tidy(ctx context.Context) error {
+	conf, err := s.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM arr_indexer_log WHERE at < ?`, db.Now()-90*86_400_000); err != nil {
+		return err
+	}
+	return s.emptyRecycled(ctx, db.Now()-int64(max(1, conf.RecycleDays))*86_400_000)
+}
+
+// replace looks for another release of a file that turned out to be damaged.
+func (s *Service) replace(ctx context.Context, data any) error {
+	raw, err := decode[struct {
+		FileID int64  `json:"fileId"`
+		Reason string `json:"reason"`
+	}](toJSON(data))
+	if err != nil {
+		return err
+	}
+	var id int64
+	err = s.db.QueryRowContext(ctx, `SELECT a.id FROM files c JOIN arr_files a ON a.node_id = c.node_id AND a.root = c.root AND a.rel = c.rel WHERE c.id = ?`, raw.FileID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return nil // not something we follow
+	}
+	if err != nil {
+		return err
+	}
+	f, err := scanFile(s.db.QueryRowContext(ctx, `SELECT `+fileColumns+` FROM arr_files f WHERE f.id = ?`, id))
+	if err != nil {
+		return err
+	}
+	return s.replaceFile(ctx, f, raw.Reason)
+}
+
+// replaceFile blocks the release a file came from and looks for another. The
+// file stays until the new one is there.
+func (s *Service) replaceFile(ctx context.Context, f File, why string) error {
+	t, err := s.Title(ctx, f.TitleID)
+	if err != nil {
+		return err
+	}
+	if why == "" {
+		why = "The file is damaged"
+	}
+	if f.Hash != "" || f.Scene != "" {
+		if err := s.block(ctx, t.ID, Pick{Name: f.Scene, Hash: f.Hash}, why); err != nil {
+			return err
+		}
+	}
+	units, err := s.unitsBare(ctx, s.db, t.ID)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for _, u := range units {
+		if u.FileID != nil && *u.FileID == f.ID {
+			ids = append(ids, u.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	// A quality of Unknown lets any allowed release take its place.
+	if _, err := s.db.ExecContext(ctx, `UPDATE arr_files SET quality = 'Unknown', revision = 1, hash = '' WHERE id = ?`, f.ID); err != nil {
+		return err
+	}
+	if err := s.note(ctx, s.db, "failed", t, pickUnits(units, ids), f.Scene, map[string]any{"reason": sentenceText(why)}); err != nil {
+		return err
+	}
+	return s.QueueSearch(ctx, t.ID, ids)
+}

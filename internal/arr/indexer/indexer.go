@@ -33,13 +33,13 @@ type Config struct {
 	Name       string   `json:"name"`
 	Protocol   Protocol `json:"protocol"` // torrent for Torznab, usenet for Newznab
 	URL        string   `json:"url"`      // up to and including /api
-	APIKey     string   `json:"apiKey"`
+	APIKey     string   `json:"apiKey" secret:"1"`
 	Categories []int    `json:"categories"` // empty means the usual ones
 	Priority   int      `json:"priority"`   // 1 is tried first, 50 last
 	Enabled    bool     `json:"enabled"`
 	RSS        bool     `json:"rss"`    // check for new releases
 	Search     bool     `json:"search"` // use for searches
-	Proxy      string   `json:"proxy"`
+	Proxy      string   `json:"proxy" secret:"1"`
 	// QueryLimit and GrabLimit are per 24 hours. 0 means no limit.
 	QueryLimit int      `json:"queryLimit"`
 	GrabLimit  int      `json:"grabLimit"`
