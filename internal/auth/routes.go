@@ -88,12 +88,24 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Body(w, r, &in); err != nil {
 		return err
 	}
+	return s.FirstRun(r, in.SetupCode, func() error {
+		u, err := s.Create(r.Context(), UserInput{Name: in.Name, Password: in.Password, Role: RoleAdmin, AllLibraries: true})
+		if err != nil {
+			return err
+		}
+		return s.signIn(w, r, u, in.Device)
+	})
+}
+
+// FirstRun runs do while no account exists. The visitor must be on the local
+// network or know the setup code.
+func (s *Service) FirstRun(r *http.Request, code string, do func() error) error {
 	if !local(r) {
 		ip := "setup:" + clientIP(r)
 		if s.blocked(ip) {
 			return httpx.TooMany("Too many attempts. Wait 15 minutes and try again.")
 		}
-		if subtle.ConstantTimeCompare([]byte(in.SetupCode), []byte(s.setupCode)) != 1 {
+		if subtle.ConstantTimeCompare([]byte(code), []byte(s.setupCode)) != 1 {
 			s.fail(ip)
 			return httpx.Forbidden("Enter the setup code from the server log. It is needed because you are not on the same network as the server.")
 		}
@@ -107,11 +119,7 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) error {
 	if !first {
 		return httpx.Conflict("Video Plus is already set up. Sign in instead.")
 	}
-	u, err := s.Create(r.Context(), UserInput{Name: in.Name, Password: in.Password, Role: RoleAdmin, AllLibraries: true})
-	if err != nil {
-		return err
-	}
-	return s.signIn(w, r, u, in.Device)
+	return do()
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) error {

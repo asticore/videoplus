@@ -128,7 +128,7 @@ type Hello struct {
 	Version  string `json:"version"`
 	Storage  bool   `json:"storage"` // shares folders
 	Worker   bool   `json:"worker"`  // converts files
-	Changes  bool   `json:"changes"` // lets converted files be saved in its folders
+	Changes  bool   `json:"changes"` // lets converted files replace the ones in its folders
 }
 
 type welcome struct {

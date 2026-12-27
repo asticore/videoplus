@@ -11,6 +11,33 @@
   let error = $state('')
   let busy = $state(false)
 
+  let joining = $state(false)
+  let link = $state('')
+
+  async function join(e: Event) {
+    e.preventDefault()
+    busy = true
+    error = ''
+    try {
+      const { key } = await api<{ key: string }>('POST', '/api/setup/join', { link, setupCode })
+      // The program restarts as a joined computer, with its own page here.
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 500))
+        const status = await fetch('/api/status').then((r) => r.json()).catch(() => null)
+        if (status?.joined) {
+          window.location.hash = key
+          window.location.reload()
+          return
+        }
+      }
+      error = 'Video Plus did not come back. Reload this page to see what happened.'
+    } catch (e) {
+      error = message(e)
+      if (e instanceof ApiError && e.status === 403) askCode = true
+    }
+    busy = false
+  }
+
   async function create(e: Event) {
     e.preventDefault()
     busy = true
@@ -27,7 +54,17 @@
 
 <main>
   <div class="panel stack">
-    {#if !app.user}
+    {#if !app.user && joining}
+      <form class="stack" onsubmit={join}>
+        <h1>Add this computer to someone's server</h1>
+        <p class="muted">It can share folders with that server, or convert files for it. Ask the server's owner for a join link: they find it under Settings, Computers.</p>
+        <label>Join link<input bind:value={link} autocomplete="off" required placeholder="https://media.example.com/join/…" /></label>
+        {#if askCode}<label>Setup code<input bind:value={setupCode} autocomplete="off" required /></label>{/if}
+        {#if error}<p class="error" role="alert">{error}</p>{/if}
+        <button class="primary" disabled={busy}>{busy ? 'Connecting…' : 'Continue'}</button>
+        <button type="button" class="quiet" disabled={busy} onclick={() => { joining = false; error = '' }}>Set up my own server instead</button>
+      </form>
+    {:else if !app.user}
       <form class="stack" onsubmit={create}>
         <p class="muted">Step 1 of 2</p>
         <h1>Create your account</h1>
@@ -37,6 +74,7 @@
         {#if askCode}<label>Setup code<input bind:value={setupCode} autocomplete="off" required /></label>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <button class="primary" disabled={busy}>Create account</button>
+        <button type="button" class="quiet" onclick={() => { joining = true; error = '' }}>Add this computer to someone's server</button>
       </form>
     {:else}
       <p class="muted">Step 2 of 2</p>

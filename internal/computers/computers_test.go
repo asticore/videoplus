@@ -375,7 +375,7 @@ func TestConvertAcrossComputers(t *testing.T) {
 		{"worker, files on the main host", fast, at(here, local, "in.mkv"), at(here, local, "a.mkv")},
 		{"worker, files on another computer", fast, at(nas, storage, "in.mkv"), at(nas, storage, "b.mkv")},
 		{"worker, from one computer to the main host", fast, at(ro, readOnly, "in.mkv"), at(here, local, "c.mp4")},
-		{"a computer's own files", nas, at(nas, storage, "in.mkv"), at(nas, storage, "d.mkv")},
+		{"a computer's own files", nas, at(nas, storage, "in.mkv"), at(nas, storage, ".videoplus-new-1.mkv")},
 		{"main host, files on another computer", here, at(nas, storage, "in.mkv"), at(nas, storage, "e.mkv")},
 		{"main host, own files", here, at(here, local, "in.mkv"), at(here, local, "f.mkv")},
 	} {
@@ -410,10 +410,57 @@ func TestConvertAcrossComputers(t *testing.T) {
 		t.Errorf("cancelled: %v", err)
 	}
 	for _, d := range []string{local, storage, readOnly} {
-		left, _ := filepath.Glob(filepath.Join(d, ".videoplus-*"))
+		left, _ := filepath.Glob(filepath.Join(d, ".videoplus-.*"))
 		more, _ := filepath.Glob(filepath.Join(d, "[xy].mkv"))
 		if len(left)+len(more) > 0 {
 			t.Errorf("left behind: %v %v", left, more)
+		}
+	}
+}
+
+func TestReplaceFiles(t *testing.T) {
+	h := start(t)
+	open, closed := folder(t), folder(t)
+	for _, d := range []string{open, closed} {
+		write(t, "old", d, "sub", "Film.mkv")
+		write(t, "new", d, "sub", ".videoplus-new-1.mkv")
+	}
+	a, _ := h.join(nodes.AgentInput{Name: "Open", Folders: []string{open}, Changes: true})
+	b, _ := h.join(nodes.AgentInput{Name: "Closed", Folders: []string{closed}})
+	type replacer interface {
+		Rename(ctx context.Context, root, from, to string) error
+		Remove(ctx context.Context, root, rel string) error
+	}
+	get := func(id int64) replacer {
+		n, err := h.nodes.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n.(replacer)
+	}
+	ctx := t.Context()
+	const film, fresh, aside = "sub/Film.mkv", "sub/.videoplus-new-1.mkv", "sub/.videoplus-old-1.mkv"
+	for _, err := range []error{get(b).Rename(ctx, closed, film, aside), get(b).Remove(ctx, closed, fresh)} {
+		if err == nil || !strings.Contains(err.Error(), "not allowed changes") {
+			t.Errorf("without permission: %v", err)
+		}
+	}
+	for id, root := range map[int64]string{a: open, nodes.LocalID: closed} { // the main host reads its own disk
+		n := get(id)
+		for _, bad := range [][2]string{{fresh, film}, {film, "sub/Other.mkv"}, {film, ".videoplus-old-1.mkv"}, {film, "sub/.videoplus-old-1.sh"}, {"sub", ".videoplus-sub"}, {"sub/none.mkv", aside}, {"../x.mkv", "../.videoplus-x.mkv"}} {
+			if n.Rename(ctx, root, bad[0], bad[1]) == nil {
+				t.Errorf("node %d renamed %v", id, bad)
+			}
+		}
+		if n.Remove(ctx, root, film) == nil {
+			t.Errorf("node %d removed a normal file", id)
+		}
+		if err := errors.Join(n.Rename(ctx, root, film, aside), n.Rename(ctx, root, fresh, film), n.Remove(ctx, root, aside)); err != nil {
+			t.Fatalf("node %d: %v", id, err)
+		}
+		left, _ := os.ReadDir(filepath.Join(root, "sub"))
+		if got, _ := os.ReadFile(filepath.Join(root, "sub", "Film.mkv")); string(got) != "new" || len(left) != 1 {
+			t.Errorf("node %d: film is %q with %d files", id, got, len(left))
 		}
 	}
 }

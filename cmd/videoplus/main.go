@@ -13,7 +13,9 @@ import (
 
 	_ "github.com/asticore/videoplus/internal/all"
 	"github.com/asticore/videoplus/internal/config"
+	"github.com/asticore/videoplus/internal/media"
 	"github.com/asticore/videoplus/internal/module"
+	"github.com/asticore/videoplus/internal/nodes"
 	"github.com/asticore/videoplus/internal/server"
 )
 
@@ -54,9 +56,33 @@ func run(ctx context.Context, args []string) error {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
-	s, err := server.New(ctx, cfg, log, module.All())
-	if err != nil {
-		return err
+	// The first-run page can switch between being a main server and belonging to
+	// another one, so this can go round more than once.
+	for ctx.Err() == nil {
+		a, err := nodes.NewAgent(cfg.DataDir, server.Version, media.New(cfg.FFmpeg, cfg.FFprobe), log)
+		if err != nil {
+			return err
+		}
+		s, err := server.New(ctx, cfg, log, module.All())
+		if err != nil {
+			return err
+		}
+		if a.Status().Joined {
+			first, err := s.NeedsSetup(ctx)
+			if err != nil {
+				return errors.Join(err, s.Close())
+			}
+			if first {
+				if err := errors.Join(s.Close(), a.Serve(ctx, cfg.Addr)); err != nil {
+					return err
+				}
+				continue
+			}
+			log.Warn("this computer has its own accounts, so it does not connect to the other server in joined.json")
+		}
+		if err := errors.Join(s.Run(ctx), s.Close()); !errors.Is(err, server.ErrJoined) {
+			return err
+		}
 	}
-	return errors.Join(s.Run(ctx), s.Close())
+	return nil
 }

@@ -24,7 +24,7 @@ type Computer struct {
 	Paused     bool   `json:"paused"`
 	Storage    bool   `json:"storage"` // shares folders
 	Worker     bool   `json:"worker"`  // converts files
-	Changes    bool   `json:"changes"` // converted files can be saved in its folders
+	Changes    bool   `json:"changes"` // converted files can replace the ones in its folders
 	Platform   string `json:"platform"`
 	Version    string `json:"version"`
 	LastSeenAt *int64 `json:"lastSeenAt"`
