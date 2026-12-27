@@ -182,7 +182,7 @@ func TestJoinedFilesAppearInLibraries(t *testing.T) {
 	h := start(t)
 	dir := folder(t)
 	big := strings.Repeat("0123456789", 300_000)
-	write(t, big, dir, "Heat (1995)", "Heat 100%?&.mkv")
+	write(t, big, dir, "Heat (1995)", "Heat 100%#&+.mkv")
 	id, a := h.join(nodes.AgentInput{Name: "Laptop", Folders: []string{dir}})
 
 	var l nodes.Listing
@@ -194,7 +194,7 @@ func TestJoinedFilesAppearInLibraries(t *testing.T) {
 	var p library.Page
 	until(t, "the title appears", func() bool { h.do("GET", "/api/items", nil, 200, &p); return p.Total == 1 })
 
-	loc := nodes.Location{Node: id, Root: dir, Rel: "Heat (1995)/Heat 100%?&.mkv"}
+	loc := nodes.Location{Node: id, Root: dir, Rel: "Heat (1995)/Heat 100%#&+.mkv"}
 	f, e, err := h.nodes.Open(t.Context(), loc)
 	if err != nil || e.Size != int64(len(big)) {
 		t.Fatalf("open: %+v %v", e, err)
