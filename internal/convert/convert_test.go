@@ -227,7 +227,21 @@ func TestReplaceAndUndo(t *testing.T) {
 		t.Fatalf("preview = %+v", p)
 	}
 
-	a.do("POST", "/api/convert/tasks/1/undo", nil, 204, nil)
+	// Undo must not delete a file that came later, such as a better download.
+	made := filepath.Join(dir, "Heat (1995).mp4")
+	st, err := os.Stat(made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		modified time.Time
+		want     int
+	}{{st.ModTime().Add(time.Hour), 409}, {st.ModTime(), 204}} {
+		if err := os.Chtimes(made, time.Time{}, c.modified); err != nil {
+			t.Fatal(err)
+		}
+		a.do("POST", "/api/convert/tasks/1/undo", nil, c.want, nil)
+	}
 	got, err := os.ReadFile(movie)
 	if err != nil || !bytes.Equal(got, before) || listing(t, dir) != "Heat (1995).mkv" {
 		t.Fatalf("undo: %v, %s", err, listing(t, dir))

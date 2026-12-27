@@ -534,6 +534,16 @@ func (s *service) handleUndo(w http.ResponseWriter, r *http.Request) error {
 	}
 	final := t.at
 	final.Rel = t.out
+	// Undo deletes the converted file, so it must still be the one we made.
+	if has(names, t.out) {
+		e, err := s.stat(r.Context(), final)
+		if err != nil {
+			return httpx.Unavailable("The converted file could not be read. %s.", sentence(err))
+		}
+		if e.Size != t.outSize || e.Modified != t.outModified {
+			return httpx.Conflict("The converted file was replaced or changed since, so this cannot be undone.")
+		}
+	}
 	if busy, err := s.watched(r.Context(), final); err != nil {
 		return err
 	} else if busy {

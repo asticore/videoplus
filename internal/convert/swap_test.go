@@ -60,6 +60,7 @@ func TestSwapAndUndoResume(t *testing.T) {
 		{"swap: original moved", "ready", []string{old, tmp}, []string{old, "Heat.mkv"}, "done", "Heat.mkv"},
 		{"swap: both moved", "ready", []string{old, "Heat.mkv"}, []string{old, "Heat.mkv"}, "done", "Heat.mkv"},
 		{"swap: new file lost", "ready", []string{orig}, []string{orig}, "failed", orig},
+		{"swap: original moved, new file lost", "ready", []string{old}, []string{orig}, "failed", orig},
 		{"swap: name taken", "ready", []string{orig, tmp, "Heat.mkv"}, []string{orig, "Heat.mkv"}, "failed", orig},
 		{"undo: nothing moved", "undoing", []string{old, "Heat.mkv"}, []string{orig}, "undone", orig},
 		{"undo: new file moved", "undoing", []string{old, tmp}, []string{orig}, "undone", orig},

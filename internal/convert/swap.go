@@ -104,6 +104,12 @@ func (s *service) swap(ctx context.Context, id int64) error {
 			return nil
 		}
 	} else if !has(names, t.out) || !moved && !rule.KeepBoth {
+		if moved && !has(names, t.at.Rel) {
+			if err := m.Rename(ctx, t.at.Root, old.Rel, t.at.Rel); err != nil {
+				s.later(ctx, t, "The new file disappeared, and the original could not be put back yet. "+sentence(err))
+				return nil
+			}
+		}
 		return giveUp("The new file disappeared, so nothing was replaced.")
 	}
 	e, err := s.stat(ctx, final)
