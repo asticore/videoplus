@@ -52,15 +52,18 @@ jobs:
       - run: npm ci && npm run build
         working-directory: web
       - name: Start an emulated phone
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           bin="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-35;google_apis;x86_64"
           yes | "$bin/sdkmanager" emulator "$image" >/dev/null
           echo no | "$bin/avdmanager" create avd -n phone -d pixel_6 -k "$image"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/dev/null 2>&1 &
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done' || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
       - run: android/e2e.sh
       - uses: actions/upload-artifact@v4
         if: always()

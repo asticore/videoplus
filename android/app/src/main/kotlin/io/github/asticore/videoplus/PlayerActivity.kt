@@ -1,5 +1,6 @@
 package io.github.asticore.videoplus
 
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -202,6 +203,7 @@ class PlayerActivity : ComponentActivity() {
         ui.root.setOnClickListener { wake() }
     }
 
+    @SuppressLint("RestrictedApi") // a known false alarm: the method is Android's own
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_BACK && !ui.controls.isVisible && event.action == KeyEvent.ACTION_DOWN) {
             wake()

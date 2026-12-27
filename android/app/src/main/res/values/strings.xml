@@ -16,7 +16,6 @@
     <string name="offline_title">Could not reach your server</string>
     <string name="offline_help">%1$s did not answer. Your downloads still play.</string>
     <string name="try_again">Try again</string>
-    <string name="change_server">Change server</string>
     <string name="no_downloads">Nothing downloaded yet. Open a movie or episode and press Download.</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
@@ -34,7 +33,6 @@
     <string name="download_metered">You are not on Wi-Fi. Download %1$s using mobile data?</string>
     <string name="download">Download</string>
     <string name="saving_file">Saving %1$s to Downloads</string>
-    <string name="sign_in_first">Sign in first.</string>
     <string name="back">Back</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>

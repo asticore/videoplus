@@ -7,9 +7,9 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
-import android.net.Uri
 import android.widget.Toast
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import org.json.JSONObject
 import java.io.File
 
@@ -71,7 +71,7 @@ object Downloads {
             val id = file.getLong("id")
             val name = "$item-$id-${System.currentTimeMillis()}." + file.getString("name").substringAfterLast('.', "mp4")
             val go = {
-                val request = DownloadManager.Request(Uri.parse("$server/api/files/$id/stream"))
+                val request = DownloadManager.Request("$server/api/files/$id/stream".toUri())
                     .addRequestHeader("Cookie", Server.cookie().orEmpty())
                     .setTitle(listOf(title, detail).filter { it.isNotEmpty() }.joinToString(" · "))
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
