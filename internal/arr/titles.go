@@ -1,6 +1,7 @@
 package arr
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -265,37 +266,61 @@ func (s *Service) refreshDue(ctx context.Context) error {
 // adopt links files that the library scan found to the titles they belong to.
 // title 0 means every title of the library.
 func (s *Service) adopt(ctx context.Context, lib, title int64) error {
-	rows, err := s.db.QueryContext(ctx, `WITH parts AS (
-		SELECT c.node_id, c.root, c.rel, c.size, c.probe, i.type, coalesce(i.season, 0) AS season, coalesce(i.number, 0) AS number, coalesce(g.id, p.id, i.id) AS top
-		FROM files c JOIN item_files x ON x.file_id = c.id JOIN items i ON i.id = x.item_id LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
-		WHERE c.library_id = ?1 AND c.missing_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM arr_files a JOIN arr_units u ON u.file_id = a.id WHERE a.node_id = c.node_id AND a.root = c.root AND a.rel = c.rel))
-		SELECT t.id, parts.node_id, parts.root, parts.rel, parts.size, parts.probe, parts.type, parts.season, parts.number
-		FROM parts JOIN items top ON top.id = parts.top JOIN arr_titles t ON t.library_id = ?1 AND (?2 = 0 OR t.id = ?2)
-			AND (t.path <> '' AND parts.root = t.root AND substr(parts.rel, 1, length(t.path) + 1) = t.path || '/'
-				OR EXISTS (SELECT 1 FROM item_external_ids e JOIN arr_title_ids a ON a.source = e.source AND a.value = e.value WHERE e.item_id = top.id AND a.title_id = t.id)
-				OR top.sort_title = t.sort_title AND (top.year = t.year OR top.year = 0))
-		ORDER BY t.id, parts.rel`, lib, title)
+	var kind string
+	err := s.db.QueryRowContext(ctx, `SELECT kind FROM arr_titles WHERE library_id = ? LIMIT 1`, lib).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	type part struct {
-		title, node, size int64
-		root, rel, probe  string
-		typ               string
-		season, number    int
+	k, ok := kindOf(kind)
+	if !ok {
+		return nil
 	}
-	var parts []part
+	rows, err := s.db.QueryContext(ctx, `WITH `+adoptedFiles+`, parts AS (
+		SELECT c.node_id, c.root, c.rel, c.size, c.probe, i.id AS item, i.type, i.title, i.year, coalesce(i.season, 0) AS season, coalesce(i.number, 0) AS number, coalesce(p.title, '') AS parent, coalesce(p.year, 0) AS parent_year, coalesce(p.id, 0) AS parent_id, coalesce(g.id, p.id, i.id) AS top
+		FROM files c JOIN item_files x ON x.file_id = c.id JOIN items i ON i.id = x.item_id LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
+		WHERE c.library_id = ?1 AND c.missing_at IS NULL AND NOT EXISTS (SELECT 1 FROM taken a WHERE a.node_id = c.node_id AND a.root = c.root AND a.rel = c.rel))
+		SELECT t.id, parts.node_id, parts.root, parts.rel, parts.size, parts.probe, parts.item, parts.type, parts.title, parts.year, parts.season, parts.number, parts.parent, parts.parent_year, parts.parent_id, top.title
+		FROM parts JOIN items top ON top.id = parts.top JOIN arr_titles t ON t.library_id = ?1 AND (?2 = 0 OR t.id = ?2)
+			AND (t.path <> '' AND parts.root = t.root AND substr(parts.rel, 1, length(t.path) + 1) = t.path || '/'
+				OR EXISTS (SELECT 1 FROM item_external_ids e JOIN arr_title_ids a ON a.source = e.source AND a.value = e.value WHERE e.item_id = top.id AND a.title_id = t.id)
+				OR NOT ?3 AND top.sort_title = t.sort_title AND (top.year = t.year OR top.year = 0))
+		ORDER BY t.id, parts.rel`, lib, title, k.ByName)
+	if err != nil {
+		return err
+	}
+	var parts []candidate
 	for rows.Next() {
-		var p part
-		if err := rows.Scan(&p.title, &p.node, &p.root, &p.rel, &p.size, &p.probe, &p.typ, &p.season, &p.number); err != nil {
+		var c candidate
+		if err := rows.Scan(&c.title, &c.node, &c.root, &c.rel, &c.size, &c.probe, &c.item, &c.Type, &c.Item.Title, &c.Year, &c.Season, &c.Number, &c.Parent, &c.ParentYear, &c.parent, &c.Top); err != nil {
 			rows.Close()
 			return err
 		}
-		parts = append(parts, p)
+		parts = append(parts, c)
 	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(parts) == 0 {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
+	}
+	if k.ByName {
+		type at struct {
+			node      int64
+			root, rel string
+		}
+		have := map[at]bool{}
+		for _, c := range parts {
+			have[at{c.node, c.root, c.rel}] = true
+		}
+		more, err := s.byName(ctx, k, lib, title, func(c candidate) bool { return have[at{c.node, c.root, c.rel}] })
+		if err != nil {
+			return err
+		}
+		parts = append(parts, more...)
+		slices.SortStableFunc(parts, func(a, b candidate) int { return cmp.Compare(a.title, b.title) })
+	}
+	if len(parts) == 0 {
+		return nil
 	}
 	for len(parts) > 0 {
 		n := 1
@@ -308,27 +333,46 @@ func (s *Service) adopt(ctx context.Context, lib, title int64) error {
 		if err != nil {
 			return err
 		}
-		k, ok := kindOf(t.Kind)
-		if !ok {
-			continue
-		}
 		units, err := s.unitsBare(ctx, s.db, t.ID)
 		if err != nil {
 			return err
 		}
+		files, err := s.files(ctx, t)
+		if err != nil {
+			return err
+		}
 		moved := false
+		touched := map[int64]bool{} // sets that grew
+		ids := map[int64]map[string]string{}
 		for _, p := range mine {
-			u := k.Adopt(units, p.typ, p.season, p.number)
+			for _, id := range []int64{p.item, p.parent} {
+				if _, ok := ids[id]; !ok {
+					if ids[id], err = s.itemIDs(ctx, id); err != nil {
+						return err
+					}
+				}
+			}
+			p.IDs, p.ParentIDs = ids[p.item], ids[p.parent]
+			u := k.Adopt(units, p.Item)
 			if u == nil || p.node == 1 && !exists(filepath.Join(p.root, filepath.FromSlash(p.rel))) {
 				continue // the next scan will notice that it is gone
+			}
+			if u.FileID != nil {
+				i := slices.IndexFunc(files, func(f File) bool { return f.ID == *u.FileID })
+				if !k.Many || i < 0 || files[i].Node != p.node || files[i].Root != p.root || setFolder(files[i].Rel) != setFolder(p.rel) {
+					continue // a second version. The first one counts
+				}
+				files[i].setParts(append(files[i].Parts, Part{p.rel, p.size}))
+				touched[files[i].ID] = true
+				continue
 			}
 			var probe media.Probe
 			if err := json.Unmarshal([]byte(p.probe), &probe); err != nil {
 				return err
 			}
-			f := s.known(k, t, p.node, p.root, p.rel, p.size, mediaOf(probe))
-			if u.FileID != nil { // a second version. The best one counts
-				continue
+			f := s.known(ctx, k, t, p.node, p.root, p.rel, p.size, probe)
+			if k.Many {
+				f.setParts([]Part{{p.rel, p.size}})
 			}
 			if err := s.saveFile(ctx, s.db, &f); err != nil {
 				return err
@@ -337,12 +381,20 @@ func (s *Service) adopt(ctx context.Context, lib, title int64) error {
 				return err
 			}
 			u.FileID = &f.ID
+			files = append(files, f)
 			// Keep using the folder it already has.
-			if dir, _, ok := strings.Cut(p.rel, "/"); ok && p.node == 1 && !moved && (t.Path == "" || !exists(filepath.Join(t.Root, filepath.FromSlash(t.Path)))) {
+			if dir, _, ok := strings.Cut(p.rel, "/"); ok && p.node == 1 && !moved && !p.Named && (t.Path == "" || !exists(filepath.Join(t.Root, filepath.FromSlash(t.Path)))) {
 				if k.Single {
 					dir = path.Dir(p.rel)
 				}
 				t.Root, t.Path, moved = p.root, dir, true
+			}
+		}
+		for _, f := range files {
+			if touched[f.ID] {
+				if _, err := s.db.ExecContext(ctx, `UPDATE arr_files SET rel = ?, size = ?, parts = ? WHERE id = ?`, f.Rel, f.Size, toJSON(f.Parts), f.ID); err != nil {
+					return err
+				}
 			}
 		}
 		if moved {
@@ -356,7 +408,8 @@ func (s *Service) adopt(ctx context.Context, lib, title int64) error {
 }
 
 // known describes a file that was there before, from its name and streams.
-func (s *Service) known(k Kind, t Title, node int64, root, rel string, size int64, m Media) File {
+func (s *Service) known(ctx context.Context, k Kind, t Title, node int64, root, rel string, size int64, probe media.Probe) File {
+	m := mediaOf(probe)
 	r := k.ParseFile(release.Base(rel))
 	if r.Quality.Name == "" || r.Quality.Name == release.Unknown { // the folder may say more
 		if up := k.Parse(path.Base(path.Dir(rel))); up.Quality.Name != "" {
@@ -369,6 +422,18 @@ func (s *Service) known(k Kind, t Title, node int64, root, rel string, size int6
 	}
 	if q.Name == "" {
 		q.Name = release.Unknown
+	}
+	if k.Seen != nil {
+		if name := k.Seen(rel, probe); name != "" {
+			q = release.Find(k.Qualities, name)
+		}
+	} else if k.Read != nil && node == 1 {
+		if l, err := k.Read(ctx, s, filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+			m = l.Media
+			if l.Quality != "" {
+				q = release.Find(k.Qualities, l.Quality)
+			}
+		}
 	}
 	langs := m.Languages
 	if len(langs) == 0 {
@@ -386,7 +451,7 @@ func (s *Service) lost(ctx context.Context, lib int64) error {
 	if err != nil {
 		return err
 	}
-	var gone []File
+	var gone, fewer []File
 	roots := map[string]bool{}
 	for rows.Next() {
 		f, err := scanFile(rows)
@@ -400,12 +465,27 @@ func (s *Service) lost(ctx context.Context, lib int64) error {
 			up = err == nil && len(entries) > 0
 			roots[f.Root] = up
 		}
-		if up && !exists(filepath.Join(f.Root, filepath.FromSlash(f.Rel))) {
+		if !up {
+			continue
+		}
+		left := slices.DeleteFunc(slices.Clone(f.all()), func(rel string) bool { return !exists(f.full(rel)) })
+		if len(left) == 0 {
 			gone = append(gone, f)
+		} else if len(left) < len(f.Parts) {
+			f.setParts(slices.DeleteFunc(f.Parts, func(p Part) bool { return !slices.Contains(left, p.Rel) }))
+			fewer = append(fewer, f)
 		}
 	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(gone) == 0 {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
+	}
+	for _, f := range fewer {
+		if _, err := s.db.ExecContext(ctx, `UPDATE arr_files SET rel = ?, size = ?, parts = ? WHERE id = ?`, f.Rel, f.Size, toJSON(f.Parts), f.ID); err != nil {
+			return err
+		}
+	}
+	if len(gone) == 0 {
+		return nil
 	}
 	conf, err := s.Settings(ctx)
 	if err != nil {
@@ -423,7 +503,11 @@ func (s *Service) lost(ctx context.Context, lib int64) error {
 		units = slices.DeleteFunc(units, func(u Unit) bool { return u.FileID == nil || *u.FileID != f.ID })
 		// A file that was renamed by hand is still there under another name.
 		var again int
-		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM files WHERE library_id = ? AND node_id = 1 AND missing_at IS NULL AND size = ? AND rel <> ?`, lib, f.Size, f.Rel).Scan(&again); err != nil {
+		size := f.Size
+		if len(f.Parts) > 0 {
+			size = f.Parts[0].Size
+		}
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM files WHERE library_id = ? AND node_id = 1 AND missing_at IS NULL AND size = ? AND rel <> ?`, lib, size, f.Rel).Scan(&again); err != nil {
 			return err
 		}
 		if err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {

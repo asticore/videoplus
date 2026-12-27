@@ -230,6 +230,9 @@ func tagged(tags, title []string) bool {
 
 // starters makes the profiles a new install begins with.
 func starters(k Kind) []Profile {
+	if k.Profiles != nil {
+		return k.Profiles()
+	}
 	if !k.video() {
 		all := Profile{Name: "Any", Kind: k.ID, Upgrades: true, Language: "any"}
 		for i, q := range k.Qualities {

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -146,7 +147,7 @@ func (w *world) serve(rw http.ResponseWriter, r *http.Request) {
 			name, gb, _ := strings.Cut(x, "|")
 			var size float64
 			fmt.Sscan(gb, &size)
-			fmt.Fprintf(rw, `<item><title>%s</title><guid>%s</guid><link>%s/dl?name=%s&amp;passkey=SECRET</link><size>%d</size><pubDate>Sat, 26 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="seeders" value="20"/></item>`, name, name, w.web.URL, name, int64(size*(1<<30)))
+			fmt.Fprintf(rw, `<item><title>%s</title><guid>%s</guid><link>%s/dl?name=%s&amp;passkey=SECRET</link><size>%d</size><pubDate>Sat, 26 Dec 2026 10:00:00 +0000</pubDate><torznab:attr name="seeders" value="20"/></item>`, name, name, w.web.URL, url.QueryEscape(name), int64(size*(1<<30)))
 		}
 		fmt.Fprint(rw, `</channel></rss>`)
 	case p == "/dl":
