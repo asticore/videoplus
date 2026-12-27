@@ -132,13 +132,13 @@ func (w *world) write(dir string, files ...string) {
 	}
 }
 
-func (w *world) scanned(lib int64, items int) {
+func (w *world) scanned(lib int64) {
 	w.t.Helper()
 	w.do("POST", fmt.Sprintf("/api/libraries/%d/scan", lib), nil, 204, nil)
 	w.until("the scan is done", func() bool {
-		var p library.Page
-		w.do("GET", fmt.Sprintf("/api/items?library=%d", lib), nil, 200, &p)
-		return p.Total >= items
+		var all []library.Library
+		w.do("GET", "/api/libraries", nil, 200, &all)
+		return slices.ContainsFunc(all, func(l library.Library) bool { return l.ID == lib && l.LastScannedAt != nil && l.Items > 0 })
 	})
 }
 
@@ -147,7 +147,7 @@ func TestAlbum(t *testing.T) {
 	lib, dir := w.library("testalbums")
 	// The first album is there already, in folders the engine did not make.
 	w.write(dir, "Testers, The/First Light/01.mp3", "Testers, The/First Light/02.mp3", "Testers, The/First Light/CD2/01.mp3")
-	w.scanned(lib, 1)
+	w.scanned(lib)
 	const flac = "The Testers - Second Wind FLAC"
 	w.offer(flac+"|0.4", "The Testers - First Light MP3|0.1")
 	var a arr.Title
@@ -206,7 +206,7 @@ func TestBook(t *testing.T) {
 	w := newWorld(t)
 	lib, dir := w.library("testbooks")
 	w.write(dir, "The Quiet Lake.epub")
-	w.scanned(lib, 1)
+	w.scanned(lib)
 	add := func(name string) arr.Title {
 		var b arr.Title
 		w.do("POST", "/api/arr/titles", arr.NewTitle{Kind: "testbooks", IDs: map[string]string{"name": name}, Search: true}, 201, &b)

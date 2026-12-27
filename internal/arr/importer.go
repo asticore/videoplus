@@ -590,7 +590,7 @@ func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mi
 			if err := s.mkdir(conf, filepath.Dir(p.dst)); err != nil { // recycling can remove an empty folder
 				return undo(err)
 			}
-			if err := os.Rename(p.tmp, p.dst); err != nil {
+			if err := rename(p.tmp, p.dst); err != nil {
 				return undo(err)
 			}
 			how, p.how = p.how, "" // undo has nothing to do for it any more
