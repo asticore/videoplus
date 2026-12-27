@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -122,7 +123,7 @@ func (s *Service) library(ctx context.Context, id int64) (Library, error) {
 		return l, err
 	}
 	if k := s.kinds[l.Kind]; k.Page != "" {
-		l.Page, l.PageName = k.Page, k.Name
+		l.Page, l.PageName = k.Page, cmp.Or(k.PageName, k.Name)
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT node_id, path FROM library_paths WHERE library_id = ? ORDER BY node_id, path`, id)
 	if err != nil {

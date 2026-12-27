@@ -44,6 +44,38 @@ func TestEncryptMatchesRFC8291(t *testing.T) {
 	}
 }
 
+// A notice reaches only the people its event is meant for.
+func TestNotice(t *testing.T) {
+	ctx := t.Context()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"), db.Source{Name: "push", FS: sub()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	for _, q := range []string{
+		`INSERT INTO users (id, name, password_hash, role, all_libraries, created_at) VALUES (1,'a','','admin',0,0), (2,'m','','member',0,0)`,
+		`INSERT INTO sessions (id, token_hash, user_id, device, created_at, last_seen_at, expires_at) VALUES (1,'a',1,'',0,0,9e15), (2,'b',2,'',0,0,9e15)`,
+		`INSERT INTO push_subscriptions VALUES (1,'https://x/1','','',1,1,10), (2,'https://x/2','','',1,0,10)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &service{db: conn, jobs: jobs.New(conn, slog.Default(), events.NewHub())}
+	s.jobs.Handle("push.send", jobs.Handler{Run: s.send})
+	for want, to := range map[int]events.Audience{1: events.Admins, 2: events.Everyone} {
+		if _, err := conn.ExecContext(ctx, `DELETE FROM jobs`); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.handle(ctx, events.Event{Type: "youtube.new", Audience: to, Data: events.Notice{Title: "Channel", Body: "Video", URL: "/youtube"}}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.jobs.Recent(ctx, 10); err != nil || len(got) != want {
+			t.Errorf("audience %d: %d notifications, want %d: %v", to, len(got), want, err)
+		}
+	}
+}
+
 func TestPublicOnly(t *testing.T) {
 	for _, a := range []string{"127.0.0.1:443", "10.0.0.5:443", "[::1]:443", "169.254.169.254:80", "[::ffff:192.168.1.1]:443"} {
 		if publicOnly("tcp", a, nil) == nil {

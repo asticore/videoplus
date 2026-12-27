@@ -18,6 +18,14 @@ type Event struct {
 	Audience Audience `json:"-"`
 }
 
+// Notice as an event's Data also sends a notification to the phones and
+// computers of the event's audience.
+type Notice struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	URL   string `json:"url"` // a page of the web app, such as /youtube
+}
+
 // Hub is safe for concurrent use.
 type Hub struct {
 	mu   sync.Mutex

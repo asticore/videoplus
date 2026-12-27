@@ -132,5 +132,11 @@ jobs:
           rm -r dist/artifacts/programs
           mkdir dist/release && find dist/artifacts -type f -exec mv -t dist/release {} +
           (cd dist/release && sha256sum * >SHA256SUMS.txt)
-          pre=(); if [[ $VERSION == *-* ]]; then pre=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" --title "Video Plus $VERSION" --generate-notes "${pre[@]}" dist/release/*
+          pre=(--prerelease=false); if [[ $VERSION == *-* ]]; then pre=(--prerelease); fi
+          # Someone who publishes the release on GitHub's own page makes the tag and the release at once.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber dist/release/*
+            gh release edit "$GITHUB_REF_NAME" "${pre[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" --title "Video Plus $VERSION" --generate-notes "${pre[@]}" dist/release/*
+          fi
