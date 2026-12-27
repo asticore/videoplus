@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api, ApiError, message } from '../lib/api'
   import { app, loadUser } from '../lib/app.svelte'
+  import Features from './settings/Features.svelte'
+  import FirstPlay from '../components/FirstPlay.svelte'
   import LibraryForm from '../components/LibraryForm.svelte'
 
   let { done }: { done: () => void } = $props()
@@ -11,6 +13,7 @@
   let error = $state('')
   let busy = $state(false)
 
+  let step = $state<'features' | 'library' | 'play'>('features')
   let joining = $state(false)
   let link = $state('')
 
@@ -66,7 +69,7 @@
       </form>
     {:else if !app.user}
       <form class="stack" onsubmit={create}>
-        <p class="muted">Step 1 of 2</p>
+        <p class="muted">Step 1 of 4</p>
         <h1>Create your account</h1>
         <p class="muted">You will be the admin. You can add family and friends later.</p>
         <label>Name<input bind:value={name} autocomplete="username" required maxlength="64" /></label>
@@ -76,12 +79,21 @@
         <button class="primary" disabled={busy}>Create account</button>
         <button type="button" class="quiet" onclick={() => { joining = true; error = '' }}>Add this computer to someone's server</button>
       </form>
-    {:else}
-      <p class="muted">Step 2 of 2</p>
+    {:else if step === 'features'}
+      <p class="muted">Step 2 of 4</p>
+      <h1>What will you use it for?</h1>
+      <Features />
+      <p class="muted">You can change this later in Settings.</p>
+      <button class="primary" onclick={() => (step = 'library')}>Continue</button>
+    {:else if step === 'library'}
+      <p class="muted">Step 3 of 4</p>
       <h1>Add your first library</h1>
-      <p class="muted">Pick a folder that holds movies or shows. Your files are never moved or changed.</p>
-      <LibraryForm saved={done} />
+      <p class="muted">Pick a folder with your media. Your files are not moved or changed.</p>
+      <LibraryForm saved={() => (step = 'play')} />
       <button class="quiet" onclick={done}>Skip for now</button>
+    {:else}
+      <p class="muted">Step 4 of 4</p>
+      <FirstPlay {done} />
     {/if}
   </div>
 </main>

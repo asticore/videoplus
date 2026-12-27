@@ -33,6 +33,12 @@ Everything an area needs goes in new files, so areas can be built side by side:
 
 Avoid changing shared files. When the core is missing something, make the smallest general change and describe it in the pull request.
 
+## Libraries with their own page, and private ones
+
+Set `library.Kind.Page` (such as `/photos`) when the poster grid does not suit a media type. The menu then links there, with one link for all its libraries, and its items stay out of Home's recently added. `NoSearch` also keeps them out of the general search.
+
+`library.Service.Create` with an owner makes a private library. `User.LibraryFilter` hides it from everyone else, admins included, unless they are in `user_libraries`. Use that filter in every query that returns library content.
+
 ## Rules
 
 - **Library access.** Every query that returns library content uses `User.LibraryFilter`, `library.Service.Item` or `library.Service.File`.

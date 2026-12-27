@@ -460,13 +460,15 @@ func needAdmin(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
+// setLibraries leaves private libraries alone, because only their owner may
+// share them.
 func setLibraries(ctx context.Context, tx *sql.Tx, user int64, libs []int64) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM user_libraries WHERE user_id = ?`, user); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_libraries WHERE user_id = ? AND library_id IN (SELECT id FROM libraries WHERE owner_id IS NULL)`, user); err != nil {
 		return err
 	}
 	for _, l := range libs {
 		// A library that was deleted a moment ago is skipped.
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_libraries (user_id, library_id) SELECT ?, id FROM libraries WHERE id = ?`, user, l); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_libraries (user_id, library_id) SELECT ?, id FROM libraries WHERE id = ? AND owner_id IS NULL`, user, l); err != nil {
 			return err
 		}
 	}
