@@ -18,9 +18,6 @@ import (
 // testService has a database but no running queue.
 func testService(t *testing.T) *service {
 	t.Helper()
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("needs ffmpeg")
-	}
 	s := &service{running: map[int64]*running{}, wake: make(chan struct{}, 1)}
 	peek := module.Module{ID: "peek", Name: "Test", Default: true, Init: func(d module.Deps) (module.Parts, error) {
 		s.Deps = d
@@ -36,6 +33,9 @@ func testService(t *testing.T) *service {
 
 func ffmpeg(t *testing.T, args ...string) {
 	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("needs ffmpeg")
+	}
 	if out, err := exec.Command("ffmpeg", append([]string{"-loglevel", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
