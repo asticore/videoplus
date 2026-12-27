@@ -22,7 +22,11 @@ func main() {
 		fmt.Println(server.Version)
 		return
 	}
-	if handled, err := serveAsService(); handled || err != nil {
+	start, args := run, os.Args[1:]
+	if len(args) > 0 && args[0] == "join" {
+		start, args = join, args[1:]
+	}
+	if handled, err := serveAsService(func(ctx context.Context) error { return start(ctx, args) }); handled || err != nil {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Video Plus could not run as a service:", err)
 			os.Exit(1)
@@ -31,10 +35,6 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	start, args := run, os.Args[1:]
-	if len(args) > 0 && args[0] == "join" {
-		start, args = join, args[1:]
-	}
 	if err := start(ctx, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return

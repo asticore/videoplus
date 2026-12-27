@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,8 @@ var ErrNoFFmpeg = errors.New("FFmpeg was not found")
 // Tools runs ffmpeg and ffprobe with a limit on how many short tasks overlap.
 type Tools struct {
 	ffmpegPath, ffprobePath string
+	tryHW                   sync.Mutex
+	encoder                 H264 // set after hardware was tried
 
 	short chan struct{}
 	long  chan struct{}
@@ -117,6 +120,69 @@ func (t *Tools) detect(ctx context.Context) {
 		t.features[name] = strings.Contains(encoders, " "+name+" ")
 	}
 	t.version = f[2]
+}
+
+// H264 describes how this computer encodes H.264.
+type H264 struct {
+	Encoder string // ffmpeg's name for it
+	Label   string // for people
+	Input   []string
+	Filter  string // goes last in the filter chain
+	Output  []string
+}
+
+// Software works everywhere.
+var Software = H264{Encoder: "libx264", Label: "Processor", Filter: "format=yuv420p", Output: []string{"-preset", "veryfast", "-crf", "22"}}
+
+func hardware() []H264 {
+	list := []H264{
+		{Encoder: "h264_nvenc", Label: "NVIDIA graphics", Filter: "format=yuv420p", Output: []string{"-preset", "p4", "-forced-idr", "1"}},
+		{Encoder: "h264_qsv", Label: "Intel graphics", Filter: "format=nv12", Output: []string{"-preset", "veryfast", "-forced_idr", "1"}},
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return []H264{{Encoder: "h264_videotoolbox", Label: "Apple graphics", Filter: "format=nv12"}}
+	case "windows":
+		return append(list, H264{Encoder: "h264_amf", Label: "AMD graphics", Filter: "format=nv12", Output: []string{"-forced_idr", "1"}})
+	}
+	cards, _ := filepath.Glob("/dev/dri/renderD*")
+	for _, card := range cards {
+		list = append(list, H264{Encoder: "h264_vaapi", Label: "Graphics card", Input: []string{"-vaapi_device", card}, Filter: "format=nv12,hwupload"})
+	}
+	return list
+}
+
+// Encoder returns the graphics hardware that really works here, or Software.
+// FFmpeg lists encoders for hardware that is not there, so each one is tried
+// once with a few frames.
+func (t *Tools) Encoder(ctx context.Context) H264 {
+	t.tryHW.Lock()
+	defer t.tryHW.Unlock()
+	if t.encoder.Encoder != "" {
+		return t.encoder
+	}
+	if t.Version(ctx) == "" {
+		return Software
+	}
+	found := Software
+	for _, e := range hardware() {
+		if !t.Has(ctx, e.Encoder) {
+			continue
+		}
+		try, cancel := context.WithTimeout(ctx, 10*time.Second)
+		args := append(slices.Clone(e.Input), "-f", "lavfi", "-i", "color=black:s=640x360:r=25:d=0.4", "-vf", e.Filter, "-c:v", e.Encoder)
+		err := t.Run(try, append(append(args, e.Output...), "-b:v", "1M", "-f", "null", "-")...)
+		cancel()
+		if ctx.Err() != nil {
+			return Software // stopped early, so nothing was learned
+		}
+		if err == nil {
+			found = e
+			break
+		}
+	}
+	t.encoder = found
+	return found
 }
 
 // Run runs one short ffmpeg task, such as making a thumbnail.

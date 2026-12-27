@@ -1,7 +1,11 @@
 package playback
 
 import (
+	"context"
+	"log/slog"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/asticore/videoplus/internal/media"
@@ -48,5 +52,30 @@ func TestSidecars(t *testing.T) {
 	got := sidecars([]string{"Heat.mkv", "Heat.srt", "Heat.en.forced.srt", "Heat 2.srt", "heat.fr.ASS", "Heat.nfo"}, "Heat.mkv")
 	if want := []string{"Heat.en.forced.srt", "Heat.srt", "heat.fr.ASS"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// Graphics hardware that fails on a file must not stop it from playing.
+func TestHardwareFallsBack(t *testing.T) {
+	tools := media.New("", "")
+	if _, err := tools.FFmpeg(); err != nil {
+		t.Skip("FFmpeg is not installed")
+	}
+	s, err := New(slog.New(slog.DiscardHandler), t.TempDir(), nil, nil, tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.encoder = func(context.Context) media.H264 { return media.H264{Encoder: "not_an_encoder", Filter: "format=nv12"} }
+	defer s.endWhere(func(*session) bool { return true })
+	file := filepath.Join(t.TempDir(), "clip.mkv")
+	if err := tools.Run(t.Context(), "-f", "lavfi", "-i", "testsrc=s=320x240:d=5", "-c:v", "mpeg4", file); err != nil {
+		t.Fatal(err)
+	}
+	x, err := s.start(t.Context(), 1, file, plan{video: &media.Video{Codec: "mpeg4", Height: 240}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, err := x.playlist(t.Context()); err != nil || !strings.Contains(string(list), "00000.m4s") {
+		t.Errorf("got %q, %v", list, err)
 	}
 }

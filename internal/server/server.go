@@ -62,7 +62,8 @@ type Status struct {
 // Health lists problems an admin can fix.
 type Health struct {
 	Version  string    `json:"version"`
-	FFmpeg   string    `json:"ffmpeg"` // "" when missing
+	FFmpeg   string    `json:"ffmpeg"`   // "" when missing
+	Converts string    `json:"converts"` // the hardware that converts video
 	DataDir  string    `json:"dataDir"`
 	Problems []Problem `json:"problems"`
 }
@@ -262,7 +263,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
-	h := Health{Version: Version, FFmpeg: s.media.Version(r.Context()), DataDir: s.cfg.DataDir, Problems: []Problem{}}
+	h := Health{Version: Version, FFmpeg: s.media.Version(r.Context()), Converts: s.media.Encoder(r.Context()).Label, DataDir: s.cfg.DataDir, Problems: []Problem{}}
 	if h.FFmpeg == "" {
 		h.Problems = append(h.Problems, Problem{"FFmpeg is not installed", "Without it, only files your browser already understands will play. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
 	}
