@@ -54,7 +54,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 ### Library and playback (Plex features)
 
 - [ ] **P-01 Scan and match** movies and TV, watch folders for changes, and allow manual fixes.
-- [ ] **P-02 Metadata providers:** TMDB and TheTVDB with the attribution each requires, local NFO files and artwork.
+- [x] **P-02 Metadata providers:** TMDB and TheTVDB with the attribution each requires, local NFO files and artwork.
 - [x] **P-03 Streaming engine:** direct play first, then remux, then transcode with FFmpeg.
 - [ ] **P-04 Hardware transcoding:** Intel, NVIDIA, AMD, Apple and Synology models that support it, with HDR to SDR tone mapping.
 - [x] **P-05 Web player:** subtitles, audio tracks, chapters, quality, speed, resume and preview thumbnails.
