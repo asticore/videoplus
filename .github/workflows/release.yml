@@ -114,9 +114,16 @@ jobs:
           if [[ $VERSION != *-* ]]; then tags+=(-t "$IMAGE:latest"); fi
           docker buildx build --push --platform linux/amd64,linux/arm64 "${tags[@]}" -f packaging/Dockerfile dist/bin
 
+  android:
+    if: github.ref_type == 'tag'
+    needs: linux
+    uses: ./.github/workflows/android.yml
+    with: { version: "${{ needs.linux.outputs.version }}" }
+    secrets: inherit
+
   release:
     if: github.ref_type == 'tag'
-    needs: [linux, windows, macos, docker]
+    needs: [linux, windows, macos, docker, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

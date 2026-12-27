@@ -19,6 +19,7 @@ import (
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/httpx"
 	"github.com/asticore/videoplus/internal/library"
+	"github.com/asticore/videoplus/internal/settings"
 )
 
 // Book is one book in a list.
@@ -101,6 +102,8 @@ func (s *service) routes() []httpx.Route {
 		r("GET", "devices", "Your e-reader address and KOReader sign-in", httpx.User, nil, Devices{}, s.handleDevices),
 		r("PUT", "devices", "Change your e-reader address", httpx.User, DeviceInput{}, Devices{}, s.handleSetDevices),
 		r("POST", "devices/koreader", "Make a new KOReader password", httpx.User, nil, Devices{}, s.handleNewKey),
+		r("GET", "sources", "Keys for the book search", httpx.Admin, nil, Sources{}, s.handleSources),
+		r("PUT", "sources", "Change keys for the book search", httpx.Admin, SourcesInput{}, Sources{}, s.handleSetSources),
 		r("GET", "settings", "The mail server for sending books", httpx.Admin, nil, Mail{}, s.handleMail),
 		r("PUT", "settings", "Change the mail server", httpx.Admin, MailInput{}, Mail{}, s.handleSetMail),
 	}
@@ -498,4 +501,43 @@ func (s *service) handleDirection(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	return httpx.NoContent(w)
+}
+
+const sourcesKey = "books.sources"
+
+type sourceConfig struct {
+	GoogleKey string `json:"googleKey"`
+}
+
+// Sources says which keys are set. A key is never sent back.
+type Sources struct {
+	Google bool `json:"google"`
+}
+
+// SourcesInput changes the keys. Empty removes one.
+type SourcesInput struct {
+	GoogleKey string `json:"googleKey"`
+}
+
+func (s *service) googleKey(ctx context.Context) string {
+	c, err := settings.Get(ctx, s.db, sourcesKey, sourceConfig{})
+	if err != nil && ctx.Err() == nil {
+		s.log.Error("could not read the book search key", "error", err)
+	}
+	return c.GoogleKey
+}
+
+func (s *service) handleSources(w http.ResponseWriter, r *http.Request) error {
+	return httpx.JSON(w, Sources{Google: s.googleKey(r.Context()) != ""})
+}
+
+func (s *service) handleSetSources(w http.ResponseWriter, r *http.Request) error {
+	var in SourcesInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	if err := settings.Set(r.Context(), s.db, sourcesKey, sourceConfig{strings.TrimSpace(in.GoogleKey)}); err != nil {
+		return err
+	}
+	return s.handleSources(w, r)
 }

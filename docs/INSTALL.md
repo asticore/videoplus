@@ -10,6 +10,7 @@ Download the file for your system from the Releases page, install it, then open 
 | Fedora and similar | `.rpm`: `sudo dnf install ./file.rpm` | installed with it, if your system offers it |
 | Synology, DSM 7 | `.spk` for x64 or arm64 | from the SynoCommunity package source |
 | Docker, other NAS brands | `ghcr.io/asticore/videoplus` | included |
+| Android 8 or later, to watch from your server | `videoplus-android-<version>.apk` | not needed |
 
 FFmpeg converts files a device cannot play. Without it, files the device already understands still play. Video Plus finds it without a restart.
 
@@ -33,6 +34,9 @@ The service is called `videoplus` and runs as a user of the same name. Give that
 
 This package has not been tested on a real Synology yet.
 
+## Android phones and tablets
+Open the `.apk` on the phone. Android asks once to allow installs from your browser, because the app does not come from the Play Store. Then enter your server's address, such as `192.168.1.20`, and sign in.
+
 ## Docker
 ```
 docker run -d --name videoplus -p 8990:8990 -v ./config:/config -v /path/to/media:/media ghcr.io/asticore/videoplus
@@ -40,4 +44,4 @@ docker run -d --name videoplus -p 8990:8990 -v ./config:/config -v /path/to/medi
 It runs as user 1000, so `config` must belong to that user. Add `--user` to change it. The setup page asks for a code when you open it from another device: find it with `docker logs videoplus`.
 
 ## Making a release
-Push a tag such as `v1.2.3`, or `v1.2.3-beta.1` for a test version, or publish a new release with such a tag on the Releases page. `.github/workflows/release.yml` builds and tests everything and publishes it with checksums.
+Push a tag such as `v1.2.3`, or `v1.2.3-beta.1` for a test version, or publish a new release with such a tag on the Releases page. `.github/workflows/release.yml` builds and tests everything and publishes it with checksums. The Android app needs a signing key, which `android/README.md` explains how to make once.
