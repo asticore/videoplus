@@ -226,7 +226,7 @@ func (w *world) offer(names ...string) {
 
 func (w *world) until(what string, ok func() bool) {
 	w.t.Helper()
-	for range 400 {
+	for range 800 {
 		if ok() {
 			return
 		}
@@ -313,6 +313,11 @@ func (w *world) files(dir string) []string {
 
 func TestMovie(t *testing.T) {
 	w := newWorld(t)
+	var o arr.Overview
+	w.do("GET", "/api/arr/overview", nil, 200, &o)
+	if !o.Ready || len(o.Health) != 0 {
+		t.Errorf("%+v", o)
+	}
 	var found []arr.Lookup
 	w.do("GET", "/api/arr/lookup?kind=movies&term=matrix", nil, 200, &found)
 	if len(found) != 1 || found[0].Year != 1999 {

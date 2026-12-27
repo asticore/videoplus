@@ -51,7 +51,7 @@
       <option value="">Everything</option>{#each ['grabbed', 'imported', 'failed', 'deleted'] as e (e)}<option value={e}>{eventName(e)}</option>{/each}
     </select>
     {#if entries}
-      <ul class="list panel">
+      <div class="panel"><ul class="list">
         {#each entries as h (h.id)}
           <li><div class="grow">
             <span><strong>{#if h.titleId}<a href="/arr/title/{h.titleId}">{h.title}</a>{:else}{h.title}{/if}</strong></span>
@@ -59,7 +59,7 @@
             <small class="muted break">{h.name}</small>
           </div><small class="muted">{when(h.at)}</small></li>
         {:else}<li><p class="muted">Nothing yet.</p></li>{/each}
-      </ul>
+      </ul></div>
       {#if more}<div><button disabled={busy} onclick={() => loadHistory(true)}>Show more</button></div>{/if}
     {/if}
   {:else if tab === 'bin' && bin}
@@ -69,20 +69,20 @@
         {:else}<button onclick={() => (emptying = true)}>Empty the recycle bin</button>{/if}
       </div>
     {/if}
-    <ul class="list panel">
+    <div class="panel"><ul class="list">
       {#each bin as r (r.id)}
         <li><div class="grow"><strong>{r.title}</strong><small class="muted break">{r.rel}</small><small class="muted">{[r.reason, bytes(r.size), `kept until ${when(r.removedAt)}`].filter(Boolean).join(' · ')}</small></div>
           <button disabled={busy} onclick={() => run(async () => { await api('POST', `/api/arr/recycled/${r.id}/restore`); await loadBin() })}>Put back</button></li>
       {:else}<li><p class="muted">The recycle bin is empty. Files that are replaced or deleted wait here before they are gone for good.</p></li>{/each}
-    </ul>
+    </ul></div>
   {:else if tab === 'blocked' && blocked}
     {#if blocked.length > 1}<div><button disabled={busy} onclick={() => run(async () => { await api('DELETE', '/api/arr/blocklist/0'); await loadBlocked() })}>Allow all of them again</button></div>{/if}
-    <ul class="list panel">
+    <div class="panel"><ul class="list">
       {#each blocked as b (b.id)}
         <li><div class="grow"><strong class="break">{b.name}</strong><small class="muted">{[b.title, b.reason, when(b.at)].filter(Boolean).join(' · ')}</small></div>
           <button disabled={busy} onclick={() => run(async () => { await api('DELETE', `/api/arr/blocklist/${b.id}`); await loadBlocked() })}>Allow again</button></li>
       {:else}<li><p class="muted">No release is blocked. When a download fails, that release lands here so it is not tried again.</p></li>{/each}
-    </ul>
+    </ul></div>
   {/if}
 </div>
 

@@ -37,14 +37,14 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if said}<p role="status">{said}</p>{/if}
   {#if rows}
-    <ul class="list panel">
+    <div class="panel"><ul class="list">
       {#each rows as r (r.id)}
         <li>
           <div class="grow"><a href="/arr/title/{r.titleId}"><strong>{r.label}</strong></a><small class="muted">{[r.title !== r.titleName ? r.title : '', `came out ${day(r.released)}`, r.quality ? `now ${r.quality}` : ''].filter(Boolean).join(' · ')}</small></div>
           {#if r.queued}<span class="muted">Downloading</span>{:else if sent.includes(r.id)}<span class="muted" role="status">Searching</span>{:else}<button onclick={() => one(r)}>Find</button>{/if}
         </li>
       {:else}<li><p class="muted">{upgrade ? 'Everything is as good as its quality profile asks for.' : 'Nothing you follow is missing.'}</p></li>{/each}
-    </ul>
+    </ul></div>
     {#if rows.length === 500}<p class="muted">Only the newest 500 are shown.</p>{/if}
   {:else if !error}<p class="muted">Loading…</p>{/if}
 </div>

@@ -85,21 +85,21 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 ### Shared engine
 
-- [ ] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
-- [ ] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
+- [x] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
+- [x] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
 - [x] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
-- [ ] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
-- [ ] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
-- [ ] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
+- [x] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
+- [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
+- [x] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
 - [ ] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
-- [ ] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
+- [x] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
 - [ ] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
-- [ ] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
+- [x] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
 
 ### Each app covered
 
-- [ ] **S-11 Movies (replaces Radarr).**
-- [ ] **S-12 TV (replaces Sonarr)**, with season packs and daily shows.
+- [x] **S-11 Movies (replaces Radarr).**
+- [x] **S-12 TV (replaces Sonarr)**, with season packs and daily shows.
 - [ ] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
 - [ ] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
