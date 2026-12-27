@@ -21,6 +21,7 @@ One Go program holds the server, the web app and a SQLite database. FFmpeg is th
 | `internal/all` | One file per module in the build |
 | `web/src` | The Svelte web app |
 | `web/src/modules/<id>` | A module's pages, found automatically |
+| `android` | The Android app: the web app plus its own player and downloads |
 
 ## Adding a feature area
 

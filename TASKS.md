@@ -120,7 +120,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 - [ ] **M-01 Jellyfin-compatible API** so apps such as Swiftfin, Findroid and Infuse can play from the server before our own apps exist. *Done when:* each supported app passes a sign-in, browse, play and resume test.
 - [ ] **M-02 iPhone and iPad app:** browse, play, offline downloads, photo backup and server management.
-- [ ] **M-03 Android app** with the same features.
+- [ ] **M-03 Android app** with the same features. *So far:* connect, sign in, browse, manage the server, play, and download to watch offline, installed from an APK on each release. Photo backup is still to come.
 - [ ] **M-04 TV apps:** Android TV and Google TV first, then Apple TV, then Samsung, LG and Roku.
 - [x] **M-05 Installable web app** with notifications.
 - [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
