@@ -1,0 +1,60 @@
+<script lang="ts">
+  import Card from '../components/Card.svelte'
+  import { api, get, message, type ItemDetail } from '../lib/api'
+  import { bytes, duration, language } from '../lib/format'
+  import type { Params } from '../lib/router.svelte'
+
+  let { params }: { params: Params } = $props()
+  let item = $state<ItemDetail | null>(null)
+  let error = $state('')
+  let noArt = $state(false)
+  const load = () => get<ItemDetail>(`/api/items/${params.id}`).then((i) => (item = i), (e) => (error = message(e)))
+  $effect(() => { void load() })
+
+  const watched = $derived(item ? (item.playable ? item.completed : item.children.length > 0 && item.children.every((c) => c.completed)) : false)
+  async function mark(completed: boolean) {
+    try { await api('PUT', `/api/items/${params.id}/watched`, { completed }); await load() } catch (e) { error = message(e) }
+  }
+</script>
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if item}
+  <article>
+    {#if !noArt}<img class={{ wide: item.type === 'episode' }} src="/api/items/{item.id}/image/poster" alt="" onerror={() => (noArt = true)} />{/if}
+    <div class="stack">
+      {#if item.ancestors.length}
+        <p class="muted">{#each item.ancestors as a, i (a.id)}{i ? ' / ' : ''}<a class="up" href="/item/{a.id}">{a.title}</a>{/each}</p>
+      {/if}
+      <h1>{item.title}</h1>
+      <p class="muted">
+        {[item.type === 'episode' ? `Season ${item.season}, episode ${item.number}` : item.year || '', item.durationMs ? duration(item.durationMs) : '', item.rating, item.genres.join(', ')].filter(Boolean).join(' · ')}
+      </p>
+      <div class="row">
+        {#if item.playable}<a class="button primary" href="/watch/{item.id}">{item.position ? 'Resume' : 'Play'}</a>{/if}
+        <button onclick={() => mark(!watched)}>{watched ? 'Mark as not watched' : 'Mark as watched'}</button>
+      </div>
+      {#if item.overview}<p class="overview">{item.overview}</p>{/if}
+      {#each item.files as f (f.id)}
+        <p class="muted break small">
+          {f.name}<br />
+          {[bytes(f.size), f.probe.video && `${f.probe.video.height}p ${f.probe.video.codec}${f.probe.video.hdr ? ' HDR' : ''}`, [...new Set(f.probe.audio.map((a) => language(a.language)).filter(Boolean))].join(', ')].filter(Boolean).join(' · ')}
+        </p>
+      {/each}
+    </div>
+  </article>
+  {#if item.children.length}
+    <section class={['grid', { episodes: item.type === 'season' }]}>{#each item.children as c (c.id)}<Card item={c} />{/each}</section>
+  {/if}
+{/if}
+
+<style>
+  article { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; margin-bottom: 40px; align-items: start; }
+  article:not(:has(> img)) { grid-template-columns: minmax(0, 1fr); }
+  img { width: clamp(140px, 22vw, 260px); border-radius: 14px; background: var(--raised); }
+  img.wide { width: clamp(200px, 34vw, 460px); }
+  .up { text-decoration: underline; text-underline-offset: 3px; }
+  .overview { max-width: 68ch; }
+  .small { font-size: 0.875rem; }
+  .episodes { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  @media (max-width: 640px) { article { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+</style>

@@ -1,0 +1,62 @@
+# How Video Plus is built
+
+One Go program holds the server, the web app and a SQLite database. FFmpeg is the only outside program it needs.
+
+## Layout
+
+| Path | What it does |
+|---|---|
+| `cmd/videoplus` | Starts the program |
+| `internal/server` | Puts everything together, core routes, webhooks |
+| `internal/db` | Opens SQLite, runs migrations, backs up before an upgrade |
+| `internal/auth` | Accounts, sessions, API keys, library access |
+| `internal/library` | Libraries, scanning, items, files, progress |
+| `internal/nodes` | Reads files on this computer or a connected one |
+| `internal/jobs` | Background work that survives a restart |
+| `internal/media` | Finds and runs FFmpeg |
+| `internal/module` | The boundary between the core and feature areas |
+| `internal/video` | Movies and TV. The smallest complete example of a module |
+| `internal/all` | One file per module in the build |
+| `web/src` | The Svelte web app |
+| `web/src/modules/<id>` | A module's pages, found automatically |
+
+## Adding a feature area
+
+Everything an area needs goes in new files, so areas can be built side by side:
+
+1. `internal/<id>/` exports one `module.Module`. It can add library kinds, jobs, routes, migrations and background work.
+2. `internal/all/<id>.go` registers it.
+3. `web/src/modules/<id>/index.ts` exports a `WebModule` with its pages, menu links and settings.
+4. Migrations are `*.sql` files embedded by the module. Table names start with the module id. Never edit a migration that has been merged.
+
+Avoid changing shared files. When the core is missing something, make the smallest general change and describe it in the pull request.
+
+## Rules
+
+- **Library access.** Every query that returns library content uses `User.LibraryFilter`, `library.Service.Item` or `library.Service.File`.
+- **Files.** Read library files only through `internal/nodes`. A file may be on another computer, so never join its `Root` with a path or pass it to `os.Open`. Give FFmpeg the value from `Registry.Input`.
+- **Items.** Use the shared `items`, `files` and `progress` tables. Put fields only one module needs in `items.extra` or in the module's own table.
+- **Routes.** Give every route a summary, request and response type. The API reference at `/api/openapi.json` is made from them.
+- **Errors.** Return `httpx` errors with a sentence a person can act on. Anything else is logged and shown as a general message.
+- **Memory.** Nothing runs while a module is off. Stream large data. Large optional parts, such as AI models, are downloaded when needed.
+- **Dependencies.** No cgo, because every platform is built from one machine. Add a dependency only when writing it ourselves would be worse.
+- **Deleting.** Scans never delete. Anything that deletes or replaces a person's files shows a preview first and can be undone.
+
+## Computers in a Video Plus
+
+The main host has the database, accounts and web app, and can use the owner's own domain. Other computers run the same program and join it. Each one can share folders, convert files, or both.
+
+- A joined computer connects out to the main host, so its owner does not open any ports.
+- It only gives access to folders its owner chose on that computer.
+- `nodes.Node` reads files and `nodes.Worker` converts them. The main host implements both for itself. The code for joined computers implements them over the network and calls `Registry.Connect`.
+- When a computer is offline its titles stay in the library, and playing one says that it is offline.
+
+## Working on it
+
+```sh
+cd web && npm ci && npm run build && cd ..   # web app, needed once
+go run ./cmd/videoplus --data ./data         # http://localhost:8990
+go test ./...
+cd web && npm run check                      # type check
+cd web && npm run dev                        # live reload next to a running server
+```

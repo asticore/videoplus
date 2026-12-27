@@ -1,0 +1,69 @@
+<script lang="ts">
+  import { api, get, message } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
+  import { when } from '../../lib/format'
+
+  type Session = { id: number; device: string; lastSeenAt: number; current: boolean }
+  type Key = { id: number; name: string; createdAt: number; key?: string }
+  let sessions = $state<Session[]>([])
+  let keys = $state<Key[]>([])
+  let current = $state('')
+  let next = $state('')
+  let keyName = $state('')
+  let newKey = $state('')
+  let note = $state('')
+  let error = $state('')
+
+  const load = async () => { [sessions, keys] = await Promise.all([get<Session[]>('/api/me/sessions'), get<Key[]>('/api/me/keys')]) }
+  async function run(fn: () => Promise<unknown>, done = '') {
+    error = note = ''
+    try { await fn(); await load(); note = done } catch (e) { error = message(e) }
+  }
+  void run(async () => {})
+
+  const change = (e: Event) => {
+    e.preventDefault()
+    void run(async () => { await api('PUT', '/api/me/password', { current, new: next }); current = next = '' }, 'Password changed. Your other devices were signed out.')
+  }
+  const addKey = (e: Event) => {
+    e.preventDefault()
+    void run(async () => { newKey = (await api<Key>('POST', '/api/me/keys', { name: keyName })).key!; keyName = '' })
+  }
+</script>
+
+<p class="muted">Signed in as {app.user?.name}</p>
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if note}<p role="status">{note}</p>{/if}
+
+<form class="panel stack" onsubmit={change}>
+  <h2>Change password</h2>
+  <label>Current password<input type="password" autocomplete="current-password" bind:value={current} required /></label>
+  <label>New password<input type="password" autocomplete="new-password" minlength="8" bind:value={next} required /></label>
+  <div><button>Change password</button></div>
+</form>
+
+<section class="panel">
+  <h2>Signed-in devices</h2>
+  <ul class="list">
+    {#each sessions as s (s.id)}
+      <li>
+        <div><span class="break">{s.device}</span><br /><small class="muted">{s.current ? 'This device' : `Last used ${when(s.lastSeenAt)}`}</small></div>
+        {#if !s.current}<button class="quiet danger" onclick={() => run(() => api('DELETE', `/api/me/sessions/${s.id}`))}>Sign out</button>{/if}
+      </li>
+    {/each}
+  </ul>
+</section>
+
+<section class="panel stack">
+  <h2>API keys</h2>
+  <p class="muted">A key lets another app use Video Plus as you. Treat it like a password.</p>
+  {#if newKey}<p>Copy this key now. It will not be shown again.<br /><code class="break">{newKey}</code></p>{/if}
+  {#if keys.length}
+    <ul class="list">
+      {#each keys as k (k.id)}<li><span>{k.name}<br /><small class="muted">Added {when(k.createdAt)}</small></span><button class="quiet danger" onclick={() => run(() => api('DELETE', `/api/me/keys/${k.id}`))}>Delete</button></li>{/each}
+    </ul>
+  {/if}
+  <form class="row" onsubmit={addKey}><input class="grow" aria-label="Key name" placeholder="What is it for?" bind:value={keyName} required /><button>Create key</button></form>
+</section>
+
+<style>.grow { flex: 1; width: auto; min-width: 0; }</style>

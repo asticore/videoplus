@@ -1,0 +1,68 @@
+<script lang="ts">
+  import { api, get, message, type Role, type User } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
+
+  const roles: { id: Role; label: string }[] = [
+    { id: 'member', label: 'Member' }, { id: 'child', label: 'Child' }, { id: 'guest', label: 'Guest' }, { id: 'admin', label: 'Admin, can change everything' },
+  ]
+  type Form = { id: number; name: string; password: string; role: Role; allLibraries: boolean; libraries: number[] }
+  let people = $state<User[]>([])
+  let form = $state<Form | null>(null)
+  let removing = $state<number | null>(null)
+  let error = $state('')
+
+  const load = () => get<User[]>('/api/users').then((p) => { people = p }, (e) => { error = message(e) })
+  void load()
+
+  const blank = (): Form => ({ id: 0, name: '', password: '', role: 'member', allLibraries: true, libraries: [] })
+  async function save(e: Event) {
+    e.preventDefault()
+    if (!form) return
+    error = ''
+    const { id, ...body } = $state.snapshot(form)
+    try { await (id ? api('PUT', `/api/users/${id}`, body) : api('POST', '/api/users', body)); form = null; await load() } catch (e) { error = message(e) }
+  }
+  async function remove(id: number) {
+    error = ''
+    try { await api('DELETE', `/api/users/${id}`); removing = null; await load() } catch (e) { error = message(e) }
+  }
+  const sees = (u: User) => u.allLibraries ? 'Sees every library' : u.libraries.length
+    ? `Sees ${u.libraries.map((id) => app.libraries.find((l) => l.id === id)?.name).filter(Boolean).join(', ')}` : 'Sees no libraries'
+</script>
+
+{#if error}<p class="error" role="alert">{error}</p>{/if}
+<section class="panel">
+  <ul class="list">
+    {#each people as u (u.id)}
+      <li>
+        <div><strong>{u.name}</strong><br /><small class="muted">{u.role[0].toUpperCase() + u.role.slice(1)} · {sees(u)}</small></div>
+        <div class="row">
+          {#if removing === u.id}
+            <button class="danger" onclick={() => remove(u.id)}>Delete {u.name}</button><button class="quiet" onclick={() => (removing = null)}>Keep</button>
+          {:else}
+            <button onclick={() => (form = { ...u, libraries: [...u.libraries], password: '' })}>Edit</button>
+            {#if u.id !== app.user?.id}<button class="quiet danger" onclick={() => (removing = u.id)}>Delete</button>{/if}
+          {/if}
+        </div>
+      </li>
+    {/each}
+  </ul>
+</section>
+
+{#if form}
+  <form class="panel stack" onsubmit={save}>
+    <h2>{form.id ? 'Edit account' : 'New account'}</h2>
+    <label>Name<input bind:value={form.name} required maxlength="64" autocomplete="off" /></label>
+    <label>Password<input type="password" bind:value={form.password} minlength="8" required={!form.id} placeholder={form.id ? 'Leave empty to keep it' : ''} autocomplete="new-password" /></label>
+    <label>Type<select bind:value={form.role}>{#each roles as r (r.id)}<option value={r.id}>{r.label}</option>{/each}</select></label>
+    {#if form.role !== 'admin'}
+      <div>
+        <label class="check"><input type="checkbox" bind:checked={form.allLibraries} />Every library, including new ones</label>
+        {#if !form.allLibraries}{#each app.libraries as l (l.id)}<label class="check"><input type="checkbox" value={l.id} bind:group={form.libraries} />{l.name}</label>{/each}{/if}
+      </div>
+    {/if}
+    <div class="row"><button class="primary">Save</button><button type="button" class="quiet" onclick={() => (form = null)}>Cancel</button></div>
+  </form>
+{:else}
+  <div><button class="primary" onclick={() => (form = blank())}>Add a person</button></div>
+{/if}

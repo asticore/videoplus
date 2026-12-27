@@ -1,0 +1,551 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/asticore/videoplus/internal/auth"
+	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/events"
+	"github.com/asticore/videoplus/internal/httpx"
+	"github.com/asticore/videoplus/internal/nodes"
+)
+
+type KindInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type LibraryInput struct {
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"` // cannot be changed later
+	Folders []Folder `json:"folders"`
+}
+
+type ProgressInput struct {
+	Position int64 `json:"position"`
+	Length   int64 `json:"length"`
+}
+
+type WatchedInput struct {
+	Completed bool `json:"completed"`
+}
+
+// Home is the start page.
+type Home struct {
+	Continue []Item `json:"continue"`
+	NextUp   []Item `json:"nextUp"`
+	Recent   []Item `json:"recent"`
+}
+
+// Routes returns the library endpoints.
+func (s *Service) Routes() []httpx.Route {
+	return []httpx.Route{
+		{Method: "GET", Path: "/api/kinds", Access: httpx.User, Summary: "Library types that can be added", Resp: []KindInfo{}, Handle: s.handleKinds},
+		{Method: "GET", Path: "/api/libraries", Access: httpx.User, Summary: "Libraries you can see", Resp: []Library{}, Handle: s.handleLibraries},
+		{Method: "POST", Path: "/api/libraries", Access: httpx.Admin, Summary: "Add a library and scan it", Req: LibraryInput{}, Resp: Library{}, Handle: s.handleCreate},
+		{Method: "PUT", Path: "/api/libraries/{id}", Access: httpx.Admin, Summary: "Change a library's name or folders", Req: LibraryInput{}, Resp: Library{}, Handle: s.handleUpdate},
+		{Method: "DELETE", Path: "/api/libraries/{id}", Access: httpx.Admin, Summary: "Remove a library. Files on disk are not touched", Handle: s.handleDelete},
+		{Method: "POST", Path: "/api/libraries/{id}/scan", Access: httpx.Admin, Summary: "Scan now. Add ?full=1 to read every file again", Handle: s.handleScan},
+		{Method: "GET", Path: "/api/browse", Access: httpx.Admin, Summary: "Folder picker. Query: node, path", Resp: nodes.Listing{}, Handle: s.handleBrowse},
+		{Method: "GET", Path: "/api/home", Access: httpx.User, Summary: "Continue watching, next up and recently added", Resp: Home{}, Handle: s.handleHome},
+		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, sort (title, added, year), offset, limit", Resp: Page{}, Handle: s.handleItems},
+		{Method: "GET", Path: "/api/items/{id}", Access: httpx.User, Summary: "One item with its children and files", Resp: ItemDetail{}, Handle: s.handleItem},
+		{Method: "PUT", Path: "/api/items/{id}/progress", Access: httpx.User, Summary: "Save where you are", Req: ProgressInput{}, Handle: s.handleProgress},
+		{Method: "PUT", Path: "/api/items/{id}/watched", Access: httpx.User, Summary: "Mark an item, or everything below it, as watched or not", Req: WatchedInput{}, Handle: s.handleWatched},
+	}
+}
+
+func (s *Service) handleKinds(w http.ResponseWriter, r *http.Request) error {
+	out := []KindInfo{}
+	for _, k := range s.kinds {
+		if s.Enabled(k.Module) {
+			out = append(out, KindInfo{k.ID, k.Name})
+		}
+	}
+	slices.SortFunc(out, func(a, b KindInfo) int { return strings.Compare(a.Name, b.Name) })
+	return httpx.JSON(w, out)
+}
+
+// enabledKinds returns SQL that hides libraries of modules that are off.
+func (s *Service) enabledKinds(column string) (string, []any) {
+	args := []any{}
+	for id := range s.kinds {
+		if s.kindEnabled(id) {
+			args = append(args, id)
+		}
+	}
+	return column + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(args)), ",") + ")", args
+}
+
+// visible returns SQL for the items a user may see. The query must call the
+// items table i and the libraries table l.
+func (s *Service) visible(u auth.User) (string, []any) {
+	a, aArgs := u.LibraryFilter("i.library_id")
+	b, bArgs := s.enabledKinds("l.kind")
+	return "i.available = 1 AND " + a + " AND " + b, append(aArgs, bArgs...)
+}
+
+func (s *Service) library(ctx context.Context, id int64) (Library, error) {
+	l := Library{ID: id, Folders: []Folder{}}
+	err := s.db.QueryRowContext(ctx, `SELECT name, kind, last_scanned_at, last_error,
+		(SELECT count(*) FROM items WHERE library_id = libraries.id AND parent_id IS NULL AND available = 1)
+		FROM libraries WHERE id = ?`, id).Scan(&l.Name, &l.Kind, &l.LastScannedAt, &l.LastError, &l.Items)
+	if err != nil {
+		return l, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT node_id, path FROM library_paths WHERE library_id = ? ORDER BY node_id, path`, id)
+	if err != nil {
+		return l, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f Folder
+		if err := rows.Scan(&f.NodeID, &f.Path); err != nil {
+			return l, err
+		}
+		l.Folders = append(l.Folders, f)
+	}
+	return l, rows.Err()
+}
+
+func (s *Service) handleLibraries(w http.ResponseWriter, r *http.Request) error {
+	u := auth.From(r.Context())
+	a, args := u.LibraryFilter("id")
+	b, bArgs := s.enabledKinds("kind")
+	ids, err := queryIDs(r.Context(), s.db, `SELECT id FROM libraries WHERE `+a+` AND `+b+` ORDER BY name`, append(args, bArgs...)...)
+	if err != nil {
+		return err
+	}
+	out := []Library{}
+	for _, id := range ids {
+		l, err := s.library(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if !u.Admin() {
+			l.Folders, l.LastError = []Folder{}, ""
+		}
+		out = append(out, l)
+	}
+	return httpx.JSON(w, out)
+}
+
+func queryIDs(ctx context.Context, q db.Querier, query string, args ...any) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// check tidies the input. Folders already in the library are not opened again,
+// so a library can be renamed while one of its computers is offline.
+func (s *Service) check(ctx context.Context, in *LibraryInput, existing []Folder) error {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" {
+		return httpx.BadRequest("Give the library a name.")
+	}
+	if len(in.Folders) == 0 {
+		return httpx.BadRequest("Choose at least one folder.")
+	}
+	for i, f := range in.Folders {
+		if f.NodeID == 0 {
+			f.NodeID = nodes.LocalID
+		}
+		if slices.Contains(existing, f) {
+			in.Folders[i] = f
+			continue
+		}
+		node, err := s.nodes.Get(f.NodeID)
+		if err != nil {
+			return httpx.BadRequest("Could not check %s: %v.", f.Path, err)
+		}
+		if f.Path == "" {
+			return httpx.BadRequest("Choose a folder.")
+		}
+		l, err := node.Browse(ctx, f.Path)
+		if err != nil {
+			return httpx.BadRequest("Could not open %s: %v.", f.Path, err)
+		}
+		f.Path = l.Path // the node's tidy version
+		in.Folders[i] = f
+	}
+	return nil
+}
+
+func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) error {
+	var in LibraryInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	if !s.kindEnabled(in.Kind) {
+		return httpx.BadRequest("Choose what kind of library this is.")
+	}
+	ctx := r.Context()
+	if err := s.check(ctx, &in, nil); err != nil {
+		return err
+	}
+	var id int64
+	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO libraries (name, kind, created_at) VALUES (?, ?, ?) RETURNING id`, in.Name, in.Kind, db.Now()).Scan(&id); err != nil {
+			return err
+		}
+		return setFolders(ctx, tx, id, in.Folders)
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.QueueScan(ctx, id, false); err != nil {
+		return err
+	}
+	l, err := s.library(ctx, id)
+	if err != nil {
+		return err
+	}
+	return httpx.Created(w, l)
+}
+
+func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	var in LibraryInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	old, err := s.library(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.check(ctx, &in, old.Folders); err != nil {
+		return err
+	}
+	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE libraries SET name = ? WHERE id = ?`, in.Name, id); err != nil {
+			return err
+		}
+		return setFolders(ctx, tx, id, in.Folders)
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.refreshAvailable(ctx, id); err != nil {
+		return err
+	}
+	if err := s.QueueScan(ctx, id, false); err != nil {
+		return err
+	}
+	l, err := s.library(ctx, id)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, l)
+}
+
+func setFolders(ctx context.Context, tx *sql.Tx, lib int64, folders []Folder) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM library_paths WHERE library_id = ?`, lib); err != nil {
+		return err
+	}
+	for _, f := range folders {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO library_paths (library_id, node_id, path) VALUES (?, ?, ?)`, lib, f.NodeID, f.Path); err != nil {
+			return err
+		}
+	}
+	// Files in a removed folder are hidden, and return if the folder is added back.
+	_, err := tx.ExecContext(ctx, `UPDATE files SET missing_at = ? WHERE library_id = ? AND missing_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM library_paths p WHERE p.library_id = files.library_id AND p.node_id = files.node_id AND p.path = files.root)`, db.Now(), lib)
+	return err
+}
+
+func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(r.Context(), `DELETE FROM libraries WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return httpx.NotFound("That library was not found.")
+	}
+	s.hub.Publish(events.Event{Type: "library.deleted", Audience: events.Everyone, Data: map[string]int64{"libraryId": id}})
+	return httpx.NoContent(w)
+}
+
+func (s *Service) handleScan(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	if _, err := s.library(r.Context(), id); err != nil {
+		return err
+	}
+	if err := s.QueueScan(r.Context(), id, r.URL.Query().Get("full") == "1"); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func (s *Service) handleBrowse(w http.ResponseWriter, r *http.Request) error {
+	node, err := s.nodes.Get(int64(httpx.QueryInt(r, "node", int(nodes.LocalID), 1, 1<<31-1)))
+	if err != nil {
+		return httpx.Unavailable("That computer is offline.")
+	}
+	l, err := node.Browse(r.Context(), r.URL.Query().Get("path"))
+	if err != nil {
+		return httpx.BadRequest("Could not open that folder: %v.", err)
+	}
+	return httpx.JSON(w, l)
+}
+
+const itemColumns = `i.id, i.library_id, i.parent_id, i.type, i.title, i.year, i.season, i.number, i.released, i.overview, i.rating,
+	i.duration_ms, i.playable, i.extra, i.added_at,
+	coalesce((SELECT coalesce(g.title, p.title) FROM items p LEFT JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id), ''),
+	coalesce(pr.position, 0), coalesce(pr.length, 0), coalesce(pr.completed, 0)`
+
+const itemFrom = ` FROM items i JOIN libraries l ON l.id = i.library_id LEFT JOIN progress pr ON pr.item_id = i.id AND pr.user_id = ? `
+
+// query runs SELECT itemColumns with the given tail. args follow the user id.
+func (s *Service) query(ctx context.Context, u auth.User, tail string, args ...any) ([]Item, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+itemColumns+itemFrom+tail, append([]any{u.ID}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Item{}
+	for rows.Next() {
+		var i Item
+		var extra string
+		if err := rows.Scan(&i.ID, &i.LibraryID, &i.ParentID, &i.Type, &i.Title, &i.Year, &i.Season, &i.Number, &i.Released, &i.Overview, &i.Rating,
+			&i.DurationMs, &i.Playable, &extra, &i.AddedAt, &i.ParentTitle, &i.Position, &i.Length, &i.Completed); err != nil {
+			return nil, err
+		}
+		i.Extra = json.RawMessage(extra)
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// Item returns one item the user may see.
+func (s *Service) Item(ctx context.Context, u auth.User, id int64) (Item, error) {
+	where, args := s.visible(u)
+	items, err := s.query(ctx, u, `WHERE i.id = ? AND `+where, append([]any{id}, args...)...)
+	if err != nil {
+		return Item{}, err
+	}
+	if len(items) == 0 {
+		return Item{}, sql.ErrNoRows
+	}
+	return items[0], nil
+}
+
+// Files returns the versions of an item that are present.
+func (s *Service) Files(ctx context.Context, u auth.User, itemID int64) ([]MediaFile, error) {
+	ids, err := queryIDs(ctx, s.db, `SELECT f.id FROM item_files x JOIN files f ON f.id = x.file_id
+		WHERE x.item_id = ? AND f.missing_at IS NULL ORDER BY f.size DESC, f.id`, itemID)
+	if err != nil {
+		return nil, err
+	}
+	out := []MediaFile{}
+	for _, id := range ids {
+		f, err := s.File(ctx, u, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
+	ctx, u, q := r.Context(), auth.From(r.Context()), r.URL.Query()
+	where, args := s.visible(u)
+	if lib := httpx.QueryInt(r, "library", 0, 0, 1<<31-1); lib > 0 {
+		where += " AND i.library_id = ?"
+		args = append(args, lib)
+	}
+	if text := strings.TrimSpace(q.Get("search")); text != "" {
+		where += ` AND i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`
+		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)+"%")
+	} else {
+		where += " AND i.parent_id IS NULL"
+	}
+	order := map[string]string{"added": "i.added_at DESC, i.id DESC", "year": "i.year DESC, i.sort_title"}[q.Get("sort")]
+	if order == "" {
+		order = "i.sort_title, i.year, i.id"
+	}
+	var p Page
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM items i JOIN libraries l ON l.id = i.library_id WHERE `+where, args...).Scan(&p.Total); err != nil {
+		return err
+	}
+	var err error
+	p.Items, err = s.query(ctx, u, "WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?",
+		append(args, httpx.QueryInt(r, "limit", 100, 1, 500), httpx.QueryInt(r, "offset", 0, 0, 1<<31-1))...)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, p)
+}
+
+func (s *Service) handleItem(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	ctx, u := r.Context(), auth.From(r.Context())
+	d := ItemDetail{Ancestors: []Item{}, Genres: []string{}}
+	if d.Item, err = s.Item(ctx, u, id); err != nil {
+		return err
+	}
+	where, args := s.visible(u)
+	if d.Children, err = s.query(ctx, u, "WHERE i.parent_id = ? AND "+where+" ORDER BY i.season, i.number, i.released, i.sort_title, i.id", append([]any{id}, args...)...); err != nil {
+		return err
+	}
+	for p := d.ParentID; p != nil; {
+		up, err := s.Item(ctx, u, *p)
+		if err != nil {
+			return err
+		}
+		d.Ancestors = append([]Item{up}, d.Ancestors...)
+		p = up.ParentID
+	}
+	if d.Files, err = s.Files(ctx, u, id); err != nil {
+		return err
+	}
+	for i := range d.Files {
+		d.Files[i].Name = path.Base(d.Files[i].Location.Rel)
+		if !u.Admin() {
+			d.Files[i].Location = nil
+		}
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT value FROM item_tags WHERE item_id = ? AND kind = 'genre' ORDER BY value`, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			return err
+		}
+		d.Genres = append(d.Genres, g)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return httpx.JSON(w, d)
+}
+
+func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) error {
+	ctx, u := r.Context(), auth.From(r.Context())
+	where, args := s.visible(u)
+	var h Home
+	var err error
+	if h.Continue, err = s.query(ctx, u, "WHERE pr.completed = 0 AND pr.position > 0 AND "+where+" ORDER BY pr.updated_at DESC LIMIT 20", args...); err != nil {
+		return err
+	}
+	if h.NextUp, err = s.nextUp(ctx, u); err != nil {
+		return err
+	}
+	// A whole season arriving at once counts as one new thing: its show.
+	if h.Recent, err = s.query(ctx, u, `WHERE i.parent_id IS NULL AND `+where+` ORDER BY i.added_at DESC, i.id DESC LIMIT 30`, args...); err != nil {
+		return err
+	}
+	return httpx.JSON(w, h)
+}
+
+// nextUp finds the first unwatched episode after the last one finished in each
+// show, most recently watched show first. Specials (season 0) are left out.
+func (s *Service) nextUp(ctx context.Context, u auth.User) ([]Item, error) {
+	where, args := s.visible(u)
+	all := append([]any{u.ID}, args...)
+	return s.query(ctx, u, `JOIN items sn ON sn.id = i.parent_id
+		JOIN (SELECT sn.parent_id AS show_id, max(e.season * 100000 + e.number) AS last, max(p.updated_at) AS at
+			FROM progress p JOIN items e ON e.id = p.item_id JOIN items sn ON sn.id = e.parent_id
+			WHERE p.user_id = ? AND p.completed = 1 AND e.type = 'episode' AND e.season > 0 GROUP BY sn.parent_id) w ON w.show_id = sn.parent_id
+		WHERE i.type = 'episode' AND i.season > 0 AND coalesce(pr.completed, 0) = 0 AND coalesce(pr.position, 0) = 0 AND `+where+`
+			AND i.season * 100000 + i.number = (SELECT min(n.season * 100000 + n.number) FROM items n JOIN items ns ON ns.id = n.parent_id
+				WHERE ns.parent_id = w.show_id AND n.type = 'episode' AND n.available = 1 AND n.season * 100000 + n.number > w.last)
+		GROUP BY i.id ORDER BY w.at DESC LIMIT 20`, all...)
+}
+
+func (s *Service) handleProgress(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	var in ProgressInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	if in.Position < 0 || in.Length <= 0 {
+		return httpx.BadRequest("Send a position and a length.")
+	}
+	ctx, u := r.Context(), auth.From(r.Context())
+	if item, err := s.Item(ctx, u, id); err != nil {
+		return err
+	} else if !item.Playable {
+		return httpx.BadRequest("That item cannot be played.")
+	}
+	in.Position = min(in.Position, in.Length)
+	done := in.Position*100 >= in.Length*92 // the last 8% is usually credits
+	position := in.Position
+	if done {
+		position = 0
+	}
+	// Reaching the end counts as one play, however often the end is reported.
+	_, err = s.db.ExecContext(ctx, `INSERT INTO progress (user_id, item_id, position, length, completed, plays, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
+		ON CONFLICT DO UPDATE SET position = excluded.position, length = excluded.length, updated_at = excluded.updated_at,
+			plays = progress.plays + (excluded.completed = 1 AND progress.position > 0),
+			completed = max(excluded.completed, progress.completed AND excluded.position * 20 < excluded.length)`,
+		u.ID, id, position, in.Length, done, db.Now())
+	if err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func (s *Service) handleWatched(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	var in WatchedInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	ctx, u := r.Context(), auth.From(r.Context())
+	if _, err := s.Item(ctx, u, id); err != nil {
+		return err
+	}
+	const below = `WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT i.id FROM items i JOIN t ON i.parent_id = t.id) `
+	if in.Completed {
+		_, err = s.db.ExecContext(ctx, below+`INSERT INTO progress (user_id, item_id, length, completed, plays, updated_at)
+			SELECT ?2, i.id, i.duration_ms, 1, 1, ?3 FROM items i JOIN t ON t.id = i.id WHERE i.playable = 1
+			ON CONFLICT DO UPDATE SET completed = 1, position = 0, plays = max(progress.plays, 1), updated_at = excluded.updated_at`, id, u.ID, db.Now())
+	} else {
+		_, err = s.db.ExecContext(ctx, below+`DELETE FROM progress WHERE user_id = ?2 AND item_id IN (SELECT id FROM t)`, id, u.ID)
+	}
+	if err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}

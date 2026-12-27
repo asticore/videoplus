@@ -21,11 +21,11 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 - [x] **F-01 Confirm the approach.** Decided by Matt on 27 December 2026: one new lightweight app. See [docs/DECISIONS.md](docs/DECISIONS.md).
 - [ ] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
-- [ ] **F-03 Create the project skeleton.** Server, embedded web app, database migrations, settings, logging, background job queue and module on/off switches.
+- [x] **F-03 Create the project skeleton.** Server, embedded web app, database migrations, settings, logging, background job queue and module on/off switches.
 - [ ] **F-04 Set up CI.** Build and test on Linux, Windows and macOS, for x64 and ARM64.
 - [ ] **F-05 Pick a licence and check reuse.** Jellyfin is GPL-2.0, Immich and RomM are AGPL-3.0, Whisparr is GPL-3.0 and Tdarr is closed. Decide the licence before copying any code.
-- [ ] **F-06 Define the shared library model.** One design for items, files, people, tags, collections and watch or read progress across every media type.
-- [ ] **F-07 Publish a documented API.** REST API with keys, webhooks and live updates, used by the web app and the mobile apps.
+- [x] **F-06 Define the shared library model.** One design for items, files, people, tags, collections and watch or read progress across every media type.
+- [x] **F-07 Publish a documented API.** REST API with keys, webhooks and live updates, used by the web app and the mobile apps.
 - [ ] **F-08 Decide who can download releases.** This repository is private, so other people cannot reach its releases. Make it public, or publish releases somewhere else.
 
 ## Phase 1: Install, accounts and playback
@@ -43,12 +43,12 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 ### Accounts and sign-in
 
-- [ ] **A-01 Local accounts** with admin, member, child and guest roles.
+- [x] **A-01 Local accounts** with admin, member, child and guest roles.
 - [ ] **A-02 Easy sign-in:** passkeys, QR or short-code sign-in for TVs, and PIN switching between profiles.
 - [ ] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
 - [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
 - [ ] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
-- [ ] **A-06 Remote access without port forwarding knowledge:** guided setup, automatic HTTPS and a connection test.
+- [ ] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
 - [ ] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
 
 ### Library and playback (Plex features)
@@ -67,6 +67,19 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [ ] **P-12 Parental controls** using age ratings and labels.
 - [ ] **P-13 Statistics:** who is watching, history and bandwidth, like Tautulli.
 - [ ] **P-14 Plex parity checklist.** List every feature on the Plex plans page and mark it done, planned or not wanted. The page's comparison table could not be read automatically, so check it by hand.
+
+### Domain and connected computers
+
+One main host has the accounts and the web app. Other people's computers can join it to share their files, and separate machines can do the converting.
+
+- [ ] **N-01 Your own domain.** Enter a domain, get step-by-step DNS help, automatic HTTPS and a test that it works from outside.
+- [ ] **N-02 Other ways to reach the host** when ports cannot be opened: a reverse proxy, Cloudflare Tunnel or Tailscale.
+- [ ] **N-03 Join a computer** with a one-time code. It connects out to the main host, so its owner opens no ports.
+- [ ] **N-04 Share files from a joined computer.** Its owner picks the folders on that computer, and only those can be read. Its titles appear in libraries on the main host.
+- [ ] **N-05 Play files from a joined computer,** including converting them on the main host when needed.
+- [ ] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
+- [ ] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
+- [ ] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
 
 ## Phase 2: Servarr features in one place
 
@@ -134,7 +147,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [ ] **T-01 Conversion rules:** choose the codec, quality, size limit, audio and subtitle tracks per library.
 - [ ] **T-02 Presets** such as "save space" and "plays everywhere", with a simple flow editor for advanced users.
 - [ ] **T-03 Safe replacement:** check the new file, compare quality and size, keep the original until it passes, and allow undo.
-- [ ] **T-04 Worker nodes** so other computers can share the work.
+- [ ] **T-04 Share the work** between the workers joined in N-06, with a limit for each.
 - [ ] **T-05 Schedules and limits:** quiet hours, pause while someone is streaming, and CPU or GPU limits.
 - [ ] **T-06 Health check** that finds corrupt files and can request a replacement.
 - [ ] **T-07 Space saved dashboard.**

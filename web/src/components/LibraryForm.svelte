@@ -1,0 +1,65 @@
+<script lang="ts">
+  import { api, get, message, type Folder, type Library } from '../lib/api'
+  import { loadLibraries } from '../lib/app.svelte'
+  import FolderPicker from './FolderPicker.svelte'
+
+  let { library, saved, cancel }: { library?: Library; saved: () => void; cancel?: () => void } = $props()
+  // The form keeps its own copy, so typing is not lost when a scan finishes.
+  // svelte-ignore state_referenced_locally
+  let name = $state(library?.name ?? '')
+  // svelte-ignore state_referenced_locally
+  let kind = $state(library?.kind ?? '')
+  // svelte-ignore state_referenced_locally
+  let folders = $state<Folder[]>([...(library?.folders ?? [])])
+  let picking = $state(false)
+  let error = $state('')
+  let busy = $state(false)
+  let kinds = $state<{ id: string; name: string }[]>([])
+
+  get<{ id: string; name: string }[]>('/api/kinds').then((k) => { kinds = k; kind ||= k[0]?.id ?? '' }, (e) => (error = message(e)))
+
+  function add(f: Folder) {
+    picking = false
+    if (!folders.some((x) => x.nodeId === f.nodeId && x.path === f.path)) folders.push(f)
+  }
+  async function save(e: Event) {
+    e.preventDefault()
+    busy = true
+    error = ''
+    try {
+      const body = { name: name.trim() || kinds.find((k) => k.id === kind)?.name, kind, folders }
+      await (library ? api('PUT', `/api/libraries/${library.id}`, body) : api('POST', '/api/libraries', body))
+      await loadLibraries()
+      saved()
+    } catch (e) { error = message(e) } finally { busy = false }
+  }
+</script>
+
+<form class="stack" onsubmit={save}>
+  {#if !library}
+    <label>What is in it?
+      <select bind:value={kind}>{#each kinds as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select>
+    </label>
+  {/if}
+  <label>Name<input bind:value={name} placeholder={kinds.find((k) => k.id === kind)?.name} /></label>
+  <div class="stack">
+    <span>Folders</span>
+    {#if folders.length}
+      <ul class="list">
+        {#each folders as f, i (f.nodeId + f.path)}
+          <li><span class="break">{f.path}</span><button type="button" class="quiet danger" onclick={() => folders.splice(i, 1)}>Remove</button></li>
+        {/each}
+      </ul>
+    {/if}
+    {#if picking}
+      <FolderPicker choose={add} cancel={() => (picking = false)} />
+    {:else}
+      <button type="button" onclick={() => (picking = true)}>Choose a folder</button>
+    {/if}
+  </div>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <div class="row">
+    <button class="primary" disabled={busy || !folders.length}>{library ? 'Save' : 'Add library'}</button>
+    {#if cancel}<button type="button" class="quiet" onclick={cancel}>Cancel</button>{/if}
+  </div>
+</form>
