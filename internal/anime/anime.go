@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/asticore/videoplus/internal/arr"
@@ -29,7 +30,7 @@ var Module = module.Module{
 var extensions = []string{".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".ogv"}
 
 func init() {
-	const file = "{Series Title} - S01E{episode:00} {[Quality Full]}{-Release Group}"
+	const file = "{Series Title} - {absolute:000} {[Quality Full]}{-Release Group}"
 	arr.RegisterKind(arr.Kind{
 		ID: "anime", Name: "Anime", One: "anime", Unit: "episode",
 		Categories: []int{5070}, Qualities: release.Video, Extensions: extensions,
@@ -104,19 +105,29 @@ func identify(f library.File) (library.Placement, bool) {
 	return out, true
 }
 
-// adopt takes a number within the season first, and an absolute one otherwise.
-// A title is one season, so the season of the file does not matter.
-func adopt(units []arr.Unit, itemType string, _, number int) *arr.Unit {
-	if itemType != "episode" {
+// adopt finds the episode of a file in a library. A title is one season, so a
+// file of another season is not taken. Season 1 is also where files with
+// absolute numbers land, so those match by absolute number.
+func adopt(units []arr.Unit, it arr.Item) *arr.Unit {
+	if len(units) == 0 {
+		return nil
+	}
+	season, err := strconv.Atoi(units[0].Extra["season"])
+	if err != nil {
+		season = 1
+	}
+	if it.Season == season {
+		for i := range units {
+			if units[i].Number == it.Number {
+				return &units[i]
+			}
+		}
+	}
+	if it.Season != season && it.Season != 1 {
 		return nil
 	}
 	for i := range units {
-		if units[i].Number == number {
-			return &units[i]
-		}
-	}
-	for i := range units {
-		if units[i].Absolute == number {
+		if units[i].Absolute == it.Number {
 			return &units[i]
 		}
 	}

@@ -93,12 +93,37 @@ func TestMatch(t *testing.T) {
 			t.Error(terms)
 		}
 	}
-	if u := adopt(units, "episode", 1, 30); u == nil || u.Number != 5 {
-		t.Error("adopt", u)
+	// A file of another season must not stand in for a missing episode.
+	_, first := title("1")
+	for _, c := range []struct {
+		units          []arr.Unit
+		season, number int
+		want           int // absolute number, 0 for none
+	}{
+		{units, 2, 5, 30}, {units, 1, 30, 30}, {units, 2, 30, 30}, {units, 1, 5, 0}, {units, 3, 5, 0},
+		{first, 1, 5, 5}, {first, 2, 5, 0}, {first, 0, 5, 0},
+	} {
+		got := 0
+		if u := adopt(c.units, arr.Item{Season: c.season, Number: c.number}); u != nil {
+			got = u.Absolute
+		}
+		if got != c.want {
+			t.Errorf("adopt S%dE%d: got %d, want %d", c.season, c.number, got, c.want)
+		}
 	}
 }
 
 func TestIdentify(t *testing.T) {
+	// The names the engine writes read back with the same number.
+	for rel, want := range map[string][2]int{
+		"Show/Show - 030 [WEBDL-1080p]-G.mkv":                   {1, 30},
+		"Show Season 2/Show Season 2 - 030 [WEBDL-1080p]-G.mkv": {2, 30},
+	} {
+		p, ok := identify(library.File{Location: locate(rel), Siblings: func(string) []string { return nil }})
+		if !ok || *p.Items[0].Number != want[1] || *p.Items[0].Season != want[0] && *p.Items[0].Season != 1 {
+			t.Errorf("%s: %v %+v", rel, ok, p)
+		}
+	}
 	for _, c := range []struct {
 		rel, show       string
 		season, episode int

@@ -159,7 +159,11 @@ func fetchTitle(ctx context.Context, _ *arr.Service, ids map[string]string) (arr
 			}
 		}
 	}
-	return i, episodes(m, offset, time.Now()), nil
+	units := episodes(m, offset, time.Now())
+	for n := range units { // adopt needs the season
+		units[n].Extra = map[string]string{"season": i.Extra["season"]}
+	}
+	return i, units, nil
 }
 
 var (
