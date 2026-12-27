@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -55,7 +56,7 @@ func (s *Service) place(ctx context.Context, conf Settings, src, dst, how string
 		how = "copy" // another disk, or one without hard links
 	}
 	if how == "move" {
-		if err := os.Rename(src, dst); err == nil {
+		if err := rename(src, dst); err == nil {
 			s.chmod(conf, dst)
 			return how, nil
 		}
@@ -65,7 +66,7 @@ func (s *Service) place(ctx context.Context, conf Settings, src, dst, how string
 		os.Remove(tmp)
 		return "", err
 	}
-	if err := os.Rename(tmp, dst); err != nil {
+	if err := rename(tmp, dst); err != nil {
 		os.Remove(tmp)
 		return "", err
 	}
@@ -348,12 +349,12 @@ func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, u
 				err = os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755)
 			}
 			if err == nil {
-				err = os.Rename(p, filepath.Join(dir, rel))
+				err = rename(p, filepath.Join(dir, rel))
 			}
 			if err != nil {
 				for _, back := range all[:i] { // leave things as they were
 					rel, _ := filepath.Rel(base, back)
-					err = errors.Join(err, os.Rename(filepath.Join(dir, rel), back))
+					err = errors.Join(err, rename(filepath.Join(dir, rel), back))
 				}
 				return err
 			}
@@ -496,7 +497,7 @@ func (s *Service) restore(ctx context.Context, id int64) error {
 		if err := s.mkdir(conf, filepath.Dir(to)); err != nil {
 			return err
 		}
-		return os.Rename(p, to)
+		return rename(p, to)
 	}); err != nil {
 		return err
 	}
@@ -552,4 +553,15 @@ func list[T any](v []T) []T {
 		return []T{}
 	}
 	return slices.Clip(v)
+}
+
+// rename is os.Rename that waits a moment when Windows says that the file is in
+// use, for example because it is being scanned.
+func rename(from, to string) error {
+	err := os.Rename(from, to)
+	for i := 0; i < 30 && err != nil && runtime.GOOS == "windows" && !errors.Is(err, fs.ErrNotExist); i++ {
+		time.Sleep(100 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
 }

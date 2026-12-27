@@ -448,7 +448,7 @@ func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) error {
 	if o.Targets, err = s.targets(ctx, auth.From(ctx)); err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT j.value FROM arr_titles t, json_each(t.tags) j UNION SELECT DISTINCT j.value FROM arr_config c, json_each(c.data, '$.tags') j ORDER BY 1`)
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT j.value FROM arr_titles t, json_each(t.tags) j WHERE j.type = 'text' UNION SELECT DISTINCT j.value FROM arr_config c, json_each(c.data, '$.tags') j WHERE j.type = 'text' ORDER BY 1`)
 	if err != nil {
 		return err
 	}

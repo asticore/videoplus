@@ -74,7 +74,7 @@
   <div class="row spread">
     <h1>Music</h1>
     <div class="row">
-      {#if app.user?.role === 'admin' && isOn('arr')}<a class="button" href="/music/find">Find music</a>{/if}
+      {#if app.user?.role === 'admin' && isOn('arr')}<a class="button" href="/arr/add">Find music</a>{/if}
       <button class="primary" onclick={shuffle} disabled={total === 0 && !search}>Shuffle everything</button>
     </div>
   </div>

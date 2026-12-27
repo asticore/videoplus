@@ -93,7 +93,23 @@ func (d document[T]) decode(id int64, raw string) (T, error) {
 	var v T
 	err := json.Unmarshal([]byte(raw), &v)
 	*d.id(&v) = id
+	noNulls(&v)
 	return v, err
+}
+
+// noNulls makes the missing lists and maps of a struct empty ones, so that the
+// web app never meets null. v is a pointer to it.
+func noNulls(v any) {
+	e := reflect.ValueOf(v).Elem()
+	for i := range e.NumField() {
+		switch f := e.Field(i); {
+		case !f.CanSet():
+		case f.Kind() == reflect.Slice && f.IsNil():
+			f.Set(reflect.MakeSlice(f.Type(), 0, 0))
+		case f.Kind() == reflect.Map && f.IsNil():
+			f.Set(reflect.MakeMap(f.Type()))
+		}
+	}
 }
 
 func (d document[T]) get(ctx context.Context, q db.Querier, id int64) (T, error) {
@@ -106,6 +122,7 @@ func (d document[T]) get(ctx context.Context, q db.Querier, id int64) (T, error)
 }
 
 func (d document[T]) save(ctx context.Context, q db.Querier, v *T) error {
+	noNulls(v)
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return err

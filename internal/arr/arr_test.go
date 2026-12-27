@@ -226,7 +226,7 @@ func (w *world) offer(names ...string) {
 
 func (w *world) until(what string, ok func() bool) {
 	w.t.Helper()
-	for range 400 {
+	for range 800 {
 		if ok() {
 			return
 		}
@@ -313,6 +313,11 @@ func (w *world) files(dir string) []string {
 
 func TestMovie(t *testing.T) {
 	w := newWorld(t)
+	var o arr.Overview
+	w.do("GET", "/api/arr/overview", nil, 200, &o)
+	if !o.Ready || len(o.Health) != 0 {
+		t.Errorf("%+v", o)
+	}
 	var found []arr.Lookup
 	w.do("GET", "/api/arr/lookup?kind=movies&term=matrix", nil, 200, &found)
 	if len(found) != 1 || found[0].Year != 1999 {
@@ -393,9 +398,8 @@ func TestMovie(t *testing.T) {
 	}
 
 	// Deleting a file from disk stops looking for it.
-	if err := os.Remove(filepath.Join(w.movies, first+".mkv")); err != nil {
-		t.Fatal(err)
-	}
+	// Windows refuses while the scan is still reading it.
+	w.until("the file can be deleted", func() bool { return os.Remove(filepath.Join(w.movies, first+".mkv")) == nil })
 	var libs []library.Library
 	w.do("GET", "/api/libraries", nil, 200, &libs)
 	w.do("POST", fmt.Sprintf("/api/libraries/%d/scan", m.LibraryID), nil, 204, nil)

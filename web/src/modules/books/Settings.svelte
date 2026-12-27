@@ -10,6 +10,19 @@
 
   get<Mail>('/api/books/settings').then((m) => (mail = m), (e) => (error = message(e)))
 
+  let google = $state(false)
+  let key = $state('')
+  get<{ google: boolean }>('/api/books/sources').then((s) => (google = s.google), (e) => (error = message(e)))
+
+  async function saveKey(e: SubmitEvent) {
+    e.preventDefault()
+    error = ''
+    try {
+      google = (await api<{ google: boolean }>('PUT', '/api/books/sources', { googleKey: key })).google
+      key = ''
+    } catch (e) { error = message(e) }
+  }
+
   async function save(e: SubmitEvent) {
     e.preventDefault()
     if (!mail) return
@@ -35,3 +48,10 @@
     <div class="row"><button class="primary">Save</button>{#if note}<span role="status">{note}</span>{/if}</div>
   </form>
 {/if}
+
+<form class="stack" onsubmit={saveKey}>
+  <h3>Finding books</h3>
+  <p class="muted">Authors come from Open Library and Google Books, series from Wikidata. Google allows very little without a free API key.</p>
+  <label>Google Books API key<input type="password" bind:value={key} autocomplete="off" placeholder={google ? 'Set. Save empty to remove it' : ''} /></label>
+  <div class="row"><button>Save key</button></div>
+</form>

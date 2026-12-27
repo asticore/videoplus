@@ -1,0 +1,140 @@
+<script lang="ts">
+  import { get } from '../../lib/api'
+  import { language } from '../../lib/format'
+  import Docs from './Docs.svelte'
+  import { split, words, type Condition, type Delay, type Format, type Indexer, type Kind, type Overview, type Profile, type Rule } from './types'
+
+  let kinds = $state<Kind[]>([])
+  let formats = $state<Format[]>([])
+  let sources = $state<Indexer[]>([])
+  get<Overview>('/api/arr/overview').then((o) => (kinds = o.kinds), () => {})
+  get<Indexer[]>('/api/arr/indexers').then((l) => (sources = l), () => {})
+
+  const newProfile = (k: Kind | undefined): Profile => ({ id: 0, name: '', kind: k?.id ?? '', steps: (k?.qualities ?? []).map((q) => ({ name: q.name, qualities: [q.name], allowed: false })), upgrades: true, cutoff: '', scores: {}, minScore: 0, cutoffScore: 10000, minStep: 1, language: 'any', guide: '' })
+  const newCondition = (): Condition => ({ name: '', type: 'title', value: '', negate: false, required: false })
+  const best = (p: Profile) => [...p.steps].reverse()
+  function move(p: Profile, name: string, by: number) {
+    const i = p.steps.findIndex((s) => s.name === name)
+    if (i + by < 0 || i + by >= p.steps.length) return
+    const [s] = p.steps.splice(i, 1)
+    p.steps.splice(i + by, 0, s)
+  }
+  const types: Record<string, [string, string]> = {
+    title: ['Release name', 'A pattern, such as \\bREMUX\\b'], edition: ['Edition', 'A pattern'], group: ['Release group', 'A pattern'], source: ['Where it comes from', 'web, webrip, bluray, tv or dvd'],
+    resolution: ['Resolution', '2160, 1080, 720 or 480'], modifier: ['Kind of copy', 'remux, disk or raw'], language: ['Language', 'en, de or original'], size: ['Size in GB', '5-20'], year: ['Year', '1990-2005'],
+    flag: ['Flag of the source', 'freeleech or repack'], pack: ['Episodes in it', 'single, multi or season'],
+  }
+</script>
+
+<section class="panel stack">
+  <h2>Quality profiles</h2>
+  <p class="muted">A profile says what is good enough, and when to stop looking for something better.</p>
+  <Docs path="profiles" one="a profile" empty="No profiles." name={(p: Profile) => p.name} detail={(p) => [kinds.find((k) => k.id === p.kind)?.name, p.upgrades ? `up to ${p.cutoff}` : 'no upgrades'].filter(Boolean).join(' · ')} blank={() => newProfile(kinds[0])}>
+    {#snippet start(open)}
+      <div class="row">{#each kinds as k (k.id)}<button onclick={() => open(newProfile(k))}>Add a profile for {k.name.toLowerCase()}</button>{/each}</div>
+    {/snippet}
+    {#snippet form(p)}
+      {#if p.guide}<p class="muted">This profile follows TRaSH Guides. Your changes stay until the next update.</p>{/if}
+      <label>Name<input bind:value={p.name} required /></label>
+      <fieldset>
+        <legend>What to accept, best first</legend>
+        <ul class="steps">
+          {#each best(p) as s (s.name)}
+            <li>
+              <label class="check"><input type="checkbox" bind:checked={s.allowed} />{s.name}</label>
+              <span><button type="button" class="quiet" aria-label="Move {s.name} up" onclick={() => move(p, s.name, 1)}>↑</button><button type="button" class="quiet" aria-label="Move {s.name} down" onclick={() => move(p, s.name, -1)}>↓</button></span>
+            </li>
+          {/each}
+        </ul>
+      </fieldset>
+      <label class="check"><input type="checkbox" bind:checked={p.upgrades} />Replace a file when something better appears</label>
+      {#if p.upgrades}<label>Stop at<select bind:value={p.cutoff}>{#each best(p).filter((s) => s.allowed) as s (s.name)}<option value={s.name}>{s.name}</option>{/each}</select></label>{/if}
+      <label>Language
+        <select bind:value={p.language}><option value="any">Any</option><option value="original">The original one</option>{#each ['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'sv', 'da', 'no', 'fi', 'ja', 'ko', 'zh', 'hi', 'ru', 'tr'] as l (l)}<option value={l}>{language(l)}</option>{/each}</select></label>
+      {#if formats.length}
+        <details open={Object.values(p.scores).some(Boolean)}>
+          <summary>Points for custom formats</summary>
+          <div class="stack">
+            <p class="muted">Among releases of the same quality, the one with the most points wins. Negative points make a release less wanted.</p>
+            <div class="pair">
+              {#each formats as f (f.id)}<label>{f.name}<input type="number" value={p.scores[f.name] ?? 0} onchange={(e) => (p.scores[f.name] = Number(e.currentTarget.value) || 0)} /></label>{/each}
+            </div>
+            <div class="pair">
+              <label>Refuse below this many points<input type="number" bind:value={p.minScore} /></label>
+              <label>Stop upgrading at this many points<input type="number" bind:value={p.cutoffScore} /></label>
+              <label>An upgrade has to add at least<input type="number" min="1" bind:value={p.minStep} /></label>
+            </div>
+          </div>
+        </details>
+      {/if}
+    {/snippet}
+  </Docs>
+</section>
+
+<section class="panel stack">
+  <h2>Custom formats</h2>
+  <p class="muted">Recognise releases by their name, group, size and more. Give them points in a profile.</p>
+  <Docs path="formats" one="a custom format" empty="No custom formats." name={(f: Format) => f.name} detail={(f) => [f.guide ? 'TRaSH Guides' : '', `${f.conditions.length} ${f.conditions.length === 1 ? 'condition' : 'conditions'}`].filter(Boolean).join(' · ')} blank={(): Format => ({ id: 0, name: '', conditions: [newCondition()], inNames: false, guide: '' })} changed={(l: Format[]) => (formats = l)}>
+    {#snippet form(f)}
+      <label>Name<input bind:value={f.name} required /></label>
+      <p class="muted">Of each type, at least one condition has to be true. Required ones always have to be.</p>
+      {#each f.conditions as c, i (i)}
+        <fieldset class="cond">
+          <div class="pair">
+            <label>Looks at<select bind:value={c.type}>{#each Object.entries(types) as [id, [name]] (id)}<option value={id}>{name}</option>{/each}</select></label>
+            <label>Is<input bind:value={c.value} placeholder={types[c.type]?.[1]} required /></label>
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" bind:checked={c.negate} />Must not be</label>
+            <label class="check"><input type="checkbox" bind:checked={c.required} />Required</label>
+            <button type="button" class="quiet" onclick={() => f.conditions.splice(i, 1)}>Remove</button>
+          </div>
+        </fieldset>
+      {/each}
+      <div><button type="button" onclick={() => f.conditions.push(newCondition())}>Add a condition</button></div>
+      <label class="check"><input type="checkbox" bind:checked={f.inNames} />Put its name in file names, where the pattern has {'{Custom Formats}'}</label>
+    {/snippet}
+  </Docs>
+</section>
+
+<section class="panel stack">
+  <h2>Words that must or must not appear</h2>
+  <Docs path="rules" one="a rule" empty="No rules." name={(r: Rule) => r.name || words([...r.required, ...r.ignored])} detail={(r) => [r.enabled ? '' : 'Switched off', r.required.length ? `Must have ${words(r.required)}` : '', r.ignored.length ? `Must not have ${words(r.ignored)}` : ''].filter(Boolean).join(' · ')} blank={(): Rule => ({ id: 0, name: '', enabled: true, required: [], ignored: [], indexer: 0, tags: [] })}>
+    {#snippet form(r)}
+      <label>Name<input bind:value={r.name} /></label>
+      <label>At least one of these words<input value={words(r.required)} onchange={(e) => (r.required = split(e.currentTarget.value))} placeholder="Separated by commas" /></label>
+      <label>None of these words<input value={words(r.ignored)} onchange={(e) => (r.ignored = split(e.currentTarget.value))} placeholder="Separated by commas" /></label>
+      <label>For source<select bind:value={r.indexer}><option value={0}>All of them</option>{#each sources as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></label>
+      <label>Only for titles with one of these tags<input value={words(r.tags)} onchange={(e) => (r.tags = split(e.currentTarget.value))} /></label>
+      <label class="check"><input type="checkbox" bind:checked={r.enabled} />Use this rule</label>
+    {/snippet}
+  </Docs>
+</section>
+
+<section class="panel stack">
+  <h2>Waiting for a better release</h2>
+  <p class="muted">The first release is rarely the best one. A delay gives better ones time to appear.</p>
+  <Docs path="delays" one="a delay" empty="Releases are downloaded as soon as they are found." name={(d: Delay) => (d.tags.length ? `Titles tagged ${words(d.tags)}` : 'All titles')} detail={(d) => `Usenet ${d.usenet} min, torrents ${d.torrent} min${d.prefer ? `, ${d.prefer === 'usenet' ? 'Usenet' : 'torrents'} preferred` : ''}`} blank={(): Delay => ({ id: 0, prefer: '', usenet: 0, torrent: 0, noTop: false, tags: [] })}>
+    {#snippet form(d)}
+      <div class="pair">
+        <label>Wait for torrents, in minutes<input type="number" min="0" bind:value={d.torrent} /></label>
+        <label>Wait for Usenet, in minutes<input type="number" min="0" bind:value={d.usenet} /></label>
+        <label>Prefer<select bind:value={d.prefer}><option value="">Neither</option><option value="usenet">Usenet</option><option value="torrent">Torrents</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" bind:checked={d.noTop} />Also wait when it is already the best quality</label>
+      <label>Only for titles with one of these tags. Empty is for all others<input value={words(d.tags)} onchange={(e) => (d.tags = split(e.currentTarget.value))} /></label>
+    {/snippet}
+  </Docs>
+</section>
+
+<style>
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 4px; }
+  .steps { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+  .steps li { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 0 12px; }
+  .steps li + li { border-top: 1px solid var(--line); }
+  .steps button { padding: 0 12px; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; align-items: end; }
+  .cond { border-left: 3px solid var(--line); padding-left: 16px; }
+  summary { cursor: pointer; padding: 10px 0; }
+</style>

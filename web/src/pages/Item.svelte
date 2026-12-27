@@ -2,6 +2,7 @@
   import Card from '../components/Card.svelte'
   import { api, get, message, type ItemDetail } from '../lib/api'
   import { bytes, duration, language } from '../lib/format'
+  import { download, inApp } from '../lib/native'
   import type { Params } from '../lib/router.svelte'
 
   let { params }: { params: Params } = $props()
@@ -31,6 +32,7 @@
       </p>
       <div class="row">
         {#if item.playable}<a class="button primary" href="/watch/{item.id}">{item.position ? 'Resume' : 'Play'}</a>{/if}
+        {#if item.playable && inApp}<button onclick={() => download(item!.id)}>Download</button>{/if}
         <button onclick={() => mark(!watched)}>{watched ? 'Mark as not watched' : 'Mark as watched'}</button>
       </div>
       {#if item.overview}<p class="overview">{item.overview}</p>{/if}
