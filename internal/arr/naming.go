@@ -75,8 +75,8 @@ func tokenKey(s string) string {
 // sample is what the live preview shows.
 func sample(k Kind) (Title, []Unit, File) {
 	f := File{Quality: k.Qualities[len(k.Qualities)/2].Name, Revision: 2, Group: "GROUP", Languages: []string{"en"}, Edition: "", Formats: []string{"IMAX"},
-		Media: Media{Resolution: 1080, Video: "h264", Bits: 10, HDR: []string{"HDR10"}, Audio: "dts", Channels: "5.1", Languages: []string{"en", "de"}, Subtitles: []string{"en"}}}
-	t := Title{Kind: k.ID, Info: Info{Title: "The Example: Part Two", Year: 2024, IDs: map[string]string{"tmdb": "12345", "tvdb": "54321", "imdb": "tt0123456", "tvmaze": "777"}}}
+		Media: Media{Resolution: 1080, Video: "h264", Bits: 10, HDR: []string{"HDR10"}, Audio: "dts", Channels: "5.1", Languages: []string{"en", "de"}, Subtitles: []string{"en"}}, tokens: k.FileTokens}
+	t := Title{Kind: k.ID, Info: Info{Title: "The Example: Part Two", By: "Alex Example", Year: 2024, IDs: map[string]string{"tmdb": "12345", "tvdb": "54321", "imdb": "tt0123456", "tvmaze": "777"}}}
 	if k.video() {
 		f.Quality = "Bluray-1080p"
 	}
@@ -160,7 +160,7 @@ func values(k Kind, t Title, units []Unit, f File) map[string]any {
 		"mediainfovideocodec": video, "mediainfoaudiocodec": audio, "mediainfoaudiochannels": f.Media.Channels, "mediainfoaudiolanguages": upper(f.Media.Languages),
 		"mediainfosubtitlelanguages": upper(f.Media.Subtitles), "mediainfovideobitdepth": f.Media.Bits, "mediainfovideodynamicrange": range_, "mediainfovideodynamicrangetype": hdr,
 		"mediainfosimple": strings.TrimSpace(video + " " + audio), "mediainfofull": strings.TrimSpace(video + " " + audio + " " + upper(f.Media.Languages)),
-		"tmdbid": t.IDs["tmdb"], "tvdbid": t.IDs["tvdb"], "imdbid": t.IDs["imdb"], "tvmazeid": t.IDs["tvmaze"], "moviecollection": t.Set, "certification": t.Rating,
+		"tmdbid": t.IDs["tmdb"], "tvdbid": t.IDs["tvdb"], "imdbid": t.IDs["imdb"], "tvmazeid": t.IDs["tvmaze"], "moviecollection": t.Set, "certification": t.Rating, "by": t.By,
 	}
 	for _, one := range []string{"movie", "series", "title", strings.ToLower(k.One)} {
 		pre := one
@@ -189,6 +189,9 @@ func values(k Kind, t Title, units []Unit, f File) map[string]any {
 		for name, x := range k.Tokens(t, units) {
 			v[name] = x
 		}
+	}
+	for name, x := range f.tokens {
+		v[name] = x
 	}
 	return v
 }

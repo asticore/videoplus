@@ -16,6 +16,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -291,6 +293,28 @@ func (s *Service) tidy(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM arr_indexer_log WHERE at < ?`, db.Now()-90*86_400_000); err != nil {
 		return err
 	}
+	// An import that was interrupted leaves what it unpacked behind.
+	roots, err := s.targets(ctx, everyone)
+	if err != nil {
+		return err
+	}
+	for _, t := range roots {
+		for _, root := range t.Roots {
+			hidden := filepath.Join(root, unpackDir)
+			entries, err := os.ReadDir(hidden)
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				if st, err := e.Info(); err == nil && time.Since(st.ModTime()) > 24*time.Hour {
+					if err := os.RemoveAll(filepath.Join(hidden, e.Name())); err != nil {
+						s.log.Warn("could not remove an old unpack folder", "error", err)
+					}
+				}
+			}
+			os.Remove(hidden) // only when it is empty
+		}
+	}
 	return s.emptyRecycled(ctx, db.Now()-int64(max(1, conf.RecycleDays))*86_400_000)
 }
 
@@ -304,7 +328,7 @@ func (s *Service) replace(ctx context.Context, data any) error {
 		return err
 	}
 	var id int64
-	err = s.db.QueryRowContext(ctx, `SELECT a.id FROM files c JOIN arr_files a ON a.node_id = c.node_id AND a.root = c.root AND a.rel = c.rel WHERE c.id = ?`, raw.FileID).Scan(&id)
+	err = s.db.QueryRowContext(ctx, `SELECT a.id FROM files c JOIN arr_files a ON a.node_id = c.node_id AND a.root = c.root AND (a.rel = c.rel OR EXISTS (SELECT 1 FROM json_each(a.parts) p WHERE json_extract(p.value, '$.rel') = c.rel)) WHERE c.id = ?`, raw.FileID).Scan(&id)
 	if err == sql.ErrNoRows {
 		return nil // not something we follow
 	}

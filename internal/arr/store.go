@@ -111,15 +111,18 @@ func (s *Service) saveTitle(ctx context.Context, q db.Querier, t *Title) error {
 	return nil
 }
 
-const fileColumns = `f.id, f.title_id, f.node_id, f.root, f.rel, f.size, f.quality, f.revision, f.languages, f.grp, f.edition, f.scene, f.hash, f.media, f.added_at`
+const fileColumns = `f.id, f.title_id, f.node_id, f.root, f.rel, f.size, f.quality, f.revision, f.languages, f.grp, f.edition, f.scene, f.hash, f.media, f.parts, f.added_at`
 
 func scanFile(row interface{ Scan(...any) error }) (File, error) {
 	var f File
-	var langs, media string
-	if err := row.Scan(&f.ID, &f.TitleID, &f.Node, &f.Root, &f.Rel, &f.Size, &f.Quality, &f.Revision, &langs, &f.Group, &f.Edition, &f.Scene, &f.Hash, &media, &f.AddedAt); err != nil {
+	var langs, media, parts string
+	if err := row.Scan(&f.ID, &f.TitleID, &f.Node, &f.Root, &f.Rel, &f.Size, &f.Quality, &f.Revision, &langs, &f.Group, &f.Edition, &f.Scene, &f.Hash, &media, &parts, &f.AddedAt); err != nil {
 		return f, err
 	}
 	f.Formats = []string{}
+	if err := json.Unmarshal([]byte(parts), &f.Parts); err != nil {
+		return f, err
+	}
 	if err := json.Unmarshal([]byte(langs), &f.Languages); err != nil {
 		return f, err
 	}
@@ -154,10 +157,10 @@ func (s *Service) saveFile(ctx context.Context, q db.Querier, f *File) error {
 	if f.AddedAt == 0 {
 		f.AddedAt = db.Now()
 	}
-	return q.QueryRowContext(ctx, `INSERT INTO arr_files (title_id, node_id, root, rel, size, quality, revision, languages, grp, edition, scene, hash, media, added_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	return q.QueryRowContext(ctx, `INSERT INTO arr_files (title_id, node_id, root, rel, size, quality, revision, languages, grp, edition, scene, hash, media, parts, added_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT (node_id, root, rel) DO UPDATE SET title_id=excluded.title_id, size=excluded.size, quality=excluded.quality, revision=excluded.revision, languages=excluded.languages,
-		grp=excluded.grp, edition=excluded.edition, scene=excluded.scene, hash=excluded.hash, media=excluded.media, added_at=excluded.added_at RETURNING id`,
-		f.TitleID, f.Node, f.Root, f.Rel, f.Size, f.Quality, max(1, f.Revision), toJSON(f.Languages), f.Group, f.Edition, f.Scene, f.Hash, toJSON(f.Media), f.AddedAt).Scan(&f.ID)
+		grp=excluded.grp, edition=excluded.edition, scene=excluded.scene, hash=excluded.hash, media=excluded.media, parts=excluded.parts, added_at=excluded.added_at RETURNING id`,
+		f.TitleID, f.Node, f.Root, f.Rel, f.Size, f.Quality, max(1, f.Revision), toJSON(f.Languages), f.Group, f.Edition, f.Scene, f.Hash, toJSON(f.Media), toJSON(list(f.Parts)), f.AddedAt).Scan(&f.ID)
 }
 
 // Units returns the units of a title with their files, in order.

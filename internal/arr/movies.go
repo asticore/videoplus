@@ -30,8 +30,8 @@ var movies = Kind{
 		}
 		return units[:min(1, len(units))], "It has no movie"
 	},
-	Adopt: func(units []Unit, typ string, _, _ int) *Unit {
-		if typ != "movie" || len(units) == 0 {
+	Adopt: func(units []Unit, it Item) *Unit {
+		if it.Type != "movie" || len(units) == 0 {
 			return nil
 		}
 		return &units[0]
@@ -46,8 +46,9 @@ var tv = Kind{
 	ID: "tv", Name: "TV shows", One: "series", Unit: "episode",
 	Categories: []int{5000}, Qualities: release.Video, Extensions: videoExtensions,
 	Lookup: lookupShows, Fetch: fetchShow, Queries: showQueries, Match: matchEpisodes,
-	Adopt: func(units []Unit, typ string, season, number int) *Unit {
-		if typ != "episode" {
+	Adopt: func(units []Unit, it Item) *Unit {
+		season, number := it.Season, it.Number
+		if it.Type != "episode" {
 			return nil
 		}
 		for i := range units {
