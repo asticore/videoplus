@@ -57,6 +57,9 @@ type User struct {
 	sessionID int64
 }
 
+// SessionID is the signed-in session behind the request, or 0 for an API key.
+func (u User) SessionID() int64 { return u.sessionID }
+
 // Admin reports whether the user may change the server.
 func (u User) Admin() bool { return u.Role == RoleAdmin }
 
