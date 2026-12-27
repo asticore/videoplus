@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1181,7 +1182,7 @@ func (s *Service) handleImport(w http.ResponseWriter, r *http.Request, id int64)
 }
 
 func (s *Service) handleHistory(w http.ResponseWriter, r *http.Request) error {
-	title, before := httpx.QueryInt(r, "title", 0, 0, 1<<62), httpx.QueryInt(r, "before", 0, 0, 1<<62)
+	title, before := httpx.QueryInt(r, "title", 0, 0, math.MaxInt32), httpx.QueryInt(r, "before", 0, 0, math.MaxInt32)
 	event := r.URL.Query().Get("event")
 	filter, args := auth.From(r.Context()).LibraryFilter("t.library_id")
 	rows, err := s.db.QueryContext(r.Context(), `SELECT h.id, h.at, h.event, h.title_id, h.title, h.name, h.data FROM arr_history h LEFT JOIN arr_titles t ON t.id = h.title_id
