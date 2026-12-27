@@ -341,3 +341,63 @@ func TestGuides(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 }
+
+func TestSubtitles(t *testing.T) {
+	w := newWorld(t)
+	const name = "The.Matrix.1999.720p.WEB-DL.H264-GRP"
+	put(t, video(t, 720), w.movies, "matrix", name+".mkv")
+	put(t, []byte("1\n00:00:00,000 --> 00:00:01,000\nHallo\n"), w.movies, "matrix", name+".de.srt")
+	var asked []string
+	w.extra = func(rw http.ResponseWriter, r *http.Request) bool {
+		row := func(id int, lang, rel, more string) string {
+			return fmt.Sprintf(`{"attributes":{"language":%q,"release":%q,"download_count":5,"files":[{"file_id":%d,"file_name":"x.srt"}]%s}}`, lang, rel, id, more)
+		}
+		switch r.URL.Path {
+		case "/subs/subtitles":
+			asked = append(asked, r.URL.RawQuery)
+			fmt.Fprint(rw, `{"data":[`+strings.Join([]string{row(1, "en", "The.Matrix.1999.1080p.BluRay.x264-OTHER", ""), row(2, "en", name, ""), row(3, "en", name, `,"foreign_parts_only":true`), row(4, "pt-PT", "The.Matrix.1999.HDCAM-X", `,"machine_translated":true`)}, ",")+`]}`)
+		case "/subs/login":
+			fmt.Fprint(rw, `{"token":"tok","base_url":"evil.example"}`)
+		case "/subs/download":
+			if r.Header.Get("Authorization") != "Bearer tok" || r.Header.Get("Api-Key") != "k" {
+				rw.WriteHeader(401)
+			}
+			fmt.Fprintf(rw, `{"link":"%s/file.srt","remaining":9}`, w.web.URL)
+		case "/file.srt":
+			fmt.Fprint(rw, "1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+		default:
+			return false
+		}
+		return true
+	}
+	w.scanned(w.lib("movies"))
+	var m arr.Title
+	w.do("POST", "/api/arr/titles", arr.NewTitle{Kind: "movies", IDs: map[string]string{"tmdb": "603"}}, 201, &m)
+	w.do("PUT", "/api/arr/subtitles/settings", arr.SubtitleSettings{Enabled: true, Languages: []string{"en"}}, 400, nil)
+	w.do("PUT", "/api/arr/subtitles/settings", arr.SubtitleSettings{Enabled: true, Languages: []string{"en", "de", "pt"}, APIKey: "k", Username: "u", Password: "p", MinScore: 60, Sync: true, UpgradeDays: 14}, 204, nil)
+	en := filepath.Join(w.movies, "matrix", name+".en.srt")
+	w.until("it has English subtitles", func() bool { return exists(en) })
+	var l []arr.FileSubtitles
+	w.until("they are listed", func() bool {
+		w.do("GET", fmt.Sprintf("/api/arr/titles/%d/subtitles", m.ID), nil, 200, &l)
+		return len(l) == 1 && len(l[0].Have) == 2
+	})
+	if len(l[0].Missing) != 1 || l[0].Missing[0] != "pt" || l[0].Have[0].Name != name {
+		t.Fatalf("%+v", l)
+	}
+	if !strings.Contains(asked[0], "imdb_id=133093&languages=en%2Cpt-pt") {
+		t.Error(asked)
+	}
+	// Moving the times and deleting only work on what was downloaded.
+	var h arr.HadSubtitle
+	w.do("POST", fmt.Sprintf("/api/arr/subtitles/%d/shift", l[0].Have[0].ID), arr.ShiftInput{Ms: 500}, 200, &h)
+	raw, err := os.ReadFile(en)
+	if err != nil || h.Shift != 500 || !strings.Contains(string(raw), "00:00:01,500 --> 00:00:02,500") {
+		t.Errorf("%+v %s", h, raw)
+	}
+	w.do("POST", fmt.Sprintf("/api/arr/files/%d/subtitles", l[0].FileID), arr.SubtitlePick{Ref: "1", Language: "de", Score: 50}, 409, nil)
+	w.do("DELETE", fmt.Sprintf("/api/arr/subtitles/%d", h.ID), nil, 204, nil)
+	if exists(en) || !exists(w.movies, "matrix", name+".de.srt") {
+		t.Error(w.files(w.movies))
+	}
+}

@@ -72,6 +72,7 @@ type Service struct {
 	searchAge  []string
 	plans      map[string]*SortPlan
 	guide      *guide
+	subs       subsLogin
 }
 
 // services are the web services used. Tests point them elsewhere.
@@ -100,6 +101,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 			"arr.import":  {MaxAttempts: 1, Run: s.runImport},
 			"arr.refresh": {MaxAttempts: 2, Run: s.runRefresh},
 			"arr.sort":    {MaxAttempts: 1, Run: s.runSort},
+			"arr.subs":    {MaxAttempts: 1, Run: s.runSubtitles},
 		},
 		Routes: s.routes(),
 		Run:    s.run,
@@ -240,6 +242,7 @@ func (s *Service) clock(ctx context.Context) {
 			every("search for what is missing", 6*time.Hour, s.searchMissing)
 			every("tidy up", 24*time.Hour, s.tidy)
 			every("read the lists", 6*time.Hour, s.runLists)
+			every("look for subtitles", time.Hour, s.queueSubtitles)
 			every("clean up", 6*time.Hour, s.runCleanups)
 			every("update the guides", 24*time.Hour, s.syncGuides)
 		}
