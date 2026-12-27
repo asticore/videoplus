@@ -22,4 +22,21 @@ api /api/libraries -d "{\"name\":\"Movies\",\"kind\":\"movies\",\"folders\":[{\"
 for _ in {1..100}; do api /api/items | grep -q '"total":2' && break; sleep 0.3; done
 api /api/items | grep -q '"total":2' || { cat "$work/log"; exit 1; }
 
-./gradlew :e2e:connectedReleaseAndroidTest "$@" || { tail -20 "$work/log"; exit 1; }
+./gradlew -q :app:assembleRelease :e2e:assembleRelease
+adb=${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}/platform-tools/adb
+test=io.github.asticore.videoplus.e2e
+shots=e2e/build/screenshots
+"$adb" uninstall io.github.asticore.videoplus >/dev/null 2>&1 || true
+"$adb" install -r app/build/outputs/apk/release/app-release.apk
+"$adb" install -r e2e/build/outputs/apk/release/e2e-release.apk
+"$adb" logcat -c
+# Any arguments are passed on, such as -e wait 300 for a slow emulator.
+"$adb" shell am instrument -w "$@" "$test/androidx.test.runner.AndroidJUnitRunner" | tee "$work/result"
+rm -rf "$shots" && mkdir -p "$shots"
+"$adb" pull -q "/sdcard/Android/data/$test/files/." "$shots" || true
+grep -q '^OK (' "$work/result" && exit
+echo "--- on the screen"; grep -o ' \(text\|content-desc\)="[^"]\+"' "$shots/failed.xml" || true
+echo "--- crashes"; "$adb" logcat -d -b crash | tail -40
+echo "--- player and page"; "$adb" logcat -d | grep -E 'ExoPlayer|chromium|videoplus' | tail -40 || true
+echo "--- server"; tail -30 "$work/log"
+exit 1

@@ -21,6 +21,7 @@ class WatchTest {
     private val args = InstrumentationRegistry.getArguments()
     private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     private val clock: Pattern = Pattern.compile("""(\d+):(\d\d) / 10:00""")
+    private val wait = (args.getString("wait") ?: "60").toLong() * 1000
     private var shots = 0
 
     @Test fun connectSignInWatchAndDownload() {
@@ -86,7 +87,7 @@ class WatchTest {
     }
 
     private fun time(ok: (Int) -> Boolean): Int {
-        val end = System.currentTimeMillis() + WAIT
+        val end = System.currentTimeMillis() + wait
         var last = "nothing"
         while (System.currentTimeMillis() < end) {
             val text = try { device.findObject(By.text(clock))?.text } catch (_: Exception) { null }
@@ -106,16 +107,16 @@ class WatchTest {
     }
 
     private fun find(what: BySelector): UiObject2 {
-        val found = device.wait(Until.findObject(what), WAIT)
+        val found = device.wait(Until.findObject(what), wait)
         if (found == null) shot("failed")
         assertTrue("not on screen: $what", found != null)
         return found
     }
 
     private fun shot(name: String) {
-        val dir = args.getString("additionalTestOutputDir") ?: return
+        val dir = InstrumentationRegistry.getInstrumentation().context.getExternalFilesDir(null)
         device.takeScreenshot(File(dir, "%02d-%s.png".format(++shots, name)))
+        if (name == "failed") device.dumpWindowHierarchy(File(dir, "failed.xml"))
     }
 
-    private companion object { const val WAIT = 60_000L }
 }

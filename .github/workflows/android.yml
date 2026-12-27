@@ -68,4 +68,4 @@ jobs:
       - run: android/e2e.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screenshots, path: android/e2e/build/outputs/connected_android_test_additional_output/, if-no-files-found: ignore }
+        with: { name: screenshots, path: android/e2e/build/screenshots/, if-no-files-found: ignore }
