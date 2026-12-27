@@ -372,11 +372,12 @@ type Library struct {
 	SubtitleLanguages []string `json:"subtitleLanguages"`
 }
 
-// Photo libraries hold people's own memories, so they are never converted.
+// libraries leaves out photos, which are people's own memories, and private
+// libraries, which an admin may not look into.
 func (s *service) libraries(ctx context.Context) ([]Library, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT l.id, l.name, l.kind, count(*), sum(f.size), EXISTS (SELECT 1 FROM convert_rules r WHERE r.library_id = l.id)
 		FROM libraries l JOIN files f ON f.library_id = l.id AND f.missing_at IS NULL AND json_extract(f.probe, '$.video.codec') IS NOT NULL
-		WHERE l.kind <> 'photos' GROUP BY l.id ORDER BY l.name`)
+		WHERE l.kind <> 'photos' AND l.owner_id IS NULL GROUP BY l.id ORDER BY l.name`)
 	if err != nil {
 		return nil, err
 	}
