@@ -31,7 +31,11 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Args[1:]); err != nil {
+	start, args := run, os.Args[1:]
+	if len(args) > 0 && args[0] == "join" {
+		start, args = join, args[1:]
+	}
+	if err := start(ctx, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return
 		}

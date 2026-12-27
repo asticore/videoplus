@@ -48,7 +48,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [ ] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
 - [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
 - [ ] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
-- [ ] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
+- [x] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
 - [ ] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
 
 ### Library and playback (Plex features)
@@ -72,14 +72,14 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 One main host has the accounts and the web app. Other people's computers can join it to share their files, and separate machines can do the converting.
 
-- [ ] **N-01 Your own domain.** Enter a domain, get step-by-step DNS help, automatic HTTPS and a test that it works from outside.
-- [ ] **N-02 Other ways to reach the host** when ports cannot be opened: a reverse proxy, Cloudflare Tunnel or Tailscale.
-- [ ] **N-03 Join a computer** with a one-time code. It connects out to the main host, so its owner opens no ports.
-- [ ] **N-04 Share files from a joined computer.** Its owner picks the folders on that computer, and only those can be read. Its titles appear in libraries on the main host.
-- [ ] **N-05 Play files from a joined computer,** including converting them on the main host when needed.
-- [ ] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
-- [ ] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
-- [ ] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
+- [x] **N-01 Your own domain.** Enter a domain, get step-by-step DNS help, automatic HTTPS and a test that it works from outside.
+- [x] **N-02 Other ways to reach the host** when ports cannot be opened: a reverse proxy, Cloudflare Tunnel or Tailscale.
+- [x] **N-03 Join a computer** with a one-time code. It connects out to the main host, so its owner opens no ports.
+- [x] **N-04 Share files from a joined computer.** Its owner picks the folders on that computer, and only those can be read. Its titles appear in libraries on the main host.
+- [x] **N-05 Play files from a joined computer,** including converting them on the main host when needed.
+- [x] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
+- [x] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
+- [x] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
 
 ## Phase 2: Servarr features in one place
 
