@@ -94,7 +94,7 @@ func (a readerAt) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func fit(box image.Point) string {
-	return fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2", box.X, box.Y)
+	return fmt.Sprintf(`scale='min(iw,%d)':'min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2`, box.X, box.Y)
 }
 
 func (s *service) ffmpeg(ctx context.Context, loc nodes.Location, box image.Point, before []string, filter string) (image.Image, error) {

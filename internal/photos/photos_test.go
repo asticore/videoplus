@@ -323,13 +323,13 @@ func TestTimelinePlacesAndMap(t *testing.T) {
 
 	// A missing place can be filled in, and finds its town.
 	missing := byTime[ms(t, "2019:03:04 05:06:07")].ID
-	a.do("PATCH", "/api/photos/items", admin, map[string]any{"ids": []int64{missing}, "lat": 52.3731, "lon": 4.8926, "description": "Canal"}, 204, nil)
+	a.do("PUT", "/api/photos/items", admin, map[string]any{"ids": []int64{missing}, "lat": 52.3731, "lon": 4.8926, "description": "Canal"}, 204, nil)
 	var d photos.Detail
 	a.do("GET", fmt.Sprintf("/api/photos/items/%d", missing), admin, nil, 200, &d)
 	if d.City != "Amsterdam" || d.Country != "NL" || d.Description != "Canal" {
 		t.Errorf("after the edit: %+v", d)
 	}
-	a.do("PATCH", "/api/photos/items", admin, map[string]any{"ids": []int64{missing}, "lat": 520, "lon": 4}, 400, nil)
+	a.do("PUT", "/api/photos/items", admin, map[string]any{"ids": []int64{missing}, "lat": 520, "lon": 4}, 400, nil)
 
 	code, raw, h := a.send("GET", fmt.Sprintf("/api/photos/items/%d/thumb/small?v=%s", sydney.ID, sydney.Version), admin, nil, nil)
 	img, err := jpeg.Decode(bytes.NewReader(raw))
@@ -400,7 +400,7 @@ func TestSpacesAndSharing(t *testing.T) {
 			a.do("GET", p, token, nil, 404, nil)
 		}
 		a.do("POST", "/api/photos/trash", token, photos.IDs{IDs: []int64{one}}, 404, nil)
-		a.do("PATCH", "/api/photos/items", token, map[string]any{"ids": []int64{one}, "favorite": true}, 404, nil)
+		a.do("PUT", "/api/photos/items", token, map[string]any{"ids": []int64{one}, "favorite": true}, 404, nil)
 	}
 
 	// An album shows one photo to Bob, but not its file path or neighbours.
@@ -428,7 +428,7 @@ func TestSpacesAndSharing(t *testing.T) {
 	// A partner sees everything, and may change nothing.
 	a.do("PUT", "/api/photos/spaces/mine/partners", ann, photos.Partners{Users: []int64{bobID}}, 204, nil)
 	a.read(bob, "", 2)
-	a.do("PATCH", "/api/photos/items", bob, map[string]any{"ids": []int64{two}, "description": "mine"}, 403, nil)
+	a.do("PUT", "/api/photos/items", bob, map[string]any{"ids": []int64{two}, "description": "mine"}, 403, nil)
 	a.do("PUT", "/api/photos/spaces/mine/partners", ann, photos.Partners{Users: []int64{}}, 204, nil)
 	a.read(bob, "", 0)
 	a.read(admin, "", 0)

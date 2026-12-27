@@ -3,6 +3,7 @@ package photos
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -38,6 +39,46 @@ const uploadsKey = "photos.uploads"
 
 func (s *service) uploadsRoot(ctx context.Context) (string, error) {
 	return settings.Get(ctx, s.db, uploadsKey, filepath.Join(s.data, "library"))
+}
+
+// Storage is where personal spaces are kept. Each gets a folder in it.
+type Storage struct {
+	Folder string `json:"folder"`
+}
+
+func (s *service) handleStorage(w http.ResponseWriter, r *http.Request) error {
+	root, err := s.uploadsRoot(r.Context())
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, Storage{root})
+}
+
+// handleSetStorage only counts for spaces that start later, because moving
+// someone's photos is not something to do behind their back.
+func (s *service) handleSetStorage(w http.ResponseWriter, r *http.Request) error {
+	var in Storage
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	in.Folder = filepath.Clean(strings.TrimSpace(in.Folder))
+	if !filepath.IsAbs(in.Folder) {
+		return httpx.BadRequest("Choose a folder on the main computer.")
+	}
+	if err := os.MkdirAll(in.Folder, 0o750); err != nil {
+		return httpx.BadRequest("That folder cannot be used: %v", err)
+	}
+	test, err := os.CreateTemp(in.Folder, ".videoplus-test-")
+	if err != nil {
+		return httpx.BadRequest("Video Plus is not allowed to write in that folder.")
+	}
+	if err := errors.Join(test.Close(), os.Remove(test.Name())); err != nil {
+		return err
+	}
+	if err := settings.Set(r.Context(), s.db, uploadsKey, in.Folder); err != nil {
+		return err
+	}
+	return httpx.JSON(w, in)
 }
 
 func (s *service) handleSpaces(w http.ResponseWriter, r *http.Request) error {

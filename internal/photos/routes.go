@@ -7,7 +7,7 @@ import (
 )
 
 func (s *service) routes() []httpx.Route {
-	const get, post, put, patch, del = http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete
+	const get, post, put, del = http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete
 	const base = "/api/photos/"
 	out := []httpx.Route{
 		{Method: get, Path: base + "timeline", Access: httpx.User, Summary: "Count photos for each month", Resp: []Month{}, Handle: s.handleTimeline},
@@ -16,14 +16,14 @@ func (s *service) routes() []httpx.Route {
 		{Method: get, Path: base + "items/{id}/thumb/{size}", Access: httpx.User, Summary: "Get a small or large picture of a photo", Handle: s.handleThumb},
 		{Method: get, Path: base + "items/{id}/original", Access: httpx.User, Summary: "Download the original file", Handle: s.handleOriginal},
 		{Method: get, Path: base + "items/{id}/motion", Access: httpx.User, Summary: "Get the video of a Live Photo", Handle: s.handleMotion},
-		{Method: patch, Path: base + "items", Access: httpx.User, Summary: "Change the date, place, description or favorite mark of photos", Req: Edit{}, Handle: s.handleEdit},
+		{Method: put, Path: base + "items", Access: httpx.User, Summary: "Change the date, place, description or favorite mark of photos", Req: Edit{}, Handle: s.handleEdit},
 
 		{Method: get, Path: base + "search", Access: httpx.User, Summary: "Search photos in plain language", Resp: Found{}, Handle: s.handleSearch},
 		{Method: get, Path: base + "memories", Access: httpx.User, Summary: "Get photos from this day in earlier years", Resp: []Memory{}, Handle: s.handleMemories},
 		{Method: get, Path: base + "places", Access: httpx.User, Summary: "List countries and cities with photos", Resp: []Place{}, Handle: s.handlePlaces},
 		{Method: get, Path: base + "tags", Access: httpx.User, Summary: "List what AI saw in photos", Resp: []Tagged{}, Handle: s.handleTags},
 		{Method: get, Path: base + "people", Access: httpx.User, Summary: "List people in photos", Resp: []Person{}, Handle: s.handlePeople},
-		{Method: patch, Path: base + "people/{id}", Access: httpx.User, Summary: "Name, hide or merge people", Req: PersonInput{}, Handle: s.handleEditPerson},
+		{Method: put, Path: base + "people/{id}", Access: httpx.User, Summary: "Name, hide or merge people", Req: PersonInput{}, Handle: s.handleEditPerson},
 		{Method: get, Path: base + "people/{id}/picture", Access: httpx.User, Summary: "Get a picture of someone's face", Handle: s.handlePersonPicture},
 		{Method: put, Path: base + "faces/{id}", Access: httpx.User, Summary: "Say who a face is", Req: FaceInput{}, Handle: s.handleFace},
 
@@ -65,6 +65,8 @@ func (s *service) routes() []httpx.Route {
 		{Method: get, Path: base + "similar", Access: httpx.User, Summary: "Find duplicates and similar photos", Resp: []Similar{}, Handle: s.handleSimilar},
 		{Method: post, Path: base + "similar/keep", Access: httpx.User, Summary: "Keep a group of similar photos", Req: IDs{}, Handle: s.handleReviewed},
 
+		{Method: get, Path: base + "storage", Access: httpx.Admin, Summary: "Get the folder for personal photos", Resp: Storage{}, Handle: s.handleStorage},
+		{Method: put, Path: base + "storage", Access: httpx.Admin, Summary: "Choose the folder for personal photos of accounts that have none yet", Req: Storage{}, Resp: Storage{}, Handle: s.handleSetStorage},
 		{Method: get, Path: base + "import", Access: httpx.Admin, Summary: "See how the last import went", Resp: ImportState{}, Handle: s.handleImport},
 		{Method: post, Path: base + "import", Access: httpx.Admin, Summary: "Copy photos from a folder, a zip file or Immich", Req: ImportInput{}, Resp: ImportState{}, Handle: s.handleStartImport},
 		{Method: get, Path: base + "ai", Access: httpx.Admin, Summary: "Get the AI settings and progress", Resp: AIState{}, Handle: s.handleAI},
