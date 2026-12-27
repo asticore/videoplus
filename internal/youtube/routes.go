@@ -418,15 +418,8 @@ func (s *service) handleSeen(w http.ResponseWriter, r *http.Request) error {
 	return httpx.NoContent(w)
 }
 
-// NewVideos is published as the "youtube.new" event.
-type NewVideos struct {
-	SourceID int64  `json:"sourceId"`
-	Title    string `json:"title"` // the channel or playlist
-	Body     string `json:"body"`
-	URL      string `json:"url"`
-}
-
-func (s *service) announce(n NewVideos, kids bool) {
+// announce tells open pages and phones about new videos.
+func (s *service) announce(n events.Notice, kids bool) {
 	audience := events.Admins
 	if kids {
 		audience = events.Everyone

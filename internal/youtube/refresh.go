@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/events"
 )
 
 func (s *service) checkDue(ctx context.Context) {
@@ -74,7 +75,7 @@ func (s *service) check(ctx context.Context, before int64) error {
 			if fresh > 1 {
 				first = fmt.Sprintf("%s and %d more", first, fresh-1)
 			}
-			s.announce(NewVideos{d.id, d.title, first, fmt.Sprintf("/youtube?source=%d", d.id)}, d.kids)
+			s.announce(events.Notice{Title: d.title, Body: first, URL: fmt.Sprintf("/youtube?source=%d", d.id)}, d.kids)
 			s.signal()
 		}
 	}
