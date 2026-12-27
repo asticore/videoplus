@@ -87,7 +87,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 - [ ] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
 - [ ] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
-- [ ] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
+- [x] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
 - [ ] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
 - [ ] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
 - [ ] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
