@@ -71,7 +71,8 @@ func (s *service) samples(ctx context.Context, pl plan, made nodes.Location, ori
 	var out []float64
 	for _, part := range []float64{0.08, 0.27, 0.48, 0.69, 0.9} {
 		// Half way between two frames, so that rounding never skips one.
-		at := strconv.FormatFloat((float64(int(length*part*fps))+0.5)/fps, 'f', 4, 64)
+		start := (float64(int(length*part*fps)) + 0.5) / fps
+		at := seconds(start)
 		in, err := s.Nodes.Input(ctx, made)
 		if err != nil {
 			return nil, err
@@ -86,8 +87,15 @@ func (s *service) samples(ctx context.Context, pl plan, made nodes.Location, ori
 			if err != nil {
 				return nil, err
 			}
-			args = append(args, "-ss", at, "-i", first, "-filter_complex",
-				fmt.Sprintf("[0:v:0]format=%s,settb=1/25,%s,setsar=1[a];[1:%d]%s,settb=1/25,%s,setsar=1[b];[a][b]ssim=shortest=1", pixels, number, pl.probe.Video.Index, pl.filters(pixels), number),
+			from, trim := start, ""
+			if c := pl.probe.Container; c != "mkv" && c != "mp4" && c != "webm" {
+				// Recordings and other old types have no index, so a jump can land
+				// too late. Jump well before the part and cut by time.
+				from = max(0, start-12)
+				trim = "trim=start=" + seconds(start-from) + ","
+			}
+			args = append(args, "-ss", seconds(from), "-i", first, "-filter_complex",
+				fmt.Sprintf("[0:v:0]format=%s,settb=1/25,%s,setsar=1[a];[1:%d]%s%s,settb=1/25,%s,setsar=1[b];[a][b]ssim=shortest=1", pixels, number, pl.probe.Video.Index, trim, pl.filters(pixels), number),
 				"-frames:v", strconv.Itoa(frames), "-an", "-sn", "-f", "null", "-")
 		}
 		said, err := s.ffmpeg(ctx, args...)
@@ -123,6 +131,8 @@ func (s *service) samples(ctx context.Context, pl plan, made nodes.Location, ori
 	}
 	return out, nil
 }
+
+func seconds(f float64) string { return strconv.FormatFloat(f, 'f', 4, 64) }
 
 type checkRule struct {
 	Thorough bool `json:"thorough"`

@@ -14,6 +14,7 @@ import (
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/events"
 	"github.com/asticore/videoplus/internal/httpx"
+	"github.com/asticore/videoplus/internal/nodes"
 	"github.com/asticore/videoplus/internal/settings"
 )
 
@@ -49,6 +50,8 @@ type Worker struct {
 	Online  bool   `json:"online"`
 	Busy    int    `json:"busy"`
 	Waiting string `json:"waiting"` // why it does nothing right now
+	// Found is the hardware that was seen to work, or "". Only known for the main host.
+	Found string `json:"found"`
 	WorkerSettings
 }
 
@@ -217,6 +220,9 @@ func (s *service) workers(ctx context.Context, set Settings) ([]Worker, error) {
 		_, w.Online = online[w.ID]
 		w.WorkerSettings = s.limits(limits, w.ID)
 		w.Busy = s.busy(w.ID, false)
+		if w.ID == nodes.LocalID {
+			_, w.Found, _ = strings.Cut(s.Media.Encoder(ctx).Encoder, "h264_")
+		}
 		if w.Waiting, err = s.waiting(ctx, set, w.ID); err != nil {
 			return nil, err
 		}

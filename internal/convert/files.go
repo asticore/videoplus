@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -30,37 +27,7 @@ func (s *service) mover(node int64) (mover, error) {
 	if m, ok := n.(mover); ok {
 		return m, nil
 	}
-	if node == nodes.LocalID {
-		return localMover{}, nil
-	}
 	return nil, errNoMove
-}
-
-// localMover works on the main host's own files. os.Root keeps it inside the
-// library folder.
-type localMover struct{}
-
-func (localMover) Rename(_ context.Context, root, from, to string) error {
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	if _, err := r.Lstat(filepath.FromSlash(to)); err == nil {
-		return fmt.Errorf("%s already exists", path.Base(to))
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return r.Rename(filepath.FromSlash(from), filepath.FromSlash(to))
-}
-
-func (localMover) Remove(_ context.Context, root, rel string) error {
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	return r.Remove(filepath.FromSlash(rel))
 }
 
 // names lists the files next to rel.
