@@ -199,7 +199,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ## Phase 8: Polish and launch
 
-- [ ] **Z-01 Backup and restore** of the whole app in one file.
+- [x] **Z-01 Backup and restore** of the whole app in one file.
 - [ ] **Z-02 Health page** that explains each problem and offers a fix.
 - [ ] **Z-03 Plugins** for extra metadata sources, indexers and notifications.
 - [ ] **Z-04 Accessibility and translations.**

@@ -1,11 +1,12 @@
 //go:build !windows
 
-package arr
+// Package disk answers questions about the disks of this computer.
+package disk
 
 import "golang.org/x/sys/unix"
 
-// freeSpace returns the bytes free for us on the disk that holds dir.
-func freeSpace(dir string) (int64, bool) {
+// Free returns the bytes free for us on the disk that holds dir.
+func Free(dir string) (int64, bool) {
 	var st unix.Statfs_t
 	if unix.Statfs(dir, &st) != nil {
 		return 0, false

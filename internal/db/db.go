@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -43,27 +44,17 @@ func Open(path string, modules ...Source) (*sql.DB, error) {
 	_, statErr := os.Stat(path)
 	existed := statErr == nil
 
-	p := filepath.ToSlash(path)
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p // C:/x becomes file:///C:/x
-	}
-	u := url.URL{Scheme: "file", Path: p}
 	q := url.Values{"_txlock": {"immediate"}, "_pragma": {
 		"busy_timeout(10000)", "journal_mode(WAL)", "foreign_keys(1)", "synchronous(NORMAL)", "cache_size(-4000)",
 	}}
-	conn, err := sql.Open("sqlite", u.String()+"?"+q.Encode())
+	conn, err := sql.Open("sqlite", dsn(path, q))
 	if err != nil {
 		return nil, err
 	}
 	conn.SetMaxOpenConns(4)
 	conn.SetMaxIdleConns(2)
 
-	core, err := fs.Sub(coreMigrations, "migrations")
-	if err != nil {
-		return nil, err
-	}
-	sources := append([]Source{{Name: "core", FS: core}}, modules...)
-	if err := migrate(conn, path, existed, sources); err != nil {
+	if err := migrate(conn, path, existed, withCore(modules)); err != nil {
 		conn.Close()
 		return nil, err
 	}
@@ -163,3 +154,61 @@ func Tx(ctx context.Context, conn *sql.DB, fn func(*sql.Tx) error) error {
 
 // Now is the time format used by every table: Unix milliseconds.
 func Now() int64 { return time.Now().UnixMilli() }
+
+// Verify checks a database file that this version should be able to open.
+func Verify(path string, modules ...Source) error {
+	if _, err := os.Stat(path); err != nil {
+		return errors.New("there is no database in it")
+	}
+	conn, err := sql.Open("sqlite", dsn(path, url.Values{"mode": {"ro"}}))
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	var state string
+	if err := conn.QueryRow(`PRAGMA quick_check(1)`).Scan(&state); err != nil || state != "ok" {
+		return errors.New("its database is damaged")
+	}
+	known := map[string]bool{}
+	for _, s := range withCore(modules) {
+		names, err := fs.Glob(s.FS, "*.sql")
+		if err != nil {
+			return err
+		}
+		for _, n := range names {
+			known[s.Name+"/"+n] = true
+		}
+	}
+	rows, err := conn.Query(`SELECT id FROM schema_migrations`)
+	if err != nil {
+		return errors.New("its database is not from Video Plus")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		if !known[id] {
+			return errors.New("it was made by a newer version of Video Plus. Update this one first")
+		}
+	}
+	return rows.Err()
+}
+
+func withCore(modules []Source) []Source {
+	core, err := fs.Sub(coreMigrations, "migrations")
+	if err != nil {
+		panic(err) // the name is fixed
+	}
+	return append([]Source{{Name: "core", FS: core}}, modules...)
+}
+
+func dsn(path string, q url.Values) string {
+	p := filepath.ToSlash(path)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p // C:/x becomes file:///C:/x
+	}
+	u := url.URL{Scheme: "file", Path: p}
+	return u.String() + "?" + q.Encode()
+}
