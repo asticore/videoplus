@@ -184,11 +184,11 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ### YouTube
 
-- [ ] **Y-01 Link channels and playlists,** with subscriptions and new video alerts.
-- [ ] **Y-02 Watch in the app** through the official embedded player.
-- [ ] **Y-03 Download with yt-dlp:** quality, audio only, subtitles, chapters and automatic channel rules. Off by default, with a notice about YouTube's terms and copyright.
-- [ ] **Y-04 Keep downloads working.** yt-dlp now needs a JavaScript runtime such as Deno for YouTube. Install both only when this module is on, and update them separately from the app.
-- [ ] **Y-05 Keep or delete rules,** such as "last 20 videos" or "delete after watching".
+- [x] **Y-01 Link channels and playlists,** with subscriptions and new video alerts.
+- [x] **Y-02 Watch in the app** through the official embedded player.
+- [x] **Y-03 Download with yt-dlp:** quality, audio only, subtitles, chapters and automatic channel rules. Off by default, with a notice about YouTube's terms and copyright.
+- [x] **Y-04 Keep downloads working.** yt-dlp now needs a JavaScript runtime such as Deno for YouTube. Install both only when this module is on, and update them separately from the app.
+- [x] **Y-05 Keep or delete rules,** such as "last 20 videos" or "delete after watching".
 
 ### Adult
 
