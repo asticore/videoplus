@@ -5,7 +5,7 @@
   import { clock } from '../../lib/format'
   import Actions from './Actions.svelte'
   import Viewer from './Viewer.svelte'
-  import { day, label, monthName, plural, thumb, type Month, type Photo, type PhotoPage } from './api'
+  import { day, label, monthName, plural, restore, thumb, type Month, type Photo, type PhotoPage } from './api'
 
   /**
    * Shows photos by month. query is a filter for the server, such as
@@ -22,6 +22,8 @@
   let width = $state(1000)
   let opened = $state<number | null>(null)
   let picking = $state(false)
+  let undo = $state<number[]>([]) // photos that just went to the bin
+  let undone = $state('')
   let picked = $state<Record<number, Photo>>({})
   const chosen = $derived(Object.values(picked))
   const total = $derived(parts.reduce((n, p) => n + p.count, 0))
@@ -50,7 +52,7 @@
   $effect(() => {
     void query
     void items
-    untrack(() => { parts = []; picked = {}; opened = null; ready = false; void load() })
+    untrack(() => { parts = []; picked = {}; undo = []; undone = ''; opened = null; ready = false; void load() })
   })
 
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -115,10 +117,14 @@
     document.getElementById('month-' + month)?.scrollIntoView()
   }
   // A list that is given is changed here, because nobody else loads it again.
-  function changed(gone: number[]) {
+  function changed(gone: number[], binned = false) {
     picked = {}
     picking = false
+    if (binned) { undo = gone; undone = '' }
     if (items) for (const p of parts) if (p.items) { p.items = p.items.filter((x) => !gone.includes(x.id)); p.count = p.items.length }
+  }
+  async function takeBack() {
+    try { await restore(undo); undone = items ? 'Put back. They show again after a new search.' : ''; undo = []; if (!items) await load(true) } catch (e) { error = message(e) }
   }
   const shape = (p: Photo) => (p.width && p.height ? Math.min(3, Math.max(0.5, p.width / p.height)) : 1)
 </script>
@@ -160,10 +166,14 @@
   {/each}
 </div>
 
+{#if undo.length || undone}
+  <div class="undo panel row spread" role="status"><span>{undone || `${plural(undo.length, 'photo')} moved to the bin.`}</span><div class="row">{#if undo.length}<button onclick={takeBack}>Undo</button>{/if}<button class="quiet" onclick={() => { undo = []; undone = '' }}>Close</button></div></div>
+{/if}
 {#if picking}<Actions photos={chosen} {album} {bin} done={changed} />{/if}
 {#if opened !== null}<Viewer index={opened} {total} {at} {bin} close={() => (opened = null)} {changed} />{/if}
 
 <style>
+  .undo { position: sticky; bottom: 12px; z-index: 5; padding: 8px 16px; box-shadow: 0 6px 24px #0006; }
   .bar { margin-bottom: 8px; }
   .bar select { width: auto; }
   section { margin-bottom: 20px; scroll-margin-top: 12px; }
