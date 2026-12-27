@@ -25,6 +25,13 @@ type Kind struct {
 	Probe      bool     // read streams with ffprobe
 	Identify   func(File) (Placement, bool)
 
+	// Page is the web page for every library of this kind, such as "/photos". Its
+	// items then stay out of Home's recently added and of browsing everything.
+	// Leave it empty to use the normal poster page.
+	Page string
+	// NoSearch keeps the items out of the general search.
+	NoSearch bool
+
 	Module string // filled in by the server
 }
 
@@ -75,6 +82,9 @@ type Library struct {
 	LastScannedAt *int64   `json:"lastScannedAt"`
 	LastError     string   `json:"lastError"`
 	Items         int      `json:"items"`
+	Page          string   `json:"page"`     // see Kind.Page
+	PageName      string   `json:"pageName"` // the kind's name, for a link to Page
+	Private       bool     `json:"private"`  // only for its owner and who they share it with
 }
 
 // Folder is a library folder on one of the connected computers.

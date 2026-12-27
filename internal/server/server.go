@@ -284,7 +284,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	if h.FFmpeg == "" {
 		h.Problems = append(h.Problems, Problem{"FFmpeg is not installed", "Without it, only files your browser already understands will play. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
 	}
-	rows, err := s.db.QueryContext(r.Context(), `SELECT name, last_error FROM libraries WHERE last_error <> '' ORDER BY name`)
+	rows, err := s.db.QueryContext(r.Context(), `SELECT name, last_error FROM libraries WHERE last_error <> '' AND owner_id IS NULL ORDER BY name`)
 	if err != nil {
 		return err
 	}
