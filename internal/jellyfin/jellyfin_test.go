@@ -178,7 +178,10 @@ func TestSignIn(t *testing.T) {
 			t.Errorf("%s: %d %s", h, code, body)
 		}
 	}
-	c.do("GET", "/users/me", nil, 501, nil) // lower case belongs to the web app, which is not built here
+	// Lower case belongs to the web app, which may or may not be built here.
+	if _, _, body := c.fetch("GET", "/users/me", nil); strings.Contains(string(body), "ServerId") {
+		t.Errorf("/users/me reached the app API: %s", body)
+	}
 	c.do("GET", "/Users/me?api_key="+token, nil, 200, nil)
 	// Behind a proxy, one visitor's wrong passwords do not lock out the others.
 	for i := range 11 {
