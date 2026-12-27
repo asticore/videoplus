@@ -169,11 +169,11 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ### Books, comics and audiobooks
 
-- [ ] **B-01 Library** for EPUB, PDF, CBZ, CBR and audiobook files.
-- [ ] **B-02 Readers:** ebook, comic and manga (including right to left), and an audiobook player with chapters and a sleep timer.
-- [ ] **B-03 Progress sync** across devices, including KOReader.
+- [x] **B-01 Library** for EPUB, PDF, CBZ, CBR and audiobook files.
+- [x] **B-02 Readers:** ebook, comic and manga (including right to left), and an audiobook player with chapters and a sleep timer.
+- [x] **B-03 Progress sync** across devices, including KOReader.
 - [ ] **B-04 Find and monitor** authors and series. Readarr was retired because its metadata broke, so support more than one source from the start.
-- [ ] **B-05 Send to an e-reader** by email.
+- [x] **B-05 Send to an e-reader** by email.
 
 ### Games
 
