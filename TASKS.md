@@ -85,22 +85,22 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 ### Shared engine
 
-- [ ] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
-- [ ] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
-- [ ] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
-- [ ] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
-- [ ] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
-- [ ] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
+- [x] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
+- [x] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
+- [x] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
+- [x] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
+- [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
+- [x] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
 - [ ] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
-- [ ] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
+- [x] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
 - [ ] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
-- [ ] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
+- [x] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
 
 ### Each app covered
 
-- [ ] **S-11 Movies (replaces Radarr).**
-- [ ] **S-12 TV (replaces Sonarr)**, with season packs and daily shows.
-- [ ] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
+- [x] **S-11 Movies (replaces Radarr).**
+- [x] **S-12 TV (replaces Sonarr)**, with season packs and daily shows.
+- [x] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
 - [ ] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
 - [ ] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
@@ -120,7 +120,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 - [ ] **M-01 Jellyfin-compatible API** so apps such as Swiftfin, Findroid and Infuse can play from the server before our own apps exist. *Done when:* each supported app passes a sign-in, browse, play and resume test.
 - [ ] **M-02 iPhone and iPad app:** browse, play, offline downloads, photo backup and server management.
-- [ ] **M-03 Android app** with the same features.
+- [ ] **M-03 Android app** with the same features. *So far:* connect, sign in, browse, manage the server, play, and download to watch offline, installed from an APK on each release. Photo backup is still to come.
 - [ ] **M-04 TV apps:** Android TV and Google TV first, then Apple TV, then Samsung, LG and Roku.
 - [x] **M-05 Installable web app** with notifications.
 - [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
@@ -169,11 +169,11 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ### Books, comics and audiobooks
 
-- [ ] **B-01 Library** for EPUB, PDF, CBZ, CBR and audiobook files.
-- [ ] **B-02 Readers:** ebook, comic and manga (including right to left), and an audiobook player with chapters and a sleep timer.
-- [ ] **B-03 Progress sync** across devices, including KOReader.
-- [ ] **B-04 Find and monitor** authors and series. Readarr was retired because its metadata broke, so support more than one source from the start.
-- [ ] **B-05 Send to an e-reader** by email.
+- [x] **B-01 Library** for EPUB, PDF, CBZ, CBR and audiobook files.
+- [x] **B-02 Readers:** ebook, comic and manga (including right to left), and an audiobook player with chapters and a sleep timer.
+- [x] **B-03 Progress sync** across devices, including KOReader.
+- [x] **B-04 Find and monitor** authors and series. Readarr was retired because its metadata broke, so support more than one source from the start.
+- [x] **B-05 Send to an e-reader** by email.
 
 ### Games
 
