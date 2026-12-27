@@ -39,7 +39,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [ ] **I-05 Synology package (`.spk`) for DSM 7.** It must run as a non-root package user. DSM 7 warns on any package that is not from Synology, so document that step.
 - [x] **I-06 Docker image** for x64 and ARM64, as the fallback for other NAS brands.
 - [ ] **I-07 In-app updates** with backup before upgrade and a way to roll back.
-- [ ] **I-08 First-run wizard:** create the admin, pick folders, choose modules, test playback.
+- [x] **I-08 First-run wizard:** create the admin, pick folders, choose modules, test playback.
 
 ### Accounts and sign-in
 
