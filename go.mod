@@ -5,6 +5,7 @@ go 1.27
 require (
 	fyne.io/systray v1.12.2
 	github.com/coder/websocket v1.8.17
+	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/dlclark/regexp2/v2 v2.18.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/nwaples/rardecode/v2 v2.4.6
