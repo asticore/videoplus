@@ -29,6 +29,9 @@ type Kind struct {
 	// items then stay out of Home's recently added and of browsing everything.
 	// Leave it empty to use the normal poster page.
 	Page string
+	// PageName is the menu name for Page, when it is not the kind's own name.
+	// Kinds that share a page need the same one.
+	PageName string
 	// NoSearch keeps the items out of the general search.
 	NoSearch bool
 
@@ -83,7 +86,7 @@ type Library struct {
 	LastError     string   `json:"lastError"`
 	Items         int      `json:"items"`
 	Page          string   `json:"page"`     // see Kind.Page
-	PageName      string   `json:"pageName"` // the kind's name, for a link to Page
+	PageName      string   `json:"pageName"` // the menu name for a link to Page
 	Private       bool     `json:"private"`  // only for its owner and who they share it with
 }
 

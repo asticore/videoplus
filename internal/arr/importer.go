@@ -505,7 +505,9 @@ func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mi
 			switch p.how {
 			case "":
 			case "move":
-				err = errors.Join(err, os.Rename(p.tmp, p.src))
+				// Not a plain rename: the download can be on another disk.
+				_, back := s.place(context.WithoutCancel(ctx), Settings{}, p.tmp, p.src, "move")
+				err = errors.Join(err, back)
 			default:
 				err = errors.Join(err, os.Remove(p.tmp))
 			}
