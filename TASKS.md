@@ -20,7 +20,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 ## Phase 0: Decisions and foundations
 
 - [x] **F-01 Confirm the approach.** Decided by Matt on 27 December 2026: one new lightweight app. See [docs/DECISIONS.md](docs/DECISIONS.md).
-- [ ] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
+- [x] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
 - [x] **F-03 Create the project skeleton.** Server, embedded web app, database migrations, settings, logging, background job queue and module on/off switches.
 - [ ] **F-04 Set up CI.** Build and test on Linux, Windows and macOS, for x64 and ARM64.
 - [ ] **F-05 Pick a licence and check reuse.** Jellyfin is GPL-2.0, Immich and RomM are AGPL-3.0, Whisparr is GPL-3.0 and Tdarr is closed. Decide the licence before copying any code.

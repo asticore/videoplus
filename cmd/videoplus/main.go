@@ -22,6 +22,13 @@ func main() {
 		fmt.Println(server.Version)
 		return
 	}
+	if handled, err := serveAsService(); handled || err != nil {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Video Plus could not run as a service:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
