@@ -356,14 +356,14 @@ func (s *service) video(ctx context.Context, u auth.User, r *http.Request) (Vide
 
 func (s *service) handleVideos(w http.ResponseWriter, r *http.Request) error {
 	where, args := "1", []any{}
-	if id := httpx.QueryInt(r, "source", 0, 0, 1<<31); id > 0 {
+	if id := httpx.QueryInt(r, "source", 0, 0, 1<<31-1); id > 0 {
 		where, args = "v.source_id = ?", append(args, id)
 	}
 	switch r.URL.Query().Get("status") {
 	case "downloads":
 		where += " AND v.status NOT IN ('', 'removed')"
 	}
-	offset := httpx.QueryInt(r, "offset", 0, 0, 1<<31)
+	offset := httpx.QueryInt(r, "offset", 0, 0, 1<<31-1)
 	list, err := s.videos(r.Context(), auth.From(r.Context()), where+` ORDER BY v.published DESC, v.id DESC LIMIT 60 OFFSET ?`, append(args, offset)...)
 	if err != nil {
 		return err
