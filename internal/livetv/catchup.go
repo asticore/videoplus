@@ -48,7 +48,7 @@ func (s *service) earlier(ctx context.Context, c Channel, p Programme) (*feed, e
 				busy = true
 				continue
 			}
-			args := s.receiveArgs(address, x)
+			args := s.receiveArgs(address, x, 3)
 			// Archives send as fast as they can. Stay ahead without filling the disk.
 			if s.media.Has(ctx, "readrate_initial_burst") {
 				args = append([]string{"-readrate", "3", "-readrate_initial_burst", "60"}, args...)

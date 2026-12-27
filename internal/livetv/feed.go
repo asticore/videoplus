@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,6 +49,7 @@ type feed struct {
 	idle    time.Time
 	source  int64 // whose connection it uses, 0 for none
 	channel string
+	base    *feed // what a converted feed is made from
 
 	mu       sync.Mutex
 	segments []segment
@@ -80,11 +82,22 @@ func (f *feed) notify() {
 func (f *feed) add(seg segment) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if n := len(f.segments); n > 0 && !seg.gap {
+	now, length, n := time.Now(), time.Duration(seg.seconds*float64(time.Second)), len(f.segments)
+	if n > 0 && !seg.gap {
 		last := f.segments[n-1]
 		seg.at = last.at.Add(time.Duration(last.seconds * float64(time.Second)))
 	} else {
-		seg.at = time.Now().Add(-time.Duration(seg.seconds * float64(time.Second)))
+		seg.at = now.Add(-length)
+	}
+	// Many providers begin with a few seconds from before, all at once.
+	if early := seg.at.Add(length).Sub(now); early > 0 && f.window > 0 {
+		seg.at = seg.at.Add(-early)
+		for i := n - 1; i >= 0; i-- {
+			f.segments[i].at = f.segments[i].at.Add(-early)
+			if f.segments[i].gap {
+				break
+			}
+		}
 	}
 	f.segments = append(f.segments, seg)
 	f.next, f.bytes, f.longest = seg.n+1, f.bytes+seg.size, max(f.longest, seg.seconds)
@@ -309,7 +322,7 @@ func (s *service) connect(f *feed, x stream) bool {
 		}
 		var spare *feed
 		for _, o := range s.feeds {
-			if o != f && o.source == x.source && o.users == 0 && (spare == nil || o.idle.Before(spare.idle)) {
+			if o != f && o.source == x.source && s.unused(o) && (spare == nil || o.idle.Before(spare.idle)) {
 				spare = o
 			}
 		}
@@ -321,6 +334,18 @@ func (s *service) connect(f *feed, x stream) bool {
 		s.mu.Unlock()
 		<-spare.stopped
 	}
+}
+
+// unused reports whether nobody watches a feed, or a feed converted from it. The
+// caller holds s.mu.
+func (s *service) unused(f *feed) bool {
+	n := f.users
+	for _, o := range s.feeds {
+		if o.base == f && o.users == 0 {
+			n--
+		}
+	}
+	return n <= 0
 }
 
 func (s *service) disconnect(f *feed) {
@@ -335,6 +360,11 @@ func (s *service) drop(f *feed) {
 		delete(s.feeds, f.key)
 	}
 	f.cancel()
+	for _, o := range s.feeds {
+		if o.base == f {
+			s.drop(o)
+		}
+	}
 }
 
 // hold returns the running feed with this key, or starts one. The caller must
@@ -358,7 +388,9 @@ func (s *service) hold(key, channel string, window time.Duration, heavy bool, ru
 	if heavy {
 		n := 0
 		for _, f := range s.feeds {
-			if f.heavy {
+			if f.heavy && f.users == 0 {
+				s.drop(f)
+			} else if f.heavy {
 				n++
 			}
 		}
@@ -460,16 +492,19 @@ func (s *service) receive(ctx context.Context, f *feed, channel int64) error {
 		if len(list) == 0 {
 			return httpx.NotFound("That channel was not found.")
 		}
-		busy, names := 0, []string{}
+		busy, names, sources := 0, []string{}, []int64{}
 		for _, x := range list {
 			if !s.connect(f, x) {
 				if busy++; !slices.Contains(names, x.sourceName) {
-					names = append(names, x.sourceName)
+					names, sources = append(names, x.sourceName), append(sources, x.source)
 				}
 				continue
 			}
 			begun, had := time.Now(), f.count()
-			err := s.pull(ctx, f, s.receiveArgs(x.url, x), nil)
+			err := s.pull(ctx, f, s.receiveArgs(x.url, x, 1), nil)
+			if err != nil && ctx.Err() == nil && f.count() == had && unclearRe.MatchString(err.Error()) {
+				err = s.pull(ctx, f, s.receiveArgs(x.url, x, 6), nil)
+			}
 			s.disconnect(f)
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -489,7 +524,7 @@ func (s *service) receive(ctx context.Context, f *feed, channel int64) error {
 			s.tried(x.id, err)
 		}
 		if busy == len(list) && f.count() == 0 {
-			return httpx.Unavailable("All connections of %s are in use: %s. Stop one of them first.", strings.Join(names, " and "), s.watching(names))
+			return httpx.Unavailable("All connections of %s are in use: %s. Stop one of them first.", strings.Join(names, " and "), s.watching(sources))
 		}
 		if time.Since(last) > s.giveUp || f.count() == 0 {
 			break
@@ -505,13 +540,13 @@ func (s *service) receive(ctx context.Context, f *feed, channel int64) error {
 	return httpx.Unavailable("%s is not working right now.", f.channel)
 }
 
-// watching names the channels that use a source's connections.
-func (s *service) watching([]string) string {
+// watching names the channels that use the connections of these sources.
+func (s *service) watching(sources []int64) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
 	for _, f := range s.feeds {
-		if f.source != 0 && !slices.Contains(out, f.channel) {
+		if slices.Contains(sources, f.source) && !slices.Contains(out, f.channel) {
 			out = append(out, f.channel)
 		}
 	}
@@ -525,8 +560,12 @@ func (f *feed) count() int {
 	return f.next
 }
 
-// receiveArgs reads an address without converting anything.
-func (s *service) receiveArgs(address string, x stream) []string {
+// What FFmpeg says when it looked at too little of a channel to understand it.
+var unclearRe = regexp.MustCompile(`(?i)codec parameters|dimensions not set|unspecified|does not contain any stream|matches no streams`)
+
+// receiveArgs reads an address without converting anything. FFmpeg first looks at
+// this many seconds, which is most of what changing the channel takes.
+func (s *service) receiveArgs(address string, x stream, seconds int) []string {
 	args := []string{"-protocol_whitelist", protocols}
 	switch scheme, _, _ := strings.Cut(strings.ToLower(address), ":"); scheme {
 	case "http", "https":
@@ -541,7 +580,7 @@ func (s *service) receiveArgs(address string, x stream) []string {
 	case "rtsp", "rtsps":
 		args = append(args, "-rtsp_transport", "tcp")
 	}
-	return append(args, "-fflags", "+genpts", "-analyzeduration", "3000000", "-probesize", "3000000", "-i", address, "-map", "0:v:0?", "-map", "0:a?", "-c", "copy")
+	return append(args, "-fflags", "+genpts", "-analyzeduration", strconv.Itoa(seconds*1e6), "-probesize", strconv.Itoa(seconds*4e6), "-i", address, "-map", "0:v:0?", "-map", "0:a?", "-c", "copy")
 }
 
 func oneLine(s string) string { return strings.NewReplacer("\r", "", "\n", "").Replace(s) }
@@ -647,6 +686,7 @@ func (s *service) converted(base *feed, copyVideo bool, height int) (*feed, erro
 	return s.hold(name, base.channel, base.window, !copyVideo, func(ctx context.Context, f *feed) error {
 		s.mu.Lock()
 		base.users++
+		f.base = base
 		s.mu.Unlock()
 		defer s.letGo(base)
 		run := func(enc media.H264) error {

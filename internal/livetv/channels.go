@@ -775,11 +775,24 @@ func (s *service) handleDuplicates(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	// Names without a country go with the one country that has the same name.
+	countries := map[string]string{}
+	for _, c := range list {
+		if k, country := normal(c.Name); country != "" {
+			if old, ok := countries[k]; ok && old != country {
+				country = ""
+			}
+			countries[k] = country
+		}
+	}
 	sets, order := map[string][]Channel{}, []string{}
 	for _, c := range list {
 		k, country := normal(c.Name)
 		if k == "" {
 			continue
+		}
+		if country == "" {
+			country = countries[k]
 		}
 		k = country + ":" + k
 		if sets[k] == nil {

@@ -195,7 +195,7 @@ func (s *service) probe(ctx context.Context, x stream) error {
 			return err
 		}
 		stderr := new(tail)
-		cmd := exec.CommandContext(ctx, bin, append(append([]string{"-hide_banner", "-loglevel", "error", "-nostdin"}, s.receiveArgs(x.url, x)...), "-t", "1", "-f", "null", "-")...)
+		cmd := exec.CommandContext(ctx, bin, append(append([]string{"-hide_banner", "-loglevel", "error", "-nostdin"}, s.receiveArgs(x.url, x, 3)...), "-t", "1", "-f", "null", "-")...)
 		cmd.Stderr = stderr
 		if err := cmd.Run(); err != nil {
 			if msg := lastLine(string(*stderr)); msg != "" {

@@ -382,7 +382,8 @@ func (s *service) queueRefresh(ctx context.Context, id int64) error {
 }
 
 func (s *service) queueDue(ctx context.Context) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM livetv_sources WHERE max(checked_at, created_at) < ?`, db.Now()-refreshEvery.Milliseconds())
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM livetv_sources WHERE max(checked_at, created_at) < ? - CASE WHEN last_error = '' AND guide_error = '' THEN ? ELSE ? END`,
+		db.Now(), refreshEvery.Milliseconds(), retryEvery.Milliseconds())
 	if err != nil {
 		return
 	}

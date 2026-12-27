@@ -52,6 +52,7 @@ func sub() fs.FS {
 
 const (
 	refreshEvery = 12 * time.Hour
+	retryEvery   = time.Hour
 	settingsKey  = "livetv"
 )
 
@@ -124,9 +125,11 @@ func (s *service) streamDir() string { return filepath.Join(s.cache, "streams") 
 func (s *service) parts() module.Parts {
 	return module.Parts{
 		Kinds: []library.Kind{{ID: kindID, Name: "TV recordings", Extensions: []string{".mkv", ".ts"}, Probe: true, Identify: identify}},
+		// One attempt, because a waiting second one would hold up "Refresh". What
+		// failed is due again after an hour.
 		Jobs: map[string]jobs.Handler{
-			"livetv.refresh": {MaxAttempts: 2, Run: s.refreshJob},
-			"livetv.guide":   {MaxAttempts: 2, Run: s.guideJob},
+			"livetv.refresh": {MaxAttempts: 1, Run: s.refreshJob},
+			"livetv.guide":   {MaxAttempts: 1, Run: s.guideJob},
 		},
 		Routes: s.routes(),
 		Run:    s.run,
