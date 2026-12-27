@@ -53,7 +53,7 @@
     return p ? `${{ windows: 'Windows', darwin: 'macOS', linux: 'Linux' }[os] ?? os} (${cpu})` : ''
   }
   const does = (c: Computer) => [
-    c.storage && (c.changes || c.main ? 'Shares files, new files can be saved' : 'Shares files, read only'), c.worker && 'Converts files',
+    c.storage && (c.changes || c.main ? 'Shares files, converting may replace them' : 'Shares files, read only'), c.worker && 'Converts files',
   ].filter(Boolean).join(' · ')
 </script>
 
@@ -94,17 +94,16 @@
   <section class="panel stack">
     <h2>Add a computer</h2>
     <ol>
-      <li>Install Video Plus on the other computer.</li>
-      <li>Run this there. It opens a page to choose folders to share, or to let that computer convert files.
-        <div class="copy"><code>videoplus join</code></div></li>
-      <li>Paste this join link on that page.
+      <li>Install Video Plus on the other computer and open it.</li>
+      <li>On its first page, choose Add this computer to someone's server.</li>
+      <li>Paste this join link there. Then choose folders to share, or let that computer convert files.
         <div class="copy"><code class="break">{link.link}</code><button onclick={() => copy(link!.link)}>{copied === link.link ? 'Copied' : 'Copy link'}</button></div></li>
     </ol>
     <p class="muted">The link works for one computer, until {when(link.expiresAt)}. Only send it to someone you trust. That computer connects out to this server, so no ports have to be opened there.</p>
     {#if link.localOnly}<p>This link only works in your own network. To add a computer somewhere else, first set up <a class="link" href="/settings/computers-1">Domain and access</a>.</p>{/if}
     <details>
       <summary>No screen on that computer?</summary>
-      <p class="muted">Run it with everything it needs. Leave out what you don't want.</p>
+      <p class="muted">Run this instead, with everything it needs. Leave out what you don't want.</p>
       <div class="copy"><code class="break">videoplus join {link.link} --folder /path/to/movies --convert</code></div>
     </details>
     <p role="status" class="muted">Waiting for it to connect…</p>
