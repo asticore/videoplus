@@ -3,7 +3,9 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -25,6 +27,7 @@ import (
 type app struct {
 	t   *testing.T
 	url string
+	dir string // its data folder
 }
 
 // start runs a whole server on a free port and signs in the first admin.
@@ -47,7 +50,7 @@ func start(t *testing.T) (*app, string) {
 		}
 		s.Close()
 	})
-	a := &app{t, web.URL}
+	a := &app{t, web.URL, cfg.DataDir}
 	var in auth.Login
 	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
 	return a, in.Token
@@ -328,4 +331,63 @@ func TestAPIReference(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A private library is hidden from admins and from people who see every library.
+func TestPrivateLibrary(t *testing.T) {
+	a, admin := start(t)
+	dir := t.TempDir()
+	touch(t, dir, "Diary (2020).mkv")
+	lib := a.addLibrary(admin, "movies", dir)
+	var owner, friend auth.User
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Owner", Password: "password2", Role: auth.RoleMember}, 201, &owner)
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Friend", Password: "password3", Role: auth.RoleMember, AllLibraries: true}, 201, &friend)
+	signIn := func(name, password string) string {
+		var in auth.Login
+		a.do("POST", "/api/auth/login", "", auth.Credentials{Name: name, Password: password}, 200, &in)
+		return in.Token
+	}
+	mine, theirs := signIn("Owner", "password2"), signIn("Friend", "password3")
+	conn, err := sql.Open("sqlite", filepath.Join(a.dir, "videoplus.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	run := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec("PRAGMA busy_timeout = 5000; "+query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("UPDATE libraries SET owner_id = ? WHERE id = ?", owner.ID, lib.ID)
+
+	sees := func(token string, want int) {
+		t.Helper()
+		var libs []library.Library
+		var home library.Home
+		var found library.Page
+		a.do("GET", "/api/libraries", token, nil, 200, &libs)
+		a.do("GET", "/api/home", token, nil, 200, &home)
+		a.do("GET", "/api/items?search=diary", token, nil, 200, &found)
+		if len(libs) != want || len(home.Recent) != want || found.Total != want {
+			t.Errorf("sees %d libraries, %d on home, %d in search; want %d of each", len(libs), len(home.Recent), found.Total, want)
+		}
+	}
+	path := fmt.Sprintf("/api/libraries/%d", lib.ID)
+	sees(mine, 1)
+	sees(theirs, 0)
+	sees(admin, 0)
+	a.do("PUT", path, admin, library.LibraryInput{Name: "x", Folders: lib.Folders}, 404, nil)
+	a.do("POST", path+"/scan", admin, nil, 404, nil)
+	a.do("DELETE", path, admin, nil, 404, nil)
+
+	// An admin cannot let themselves in, or undo what the owner shared.
+	edit := auth.UserInput{Name: "Friend", Role: auth.RoleMember, AllLibraries: true, Libraries: []int64{lib.ID}}
+	a.do("PUT", fmt.Sprintf("/api/users/%d", friend.ID), admin, edit, 200, nil)
+	sees(theirs, 0)
+	run("INSERT INTO user_libraries (user_id, library_id) VALUES (?, ?)", friend.ID, lib.ID)
+	edit.Libraries = nil
+	a.do("PUT", fmt.Sprintf("/api/users/%d", friend.ID), admin, edit, 200, nil)
+	sees(theirs, 1)
+	sees(admin, 0)
 }

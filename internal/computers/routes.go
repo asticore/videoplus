@@ -102,7 +102,7 @@ func (s *service) handleList(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	s.mu.Unlock()
-	paths, err := s.db.QueryContext(ctx, `SELECT p.node_id, l.name, p.path FROM library_paths p JOIN libraries l ON l.id = p.library_id ORDER BY l.name, p.path`)
+	paths, err := s.db.QueryContext(ctx, `SELECT p.node_id, l.name, p.path FROM library_paths p JOIN libraries l ON l.id = p.library_id WHERE l.owner_id IS NULL ORDER BY l.name, p.path`)
 	if err != nil {
 		return err
 	}
