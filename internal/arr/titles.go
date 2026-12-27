@@ -561,6 +561,9 @@ func (s *Service) deleteTitle(ctx context.Context, t Title, files bool, why stri
 			return err
 		}
 	}
+	if err := s.exclude(ctx, t); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM arr_titles WHERE id = ?`, t.ID); err != nil {
 		return err
 	}

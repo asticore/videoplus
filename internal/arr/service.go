@@ -70,12 +70,18 @@ type Service struct {
 	clientDown map[int64]down
 	searches   map[string]*Candidate // what a person was shown, by id
 	searchAge  []string
+	plans      map[string]*SortPlan
+	guide      *guide
 }
 
 // services are the web services used. Tests point them elsewhere.
-type services struct{ tmdbAPI, tvmazeAPI, telegramAPI, pushoverAPI string }
+type services struct {
+	tmdbAPI, tvmazeAPI, telegramAPI, pushoverAPI, traktAPI, anilistAPI, malAPI, guides, subtitlesAPI, plexAPI string
+}
 
-var online = services{"https://api.themoviedb.org/3", "https://api.tvmaze.com", "https://api.telegram.org", "https://api.pushover.net"}
+var online = services{"https://api.themoviedb.org/3", "https://api.tvmaze.com", "https://api.telegram.org", "https://api.pushover.net",
+	"https://api.trakt.tv", "https://graphql.anilist.co", "https://api.myanimelist.net/v2", "https://codeload.github.com/TRaSH-Guides/Guides/tar.gz/refs/heads/master",
+	"https://api.opensubtitles.com/api/v1", "https://plex.tv/api/v2"}
 
 // Shorter in tests.
 var pollEvery, settle = 20 * time.Second, 3 * time.Second
@@ -83,7 +89,7 @@ var pollEvery, settle = 20 * time.Second, 3 * time.Second
 func newService(d module.Deps) *Service {
 	return &Service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, media: d.Media, auth: d.Auth, data: d.Config.DataDir, http: &http.Client{Timeout: 30 * time.Second},
 		services: online,
-		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}}
+		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}, plans: map[string]*SortPlan{}}
 }
 
 func initModule(d module.Deps) (module.Parts, error) {
@@ -93,6 +99,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 			"arr.search":  {MaxAttempts: 2, Run: s.runSearch},
 			"arr.import":  {MaxAttempts: 1, Run: s.runImport},
 			"arr.refresh": {MaxAttempts: 2, Run: s.runRefresh},
+			"arr.sort":    {MaxAttempts: 1, Run: s.runSort},
 		},
 		Routes: s.routes(),
 		Run:    s.run,
@@ -232,6 +239,9 @@ func (s *Service) clock(ctx context.Context) {
 			every("refresh titles", time.Hour, s.refreshDue)
 			every("search for what is missing", 6*time.Hour, s.searchMissing)
 			every("tidy up", 24*time.Hour, s.tidy)
+			every("read the lists", 6*time.Hour, s.runLists)
+			every("clean up", 6*time.Hour, s.runCleanups)
+			every("update the guides", 24*time.Hour, s.syncGuides)
 		}
 		select {
 		case <-ctx.Done():
