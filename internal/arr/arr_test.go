@@ -393,9 +393,8 @@ func TestMovie(t *testing.T) {
 	}
 
 	// Deleting a file from disk stops looking for it.
-	if err := os.Remove(filepath.Join(w.movies, first+".mkv")); err != nil {
-		t.Fatal(err)
-	}
+	// Windows refuses while the scan is still reading it.
+	w.until("the file can be deleted", func() bool { return os.Remove(filepath.Join(w.movies, first+".mkv")) == nil })
 	var libs []library.Library
 	w.do("GET", "/api/libraries", nil, 200, &libs)
 	w.do("POST", fmt.Sprintf("/api/libraries/%d/scan", m.LibraryID), nil, 204, nil)
