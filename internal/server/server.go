@@ -50,6 +50,7 @@ type Server struct {
 	modules *module.Manager
 	routes  []httpx.Route
 	handler http.Handler
+	joined  chan struct{} // closed when this computer joined another server
 }
 
 // Status is what the web app needs before anyone signs in.
@@ -57,12 +58,15 @@ type Status struct {
 	Version    string `json:"version"`
 	NeedsSetup bool   `json:"needsSetup"`
 	SignedIn   bool   `json:"signedIn"`
+	// Joined means that this computer belongs to another main server.
+	Joined bool `json:"joined"`
 }
 
 // Health lists problems an admin can fix.
 type Health struct {
 	Version  string    `json:"version"`
-	FFmpeg   string    `json:"ffmpeg"` // "" when missing
+	FFmpeg   string    `json:"ffmpeg"`   // "" when missing
+	Converts string    `json:"converts"` // the hardware that converts video
 	DataDir  string    `json:"dataDir"`
 	Problems []Problem `json:"problems"`
 }
@@ -95,7 +99,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn)}
+	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn), joined: make(chan struct{})}
 	s.jobs = jobs.New(conn, log, s.hub)
 	registry := nodes.NewRegistry(s.media)
 	s.library = library.New(conn, log, s.hub, s.jobs, registry)
@@ -188,6 +192,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	wg.Go(func() { s.play.Run(ctx) })
 	wg.Go(func() { s.schedule(ctx) })
+	wg.Go(func() { s.library.Watch(ctx) })
 	wg.Go(func() { s.watchWebhooks(ctx) })
 	s.modules.Start(ctx)
 
@@ -200,20 +205,32 @@ func (s *Server) Run(ctx context.Context) error {
 	go func() { served <- srv.Serve(ln) }()
 	select {
 	case err = <-served:
+	case <-s.joined:
+		err = shutdown(srv)
 	case <-ctx.Done():
-		stop, done := context.WithTimeout(context.Background(), 10*time.Second)
-		defer done()
-		if err = srv.Shutdown(stop); err != nil {
-			err = srv.Close()
-		}
+		err = shutdown(srv)
 	}
 	cancel()
 	s.modules.Stop()
 	wg.Wait()
+	select {
+	case <-s.joined:
+		return ErrJoined
+	default:
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
+}
+
+func shutdown(srv *http.Server) error {
+	stop, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	if srv.Shutdown(stop) != nil {
+		return srv.Close()
+	}
+	return nil
 }
 
 func (s *Server) schedule(ctx context.Context) {
@@ -232,6 +249,7 @@ func (s *Server) schedule(ctx context.Context) {
 func (s *Server) coreRoutes() []httpx.Route {
 	return append([]httpx.Route{
 		{Method: "GET", Path: "/api/status", Summary: "Version, and whether setup or sign-in is needed", Resp: Status{}, Handle: s.handleStatus},
+		{Method: "POST", Path: "/api/setup/join", Summary: "Instead of creating an account, add this computer to another server", Req: JoinInput{}, Resp: Joined{}, Handle: s.handleJoin},
 		{Method: "GET", Path: "/api/openapi.json", Access: httpx.User, Summary: "This API described in OpenAPI format", Handle: func(w http.ResponseWriter, _ *http.Request) error {
 			return httpx.JSON(w, httpx.OpenAPI(Version, s.routes))
 		}},
@@ -262,7 +280,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
-	h := Health{Version: Version, FFmpeg: s.media.Version(r.Context()), DataDir: s.cfg.DataDir, Problems: []Problem{}}
+	h := Health{Version: Version, FFmpeg: s.media.Version(r.Context()), Converts: s.media.Encoder(r.Context()).Label, DataDir: s.cfg.DataDir, Problems: []Problem{}}
 	if h.FFmpeg == "" {
 		h.Problems = append(h.Problems, Problem{"FFmpeg is not installed", "Without it, only files your browser already understands will play. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
 	}

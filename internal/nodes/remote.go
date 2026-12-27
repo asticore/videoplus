@@ -226,7 +226,7 @@ func (r *Remote) create(ctx context.Context, root, rel string, body io.Reader, s
 	return err
 }
 
-var errNoChanges = errors.New("the owner of that computer has not allowed new files to be saved in its folders")
+var errNoChanges = errors.New("the owner of that computer has not allowed changes in its folders")
 
 // convertRequest is a Task as the worker sees it. Input and Output are only set
 // for files in the worker's own shared folders. Otherwise it fetches the input

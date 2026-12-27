@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	crand "crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,7 +31,10 @@ type AgentConfig struct {
 	Name    string   `json:"name"`
 	Folders []string `json:"folders"`
 	Convert bool     `json:"convert"`
-	Changes bool     `json:"changes"` // let converted files be saved in the folders
+	// Page opens the setup page from other computers, once this program was
+	// switched to joined mode.
+	Page    string `json:"page,omitempty"`
+	Changes bool   `json:"changes"` // let converted files replace the ones in the folders
 }
 
 // AgentStatus is what the setup page on the joined computer shows.
@@ -73,12 +77,13 @@ type Agent struct {
 	problem   string
 	files     *http.Client // to the main host, while connected
 	changed   chan struct{}
+	left      chan struct{} // its owner left the main server
 }
 
 // NewAgent loads what was saved in dir, if anything.
 func NewAgent(dir, version string, tools *media.Tools, log *slog.Logger) (*Agent, error) {
 	a := &Agent{log: log, path: filepath.Join(dir, "joined.json"), workDir: filepath.Join(dir, "cache", "convert"), version: version,
-		tools: tools, local: NewLocal(tools), changed: make(chan struct{}, 1)}
+		tools: tools, local: NewLocal(tools), changed: make(chan struct{}, 1), left: make(chan struct{}, 1)}
 	a.bridge = &bridge{open: a.openTask}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
@@ -140,6 +145,9 @@ func (a *Agent) Configure(in AgentInput) error {
 		if st, err := os.Stat(real); err != nil || !st.IsDir() {
 			return fmt.Errorf("%s is not a folder", f)
 		}
+		if _, err := os.ReadDir(real); err != nil {
+			return fmt.Errorf("could not open %s: %w", f, plain(err))
+		}
 		if !slices.Contains(c.Folders, real) {
 			c.Folders = append(c.Folders, real)
 		}
@@ -153,6 +161,41 @@ func (a *Agent) Configure(in AgentInput) error {
 	}
 	a.problem = ""
 	a.poke()
+	return nil
+}
+
+// Join saves a join link. Folders and converting are chosen after that, on the
+// setup page. It returns the key that opens the page from other computers.
+func (a *Agent) Join(link string) (string, error) {
+	server, code, host, err := parseJoinLink(link)
+	if err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := AgentConfig{Server: server, Code: code, Host: host, Seed: NewSeed(), Page: crand.Text()}
+	c.Name, _ = os.Hostname()
+	a.problem = ""
+	if err := a.save(c); err != nil {
+		return "", err
+	}
+	a.poke()
+	return c.Page, nil
+}
+
+// Leave forgets the main server, the shared folders and this computer's key.
+func (a *Agent) Leave() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := os.Remove(a.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	a.cfg, a.problem = AgentConfig{}, ""
+	a.poke()
+	select {
+	case a.left <- struct{}{}:
+	default:
+	}
 	return nil
 }
 
@@ -370,6 +413,26 @@ func (a *Agent) handler(cfg AgentConfig) http.Handler {
 		p, err := cfg.newFile(root, rel)
 		if err == nil {
 			err = createFile(p, r.Body, r.ContentLength)
+		}
+		reply(w, true, err)
+	})
+	about("/remove", checked(func(ctx context.Context, t target) (any, error) {
+		if !cfg.Changes {
+			return nil, errNoChanges
+		}
+		return true, a.local.Remove(ctx, t.Root, t.Rel)
+	}))
+	mux.HandleFunc("POST /rename", func(w http.ResponseWriter, r *http.Request) {
+		var q renameRequest
+		err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&q)
+		if err == nil && !cfg.Changes {
+			err = errNoChanges
+		}
+		if err == nil {
+			err = cfg.shared(q.Root, q.From) // the new name is in the same folder
+		}
+		if err == nil {
+			err = a.local.Rename(r.Context(), q.Root, q.From, q.To)
 		}
 		reply(w, true, err)
 	})

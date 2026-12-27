@@ -120,6 +120,7 @@ func (a *app) waitScan(token string, before library.Library) library.Library {
 func TestSetupRunsOnce(t *testing.T) {
 	a, token := start(t)
 	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Other", Password: "password1"}, 409, nil)
+	a.do("POST", "/api/setup/join", "", server.JoinInput{Link: "http://127.0.0.1/join/x"}, 409, nil)
 	a.do("GET", "/api/me", "", nil, 401, nil)
 	a.do("GET", "/api/me", token, nil, 200, nil)
 	a.do("GET", "/api/me", "wrong", nil, 401, nil)
@@ -131,12 +132,14 @@ func TestSetupFromOutsideNeedsCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	r := httptest.NewRequest("POST", "/api/setup", strings.NewReader(`{"name":"x","password":"password1"}`))
-	r.RemoteAddr = "8.8.8.8:1234"
-	w := httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, r)
-	if w.Code != 403 {
-		t.Fatalf("got %d, want 403", w.Code)
+	for _, path := range []string{"/api/setup", "/api/setup/join"} {
+		r := httptest.NewRequest("POST", path, strings.NewReader(`{}`))
+		r.RemoteAddr = "8.8.8.8:1234"
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatalf("%s gave %d, want 403", path, w.Code)
+		}
 	}
 }
 

@@ -52,8 +52,9 @@ The main host has the database, accounts and web app, and can use the owner's ow
 - It only gives access to folders its owner chose on that computer.
 - `nodes.Node` reads files and `nodes.Worker` converts them. `Local` does both on this computer, and `Remote` does both on a joined one. `nodes.Agent` is the program on the joined computer.
 - The connection is a WebSocket, so it passes through proxies. TLS runs inside it with a key pair made by each computer. The join link holds a one-time code and the fingerprint of the main host's key, so traffic is private even on a plain http address. Removing a computer cancels its key.
+- A program belongs to another server while `joined.json` names one and no account exists. `run` in `cmd/videoplus/main.go` then starts `nodes.Agent` instead of the main server, on the same port, and switches back when its owner leaves.
 - FFmpeg can read and write any file, so a joined computer only accepts the conversion options listed in `internal/nodes/convert.go`. Add an option there when a conversion needs it, but never one that names a file.
-- A joined computer only saves new files if its owner allowed that. A worker can only fetch the files of the conversions it was given.
+- A joined computer only saves, renames or removes files if its owner allowed changes. Even then it only removes files that were first set aside under a `.videoplus-` name (`internal/nodes/replace.go`). A worker can only fetch the files of the conversions it was given.
 - When a computer is offline its titles stay in the library, and playing one says that it is offline.
 
 ## Working on it
