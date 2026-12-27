@@ -1,6 +1,7 @@
 package photos
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -261,10 +262,12 @@ func (s *service) annotate(ctx context.Context, lib int64, rel string, n note) e
 				if err := json.Unmarshal([]byte(raw), &old); err != nil {
 					return err
 				}
-				n.Albums = append(n.Albums, old.Albums...)
-				if n.Favorite == 0 {
-					n.Favorite = old.Favorite
-				}
+				old.Albums = append(old.Albums, n.Albums...)
+				old.Taken = cmp.Or(old.Taken, n.Taken)
+				old.Lat, old.Lon = cmp.Or(old.Lat, n.Lat), cmp.Or(old.Lon, n.Lon)
+				old.Description = cmp.Or(old.Description, n.Description)
+				old.Favorite = cmp.Or(old.Favorite, n.Favorite)
+				n = old
 			}
 			return putNote(ctx, tx, lib, rel, n)
 		}

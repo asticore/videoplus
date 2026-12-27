@@ -126,6 +126,7 @@ CREATE TABLE photos_faces (
   owner_id  INTEGER NOT NULL,
   person_id INTEGER REFERENCES photos_people(id) ON DELETE SET NULL,
   fixed     INTEGER NOT NULL DEFAULT 0,    -- a person decided who this is
+  grouped   INTEGER NOT NULL DEFAULT 0,    -- 1 once it was compared with the others
   x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL, -- 0 to 1
   score     REAL NOT NULL,
   vec       BLOB NOT NULL
