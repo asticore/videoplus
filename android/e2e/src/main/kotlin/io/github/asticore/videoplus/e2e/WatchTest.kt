@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -23,6 +24,8 @@ class WatchTest {
     private var shots = 0
 
     @Test fun connectSignInWatchAndDownload() {
+        // The moving time would otherwise keep every step waiting for the screen to be still.
+        Configurator.getInstance().waitForIdleTimeout = 500
         val context = InstrumentationRegistry.getInstrumentation().context
         val app = "io.github.asticore.videoplus"
         context.startActivity(checkNotNull(context.packageManager.getLaunchIntentForPackage(app)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
