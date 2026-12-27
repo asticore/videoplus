@@ -19,7 +19,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 ## Phase 0: Decisions and foundations
 
-- [ ] **F-01 Confirm the approach.** Recommended: build one new Go program with a Svelte web app and SQLite, and serve a Jellyfin-compatible API so existing Jellyfin apps can connect. *Done when:* the choice is recorded in `docs/`.
+- [x] **F-01 Confirm the approach.** Decided by Matt on 27 December 2026: one new lightweight app. See [docs/DECISIONS.md](docs/DECISIONS.md).
 - [ ] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
 - [ ] **F-03 Create the project skeleton.** Server, embedded web app, database migrations, settings, logging, background job queue and module on/off switches.
 - [ ] **F-04 Set up CI.** Build and test on Linux, Windows and macOS, for x64 and ARM64.

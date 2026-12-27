@@ -4,11 +4,13 @@ Checked on 27 December 2026. Items marked "not confirmed" need a second look bef
 
 ## Recommendation
 
+Matt chose this approach on 27 December 2026. See [DECISIONS.md](DECISIONS.md).
+
 Build one new Go program with a built-in Svelte web app and a SQLite database. Use FFmpeg for video, and make AI and yt-dlp optional downloads.
 
 | Approach | For | Against |
 |---|---|---|
-| **New single program (recommended)** | Lightest to run, one sign-in, one database, native installers | Most work before it matches Plex |
+| **New single program (chosen)** | Lightest to run, one sign-in, one database, native installers | Most work before it matches Plex |
 | Extend Jellyfin | Playback, live TV and apps already exist | C# and .NET codebase under GPL-2.0, and every other module still has to be built |
 | Bundle the existing apps behind one screen | Fastest first version | Many programs and databases, so not lightweight. Tdarr cannot be bundled |
 
