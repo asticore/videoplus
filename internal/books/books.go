@@ -65,8 +65,8 @@ func initModule(d module.Deps) (module.Parts, error) {
 		images: filepath.Join(data, "images"), pages: filepath.Join(data, "pages")}
 	return module.Parts{
 		Kinds: []library.Kind{
-			{ID: "books", Name: "Books and comics", Extensions: bookTypes, Identify: identifyBook, Page: "/books", NoSearch: true},
-			{ID: "audiobooks", Name: "Audiobooks", Extensions: audioTypes, Probe: true, Identify: identifyAudio, Page: "/books", NoSearch: true},
+			{ID: "books", Name: "Books and comics", Extensions: bookTypes, Identify: identifyBook, Page: "/books", PageName: "Books", NoSearch: true},
+			{ID: "audiobooks", Name: "Audiobooks", Extensions: audioTypes, Probe: true, Identify: identifyAudio, Page: "/books", PageName: "Books", NoSearch: true},
 		},
 		Jobs:   map[string]jobs.Handler{"books.read": {MaxAttempts: 3, Run: s.runRead}},
 		Routes: s.routes(),
