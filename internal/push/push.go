@@ -252,6 +252,25 @@ func (s *service) handle(ctx context.Context, e events.Event) error {
 		if data.Status == "failed" && !strings.HasPrefix(data.Kind, "push.") {
 			return s.problem(ctx, data)
 		}
+	case events.Notice:
+		return s.notice(ctx, data, e.Audience)
+	}
+	return nil
+}
+
+// notice passes on something new that a module found.
+func (s *service) notice(ctx context.Context, n events.Notice, to events.Audience) error {
+	subs, err := s.subscribers(ctx, "new_titles")
+	if err != nil {
+		return err
+	}
+	for _, b := range subs {
+		if to != events.Everyone && !b.user.Admin() {
+			continue
+		}
+		if err := s.queue(ctx, b.session, message(n)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -54,7 +54,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 ### Library and playback (Plex features)
 
 - [ ] **P-01 Scan and match** movies and TV, watch folders for changes, and allow manual fixes.
-- [ ] **P-02 Metadata providers:** TMDB and TheTVDB with the attribution each requires, local NFO files and artwork.
+- [x] **P-02 Metadata providers:** TMDB and TheTVDB with the attribution each requires, local NFO files and artwork.
 - [x] **P-03 Streaming engine:** direct play first, then remux, then transcode with FFmpeg.
 - [ ] **P-04 Hardware transcoding:** Intel, NVIDIA, AMD, Apple and Synology models that support it, with HDR to SDR tone mapping.
 - [x] **P-05 Web player:** subtitles, audio tracks, chapters, quality, speed, resume and preview thumbnails.
@@ -144,14 +144,14 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 Tdarr's licence bans redistribution without written permission, so this is our own feature built on FFmpeg.
 
-- [ ] **T-01 Conversion rules:** choose the codec, quality, size limit, audio and subtitle tracks per library.
-- [ ] **T-02 Presets** such as "save space" and "plays everywhere", with a simple flow editor for advanced users.
-- [ ] **T-03 Safe replacement:** check the new file, compare quality and size, keep the original until it passes, and allow undo.
-- [ ] **T-04 Share the work** between the workers joined in N-06, with a limit for each.
-- [ ] **T-05 Schedules and limits:** quiet hours, pause while someone is streaming, and CPU or GPU limits.
-- [ ] **T-06 Health check** that finds corrupt files and can request a replacement.
-- [ ] **T-07 Space saved dashboard.**
-- [ ] **T-08 Optional link to an existing Tdarr install** for people who already run it.
+- [x] **T-01 Conversion rules:** choose the codec, quality, size limit, audio and subtitle tracks per library.
+- [x] **T-02 Presets** such as "save space" and "plays everywhere", with a simple flow editor for advanced users.
+- [x] **T-03 Safe replacement:** check the new file, compare quality and size, keep the original until it passes, and allow undo.
+- [x] **T-04 Share the work** between the workers joined in N-06, with a limit for each.
+- [x] **T-05 Schedules and limits:** quiet hours, pause while someone is streaming, and CPU or GPU limits.
+- [x] **T-06 Health check** that finds corrupt files and can request a replacement.
+- [x] **T-07 Space saved dashboard.**
+- [x] **T-08 Optional link to an existing Tdarr install** for people who already run it.
 
 ## Phase 6: Live TV and IPTV
 
@@ -177,18 +177,18 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ### Games
 
-- [ ] **G-01 Game library** with artwork and details from IGDB and similar sources.
-- [ ] **G-02 Play retro games in the browser** with saves that sync. Users supply their own games and BIOS files.
-- [ ] **G-03 Links to Steam, GOG, Epic and Playnite** to show owned games in one place.
+- [x] **G-01 Game library** with artwork and details from IGDB and similar sources.
+- [x] **G-02 Play retro games in the browser** with saves that sync. Users supply their own games and BIOS files.
+- [x] **G-03 Links to Steam, GOG, Epic and Playnite** to show owned games in one place.
 - [ ] **G-04 Monitor and organise** game files with the same engine as other media.
 
 ### YouTube
 
-- [ ] **Y-01 Link channels and playlists,** with subscriptions and new video alerts.
-- [ ] **Y-02 Watch in the app** through the official embedded player.
-- [ ] **Y-03 Download with yt-dlp:** quality, audio only, subtitles, chapters and automatic channel rules. Off by default, with a notice about YouTube's terms and copyright.
-- [ ] **Y-04 Keep downloads working.** yt-dlp now needs a JavaScript runtime such as Deno for YouTube. Install both only when this module is on, and update them separately from the app.
-- [ ] **Y-05 Keep or delete rules,** such as "last 20 videos" or "delete after watching".
+- [x] **Y-01 Link channels and playlists,** with subscriptions and new video alerts.
+- [x] **Y-02 Watch in the app** through the official embedded player.
+- [x] **Y-03 Download with yt-dlp:** quality, audio only, subtitles, chapters and automatic channel rules. Off by default, with a notice about YouTube's terms and copyright.
+- [x] **Y-04 Keep downloads working.** yt-dlp now needs a JavaScript runtime such as Deno for YouTube. Install both only when this module is on, and update them separately from the app.
+- [x] **Y-05 Keep or delete rules,** such as "last 20 videos" or "delete after watching".
 
 ### Adult
 
