@@ -144,14 +144,14 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 Tdarr's licence bans redistribution without written permission, so this is our own feature built on FFmpeg.
 
-- [ ] **T-01 Conversion rules:** choose the codec, quality, size limit, audio and subtitle tracks per library.
-- [ ] **T-02 Presets** such as "save space" and "plays everywhere", with a simple flow editor for advanced users.
-- [ ] **T-03 Safe replacement:** check the new file, compare quality and size, keep the original until it passes, and allow undo.
-- [ ] **T-04 Share the work** between the workers joined in N-06, with a limit for each.
-- [ ] **T-05 Schedules and limits:** quiet hours, pause while someone is streaming, and CPU or GPU limits.
-- [ ] **T-06 Health check** that finds corrupt files and can request a replacement.
-- [ ] **T-07 Space saved dashboard.**
-- [ ] **T-08 Optional link to an existing Tdarr install** for people who already run it.
+- [x] **T-01 Conversion rules:** choose the codec, quality, size limit, audio and subtitle tracks per library.
+- [x] **T-02 Presets** such as "save space" and "plays everywhere", with a simple flow editor for advanced users.
+- [x] **T-03 Safe replacement:** check the new file, compare quality and size, keep the original until it passes, and allow undo.
+- [x] **T-04 Share the work** between the workers joined in N-06, with a limit for each.
+- [x] **T-05 Schedules and limits:** quiet hours, pause while someone is streaming, and CPU or GPU limits.
+- [x] **T-06 Health check** that finds corrupt files and can request a replacement.
+- [x] **T-07 Space saved dashboard.**
+- [x] **T-08 Optional link to an existing Tdarr install** for people who already run it.
 
 ## Phase 6: Live TV and IPTV
 

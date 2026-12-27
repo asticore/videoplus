@@ -329,6 +329,11 @@ func TestDamagedFile(t *testing.T) {
 	if len(h.Damaged) != 1 || h.Damaged[0].Name != "Bad (2002).mkv" || h.Damaged[0].Title != "Bad" {
 		t.Fatalf("damaged = %+v", h.Damaged)
 	}
+	var p convert.Preview
+	a.do("POST", fmt.Sprintf("/api/convert/libraries/%d/preview", l.ID), a.rule(l.ID, "save-space", nil), 200, &p)
+	if p.Convert != 1 {
+		t.Fatalf("a damaged file would be converted: %+v", p)
+	}
 	a.do("POST", fmt.Sprintf("/api/convert/health/%d/replace", h.Damaged[0].FileID), nil, 204, nil)
 	a.do("GET", "/api/convert/health", nil, 200, &h)
 	if h.Damaged[0].RequestedAt == nil {

@@ -139,6 +139,8 @@ type history struct {
 	active map[nodes.Location]bool
 	copies map[nodes.Location]bool
 	seen   map[string]string
+	// damaged files are not converted, because that would hide the damage.
+	damaged map[int64]bool
 }
 
 func fingerprint(l nodes.Location, size, modified int64, key string) string {
@@ -146,7 +148,7 @@ func fingerprint(l nodes.Location, size, modified int64, key string) string {
 }
 
 func (s *service) history(ctx context.Context) (history, error) {
-	h := history{map[nodes.Location]bool{}, map[nodes.Location]bool{}, map[nodes.Location]bool{}, map[string]string{}}
+	h := history{map[nodes.Location]bool{}, map[nodes.Location]bool{}, map[nodes.Location]bool{}, map[string]string{}, map[int64]bool{}}
 	rows, err := s.DB.QueryContext(ctx, `SELECT status, node_id, root, rel, out_rel, rule_key, size_before, modified, size_after, out_modified, coalesce(json_extract(rule, '$.keepBoth'), 0) FROM convert_tasks WHERE kind = 'convert'`)
 	if err != nil {
 		return h, err
@@ -176,13 +178,30 @@ func (s *service) history(ctx context.Context) (history, error) {
 			h.active[l] = true
 		}
 	}
-	return h, rows.Err()
+	if err := rows.Close(); err != nil {
+		return h, err
+	}
+	bad, err := s.DB.QueryContext(ctx, `SELECT h.file_id`+healthFrom+` WHERE h.problem <> ''`)
+	if err != nil {
+		return h, err
+	}
+	defer bad.Close()
+	for bad.Next() {
+		var id int64
+		if err := bad.Scan(&id); err != nil {
+			return h, err
+		}
+		h.damaged[id] = true
+	}
+	return h, bad.Err()
 }
 
 func (h history) reason(f libraryFile, key string) string {
 	switch {
 	case h.active[f.at]:
 		return "Already in the queue"
+	case h.damaged[f.id]:
+		return "Damaged, see Damaged files"
 	case h.undone[f.at]:
 		return "You put the original back"
 	case h.copies[f.at]:
