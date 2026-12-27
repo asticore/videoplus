@@ -66,7 +66,11 @@ type Service struct {
 
 	kick chan struct{} // look at the queue now
 
+	adopting sync.Mutex     // two at once would count files twice
+	notices  sync.WaitGroup // being sent
+
 	mu         sync.Mutex
+	life       context.Context // ends when the server or this feature stops
 	clientDown map[int64]down
 	searches   map[string]*Candidate // what a person was shown, by id
 	searchAge  []string
@@ -141,12 +145,16 @@ func (s *Service) run(ctx context.Context) error {
 	if err := s.setup(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	s.life = ctx
+	s.mu.Unlock()
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() { defer wg.Done(); s.watchLibrary(ctx) }()
 	go func() { defer wg.Done(); s.watchQueue(ctx) }()
 	go func() { defer wg.Done(); s.clock(ctx) }()
 	wg.Wait()
+	s.notices.Wait()
 	return nil
 }
 
