@@ -20,7 +20,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 ## Phase 0: Decisions and foundations
 
 - [x] **F-01 Confirm the approach.** Decided by Matt on 27 December 2026: one new lightweight app. See [docs/DECISIONS.md](docs/DECISIONS.md).
-- [ ] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
+- [x] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
 - [x] **F-03 Create the project skeleton.** Server, embedded web app, database migrations, settings, logging, background job queue and module on/off switches.
 - [ ] **F-04 Set up CI.** Build and test on Linux, Windows and macOS, for x64 and ARM64.
 - [ ] **F-05 Pick a licence and check reuse.** Jellyfin is GPL-2.0, Immich and RomM are AGPL-3.0, Whisparr is GPL-3.0 and Tdarr is closed. Decide the licence before copying any code.
@@ -48,7 +48,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [ ] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
 - [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
 - [ ] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
-- [ ] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
+- [x] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
 - [ ] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
 
 ### Library and playback (Plex features)
@@ -72,14 +72,14 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 One main host has the accounts and the web app. Other people's computers can join it to share their files, and separate machines can do the converting.
 
-- [ ] **N-01 Your own domain.** Enter a domain, get step-by-step DNS help, automatic HTTPS and a test that it works from outside.
-- [ ] **N-02 Other ways to reach the host** when ports cannot be opened: a reverse proxy, Cloudflare Tunnel or Tailscale.
-- [ ] **N-03 Join a computer** with a one-time code. It connects out to the main host, so its owner opens no ports.
-- [ ] **N-04 Share files from a joined computer.** Its owner picks the folders on that computer, and only those can be read. Its titles appear in libraries on the main host.
-- [ ] **N-05 Play files from a joined computer,** including converting them on the main host when needed.
-- [ ] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
-- [ ] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
-- [ ] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
+- [x] **N-01 Your own domain.** Enter a domain, get step-by-step DNS help, automatic HTTPS and a test that it works from outside.
+- [x] **N-02 Other ways to reach the host** when ports cannot be opened: a reverse proxy, Cloudflare Tunnel or Tailscale.
+- [x] **N-03 Join a computer** with a one-time code. It connects out to the main host, so its owner opens no ports.
+- [x] **N-04 Share files from a joined computer.** Its owner picks the folders on that computer, and only those can be read. Its titles appear in libraries on the main host.
+- [x] **N-05 Play files from a joined computer,** including converting them on the main host when needed.
+- [x] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
+- [x] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
+- [x] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
 
 ## Phase 2: Servarr features in one place
 
@@ -122,7 +122,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [ ] **M-02 iPhone and iPad app:** browse, play, offline downloads, photo backup and server management.
 - [ ] **M-03 Android app** with the same features.
 - [ ] **M-04 TV apps:** Android TV and Google TV first, then Apple TV, then Samsung, LG and Roku.
-- [ ] **M-05 Installable web app** with notifications.
+- [x] **M-05 Installable web app** with notifications.
 - [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
 - [ ] **M-07 Other open protocols:** Subsonic for music apps and OPDS for reading apps.
 

@@ -57,6 +57,9 @@ type User struct {
 	sessionID int64
 }
 
+// SessionID is the signed-in session behind the request, or 0 for an API key.
+func (u User) SessionID() int64 { return u.sessionID }
+
 // Admin reports whether the user may change the server.
 func (u User) Admin() bool { return u.Role == RoleAdmin }
 
@@ -292,10 +295,21 @@ func hashToken(t string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// clientIP is who to count failed attempts against. A proxy or tunnel on this
+// computer passes on the visitor's address. Only the last one in the list was
+// added by that proxy. Visitors can make up the ones before it.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		if all := r.Header.Values("X-Forwarded-For"); len(all) > 0 {
+			list := strings.Split(all[len(all)-1], ",")
+			if last := net.ParseIP(strings.TrimSpace(list[len(list)-1])); last != nil {
+				return last.String()
+			}
+		}
 	}
 	return host
 }
