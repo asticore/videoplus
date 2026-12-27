@@ -6,7 +6,7 @@ export type Status = { version: string; needsSetup: boolean; signedIn: boolean; 
 export type Folder = { nodeId: number; path: string }
 export type Library = {
   id: number; name: string; kind: string; folders: Folder[]
-  lastScannedAt: number | null; lastError: string; items: number
+  lastScannedAt: number | null; lastError: string; items: number; page: string; pageName: string; private: boolean
 }
 export type Item = {
   id: number; libraryId: number; parentId: number | null; type: string; title: string; year: number

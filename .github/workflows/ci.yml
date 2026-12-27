@@ -45,4 +45,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
+      # Moving and replacing files behaves differently on each system, and those tests need FFmpeg.
+      # Chocolatey puts a launcher in PATH that leaves FFmpeg running when it is
+      # stopped. Video Plus for Windows brings the real program, so test with that.
+      - run: |
+          choco install ffmpeg -y --no-progress
+          $ffmpeg = Get-ChildItem C:\ProgramData\chocolatey\lib\ffmpeg* -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $ffmpeg) { throw 'FFmpeg was not found' }
+          $ffmpeg.DirectoryName >> $env:GITHUB_PATH
+        if: runner.os == 'Windows'
+      - run: brew install ffmpeg
+        if: runner.os == 'macOS'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        if: runner.os == 'Linux'
       - run: go test ./...

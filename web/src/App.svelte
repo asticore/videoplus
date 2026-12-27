@@ -42,6 +42,15 @@
     e.preventDefault()
     if (term.trim()) go('/search?q=' + encodeURIComponent(term.trim()))
   }
+  // Libraries that share a page, such as photos, get one link.
+  const libraryLinks = $derived.by(() => {
+    const links: { href: string; name: string }[] = []
+    for (const l of app.libraries) {
+      const href = l.page || `/library/${l.id}`
+      if (!links.some((x) => x.href === href)) links.push({ href, name: l.pageName || l.name })
+    }
+    return links
+  })
   const here = (href: string) => (location.path === href ? 'page' : undefined)
 </script>
 
@@ -61,7 +70,7 @@
       <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />Video Plus</a>
       <nav aria-label="Libraries">
         <a href="/" aria-current={here('/')}>Home</a>
-        {#each app.libraries as l (l.id)}<a href="/library/{l.id}" aria-current={here(`/library/${l.id}`)}>{l.name}</a>{/each}
+        {#each libraryLinks as l (l.href)}<a href={l.href} aria-current={here(l.href)}>{l.name}</a>{/each}
         {#each active.flatMap((m) => m.nav ?? []) as n (n.href)}<a href={n.href} aria-current={here(n.href)}>{n.label}</a>{/each}
       </nav>
       <form role="search" onsubmit={search}><input type="search" placeholder="Search" aria-label="Search" bind:value={term} /></form>

@@ -152,6 +152,11 @@ func (s *Service) start(ctx context.Context, user int64, input string, pl plan, 
 				err = cmd.Wait()
 			}
 		}
+		if err == nil {
+			// Windows may have refused the last update because a player was
+			// reading. Without it the player waits for more at the end.
+			_ = os.Rename(filepath.Join(x.dir, "index.m3u8.tmp"), filepath.Join(x.dir, "index.m3u8"))
+		}
 		if err != nil && run.Err() == nil {
 			x.err = fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(string(*stderr)))
 			s.log.Error("conversion failed", "error", x.err)
@@ -245,14 +250,22 @@ func (x *session) playlist(ctx context.Context) ([]byte, error) {
 	begun := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	// On Windows a file opened through a root can still be replaced, which
+	// FFmpeg does to this one every few seconds.
+	dir, err := os.OpenRoot(x.dir)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
 	for {
 		stopped := closed(x.done)
-		raw, err := os.ReadFile(filepath.Join(x.dir, "index.m3u8"))
+		raw, err := dir.ReadFile("index.m3u8")
 		if n := strings.Count(string(raw), "#EXTINF"); err == nil && n > 0 && (n >= 4 || stopped || time.Since(begun) > 3*time.Second) {
 			// Without this, some players join near the end as if it were live.
 			return []byte(strings.Replace(string(raw), "#EXT-X-PLAYLIST-TYPE:EVENT\n", "#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n", 1)), nil
 		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		// Windows refuses access for the moment in which the file is replaced.
+		if stopped && err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
 		if stopped {

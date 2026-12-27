@@ -91,13 +91,38 @@ func (s *Service) visible(u auth.User) (string, []any) {
 	return "i.available = 1 AND " + a + " AND " + b, append(aArgs, bArgs...)
 }
 
+// without returns SQL that leaves out kinds, for lists that mix libraries.
+func (s *Service) without(hide func(Kind) bool) (string, []any) {
+	args := []any{}
+	for id, k := range s.kinds {
+		if hide(k) {
+			args = append(args, id)
+		}
+	}
+	return "l.kind NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(args)), ",") + ")", args
+}
+
+func ownPage(k Kind) bool { return k.Page != "" }
+
+// seen is library for one that this user may see.
+func (s *Service) seen(ctx context.Context, u auth.User, id int64) (Library, error) {
+	where, args := u.LibraryFilter("id")
+	if err := s.db.QueryRowContext(ctx, `SELECT id FROM libraries WHERE id = ? AND `+where, append([]any{id}, args...)...).Scan(&id); err != nil {
+		return Library{}, err
+	}
+	return s.library(ctx, id)
+}
+
 func (s *Service) library(ctx context.Context, id int64) (Library, error) {
 	l := Library{ID: id, Folders: []Folder{}}
-	err := s.db.QueryRowContext(ctx, `SELECT name, kind, last_scanned_at, last_error,
+	err := s.db.QueryRowContext(ctx, `SELECT name, kind, owner_id IS NOT NULL, last_scanned_at, last_error,
 		(SELECT count(*) FROM items WHERE library_id = libraries.id AND parent_id IS NULL AND available = 1)
-		FROM libraries WHERE id = ?`, id).Scan(&l.Name, &l.Kind, &l.LastScannedAt, &l.LastError, &l.Items)
+		FROM libraries WHERE id = ?`, id).Scan(&l.Name, &l.Kind, &l.Private, &l.LastScannedAt, &l.LastError, &l.Items)
 	if err != nil {
 		return l, err
+	}
+	if k := s.kinds[l.Kind]; k.Page != "" {
+		l.Page, l.PageName = k.Page, k.Name
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT node_id, path FROM library_paths WHERE library_id = ? ORDER BY node_id, path`, id)
 	if err != nil {
@@ -193,31 +218,35 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Body(w, r, &in); err != nil {
 		return err
 	}
-	if !s.kindEnabled(in.Kind) {
-		return httpx.BadRequest("Choose what kind of library this is.")
-	}
-	ctx := r.Context()
-	if err := s.check(ctx, &in, nil); err != nil {
+	l, err := s.Create(r.Context(), in, nil)
+	if err != nil {
 		return err
+	}
+	return httpx.Created(w, l)
+}
+
+// Create adds a library and queues its first scan. With an owner it is private.
+func (s *Service) Create(ctx context.Context, in LibraryInput, owner *int64) (Library, error) {
+	if !s.kindEnabled(in.Kind) {
+		return Library{}, httpx.BadRequest("Choose what kind of library this is.")
+	}
+	if err := s.check(ctx, &in, nil); err != nil {
+		return Library{}, err
 	}
 	var id int64
 	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `INSERT INTO libraries (name, kind, created_at) VALUES (?, ?, ?) RETURNING id`, in.Name, in.Kind, db.Now()).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO libraries (name, kind, owner_id, created_at) VALUES (?, ?, ?, ?) RETURNING id`, in.Name, in.Kind, owner, db.Now()).Scan(&id); err != nil {
 			return err
 		}
 		return setFolders(ctx, tx, id, in.Folders)
 	})
 	if err != nil {
-		return err
+		return Library{}, err
 	}
 	if err := s.QueueScan(ctx, id, false); err != nil {
-		return err
+		return Library{}, err
 	}
-	l, err := s.library(ctx, id)
-	if err != nil {
-		return err
-	}
-	return httpx.Created(w, l)
+	return s.library(ctx, id)
 }
 
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) error {
@@ -230,7 +259,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	old, err := s.library(ctx, id)
+	old, err := s.seen(ctx, auth.From(ctx), id)
 	if err != nil {
 		return err
 	}
@@ -279,6 +308,9 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if _, err := s.seen(r.Context(), auth.From(r.Context()), id); err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(r.Context(), `DELETE FROM libraries WHERE id = ?`, id)
 	if err != nil {
 		return err
@@ -295,7 +327,7 @@ func (s *Service) handleScan(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.library(r.Context(), id); err != nil {
+	if _, err := s.seen(r.Context(), auth.From(r.Context()), id); err != nil {
 		return err
 	}
 	if err := s.QueueScan(r.Context(), id, r.URL.Query().Get("full") == "1"); err != nil {
@@ -378,15 +410,22 @@ func (s *Service) Files(ctx context.Context, u auth.User, itemID int64) ([]Media
 func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	ctx, u, q := r.Context(), auth.From(r.Context()), r.URL.Query()
 	where, args := s.visible(u)
-	if lib := httpx.QueryInt(r, "library", 0, 0, 1<<31-1); lib > 0 {
-		where += " AND i.library_id = ?"
-		args = append(args, lib)
+	and := func(sql string, more ...any) { where, args = where+" AND "+sql, append(args, more...) }
+	lib, text := httpx.QueryInt(r, "library", 0, 0, 1<<31-1), strings.TrimSpace(q.Get("search"))
+	switch {
+	case lib > 0:
+		and("i.library_id = ?", lib)
+	case text != "":
+		hide, kinds := s.without(func(k Kind) bool { return k.NoSearch })
+		and(hide, kinds...)
+	default:
+		hide, kinds := s.without(ownPage)
+		and(hide, kinds...)
 	}
-	if text := strings.TrimSpace(q.Get("search")); text != "" {
-		where += ` AND i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`
-		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)+"%")
+	if text != "" {
+		and(`i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)+"%")
 	} else {
-		where += " AND i.parent_id IS NULL"
+		and("i.parent_id IS NULL")
 	}
 	order := map[string]string{"added": "i.added_at DESC, i.id DESC", "year": "i.year DESC, i.sort_title"}[q.Get("sort")]
 	if order == "" {
@@ -466,7 +505,8 @@ func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// A whole season arriving at once counts as one new thing: its show.
-	if h.Recent, err = s.query(ctx, u, `WHERE i.parent_id IS NULL AND `+where+` ORDER BY i.added_at DESC, i.id DESC LIMIT 30`, args...); err != nil {
+	hide, kinds := s.without(ownPage)
+	if h.Recent, err = s.query(ctx, u, `WHERE i.parent_id IS NULL AND `+where+` AND `+hide+` ORDER BY i.added_at DESC, i.id DESC LIMIT 30`, append(args, kinds...)...); err != nil {
 		return err
 	}
 	return httpx.JSON(w, h)
