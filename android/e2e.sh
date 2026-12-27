@@ -30,13 +30,13 @@ shots=e2e/build/screenshots
 "$adb" install -r app/build/outputs/apk/release/app-release.apk
 "$adb" install -r e2e/build/outputs/apk/release/e2e-release.apk
 "$adb" logcat -c
+"$adb" shell "rm -rf /data/local/tmp/videoplus && mkdir /data/local/tmp/videoplus"
 # Any arguments are passed on, such as -e wait 300 for a slow emulator.
 "$adb" shell am instrument -w "$@" "$test/androidx.test.runner.AndroidJUnitRunner" | tee "$work/result"
 rm -rf "$shots" && mkdir -p "$shots"
-"$adb" pull -q "/sdcard/Android/data/$test/files/." "$shots" || true
+"$adb" pull -q /data/local/tmp/videoplus/. "$shots" || true
 grep -q '^OK (' "$work/result" && exit
-echo "--- on the screen"; grep -o ' \(text\|content-desc\)="[^"]\+"' "$shots/failed.xml" || true
 echo "--- crashes"; "$adb" logcat -d -b crash | tail -40
-echo "--- player and page"; "$adb" logcat -d | grep -E 'ExoPlayer|chromium|videoplus' | tail -40 || true
+echo "--- player and page"; "$adb" logcat -d | grep -E 'ExoPlayer|chromium|VideoPlus' | tail -40 || true
 echo "--- server"; tail -30 "$work/log"
 exit 1
