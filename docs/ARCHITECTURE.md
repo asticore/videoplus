@@ -11,6 +11,7 @@ One Go program holds the server, the web app and a SQLite database. FFmpeg is th
 | `internal/db` | Opens SQLite, runs migrations, backs up before an upgrade |
 | `internal/auth` | Accounts, sessions, API keys, library access |
 | `internal/library` | Libraries, scanning, items, files, progress |
+| `internal/playback` | Direct play, conversion to HLS, subtitles, artwork |
 | `internal/nodes` | Reads files on this computer or a connected one |
 | `internal/jobs` | Background work that survives a restart |
 | `internal/media` | Finds and runs FFmpeg |

@@ -2,9 +2,9 @@
   import type { Item } from '../lib/api'
   import { subtitle } from '../lib/format'
 
-  let { item }: { item: Item } = $props()
+  let { item, wide: wantWide = false }: { item: Item; wide?: boolean } = $props()
   let failed = $state(false)
-  const wide = $derived(item.type === 'episode')
+  const wide = $derived(wantWide || item.type === 'episode')
 </script>
 
 <a href="/item/{item.id}">

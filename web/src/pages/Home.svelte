@@ -14,7 +14,7 @@
   {#if items.length}
     <section class="stack">
       <h2>{title}</h2>
-      <div class={["shelf", { wide }]}>{#each items as i (i.id)}<Card item={i} />{/each}</div>
+      <div class={["shelf", { wide }]}>{#each items as i (i.id)}<Card item={i} {wide} />{/each}</div>
     </section>
   {/if}
 {/snippet}

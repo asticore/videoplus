@@ -25,6 +25,7 @@ type Tools struct {
 	ffmpegPath, ffprobePath string
 
 	short chan struct{}
+	long  chan struct{}
 
 	mu       sync.Mutex
 	version  string
@@ -33,7 +34,7 @@ type Tools struct {
 
 // New uses the given paths, or looks next to the program and then in PATH.
 func New(ffmpeg, ffprobe string) *Tools {
-	return &Tools{ffmpegPath: ffmpeg, ffprobePath: ffprobe, short: make(chan struct{}, 2)}
+	return &Tools{ffmpegPath: ffmpeg, ffprobePath: ffprobe, short: make(chan struct{}, 2), long: make(chan struct{}, 1)}
 }
 
 func find(set, name string) (string, error) {
@@ -124,14 +125,25 @@ func (t *Tools) Run(ctx context.Context, args ...string) error {
 	if err != nil {
 		return err
 	}
-	_, err = t.run(ctx, path, append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, args...))
+	_, err = t.run(ctx, t.short, path, append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, args...))
 	return err
 }
 
-func (t *Tools) run(ctx context.Context, path string, args []string) ([]byte, error) {
+// RunLong is Run for work that reads a whole file, such as pulling out
+// subtitles. It has its own queue, so it never holds up thumbnails or scans.
+func (t *Tools) RunLong(ctx context.Context, args ...string) error {
+	path, err := t.FFmpeg()
+	if err != nil {
+		return err
+	}
+	_, err = t.run(ctx, t.long, path, append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, args...))
+	return err
+}
+
+func (t *Tools) run(ctx context.Context, slots chan struct{}, path string, args []string) ([]byte, error) {
 	select {
-	case t.short <- struct{}{}:
-		defer func() { <-t.short }()
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -243,7 +255,7 @@ func (t *Tools) Probe(ctx context.Context, input, name string) (Probe, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	raw, err := t.run(ctx, path, []string{"-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", "-i", input})
+	raw, err := t.run(ctx, t.short, path, []string{"-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", "-i", input})
 	if err != nil {
 		return p, err
 	}
@@ -263,7 +275,7 @@ func (t *Tools) KeyframeBefore(ctx context.Context, input string, at time.Durati
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	raw, err := t.run(ctx, path, []string{"-v", "error", "-select_streams", "v:0", "-read_intervals", fmt.Sprintf("%.3f%%+#1", at.Seconds()),
+	raw, err := t.run(ctx, t.short, path, []string{"-v", "error", "-select_streams", "v:0", "-read_intervals", fmt.Sprintf("%.3f%%+#1", at.Seconds()),
 		"-show_entries", "packet=pts_time", "-of", "csv=p=0", "-i", input})
 	if err != nil {
 		return 0, err

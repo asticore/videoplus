@@ -11,6 +11,7 @@
     { path: '/library/:id', load: () => import('./pages/Library.svelte') },
     { path: '/search', load: () => import('./pages/Search.svelte') },
     { path: '/item/:id', load: () => import('./pages/Item.svelte') },
+    { path: '/watch/:id', load: () => import('./pages/Watch.svelte'), bare: true },
     { path: '/settings', load: () => import('./pages/settings/Settings.svelte') },
     { path: '/settings/:section', load: () => import('./pages/settings/Settings.svelte') },
   ]
@@ -54,7 +55,7 @@
   {:else if !app.user}
     <Login />
   {:else if current?.route.bare}
-    {#await current.route.load() then page}<page.default params={current.params} />{/await}
+    {#await current.route.load() then page}{#key JSON.stringify(current.params)}<page.default params={current.params} />{/key}{/await}
   {:else}
     <header>
       <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />Video Plus</a>

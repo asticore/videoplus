@@ -1,0 +1,52 @@
+package playback
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/asticore/videoplus/internal/media"
+)
+
+var browser = Client{Containers: []string{"mp4", "webm"}, Video: []string{"h264", "vp9"}, Audio: []string{"aac", "opus"}}
+
+func probe(container, video string, depth int, audio ...string) media.Probe {
+	p := media.Probe{Container: container, DurationMs: 60000, Video: &media.Video{Codec: video, Height: 1080, BitDepth: depth}}
+	for i, a := range audio {
+		p.Audio = append(p.Audio, media.Audio{Index: i + 1, Codec: a})
+	}
+	return p
+}
+
+func TestDecide(t *testing.T) {
+	second := 2
+	for name, c := range map[string]struct {
+		p                      media.Probe
+		audio                  *int
+		height                 int
+		direct, video, copyAac bool
+	}{
+		"plays as it is":        {p: probe("mp4", "h264", 8, "aac"), direct: true},
+		"wrong container":       {p: probe("mkv", "h264", 8, "aac"), video: true, copyAac: true},
+		"wrong sound":           {p: probe("mp4", "h264", 8, "ac3"), video: true},
+		"wrong video":           {p: probe("mp4", "hevc", 8, "aac"), copyAac: true},
+		"10-bit h264":           {p: probe("mp4", "h264", 10, "aac"), copyAac: true},
+		"vp9 cannot be in HLS":  {p: probe("mkv", "vp9", 8, "opus")},
+		"other audio track":     {p: probe("mp4", "h264", 8, "aac", "aac"), audio: &second, video: true, copyAac: true},
+		"smaller picture":       {p: probe("mp4", "h264", 8, "aac"), height: 720, copyAac: true},
+		"already small enough":  {p: probe("mp4", "h264", 8, "aac"), height: 1080, direct: true},
+		"no sound":              {p: probe("mp4", "h264", 8), direct: true},
+		"scanned before FFmpeg": {p: media.Probe{}, direct: true},
+	} {
+		got := decide(c.p, browser, c.audio, c.height)
+		if got.direct != c.direct || got.copyVideo != c.video || got.copyAudio != c.copyAac {
+			t.Errorf("%s: got %+v", name, got)
+		}
+	}
+}
+
+func TestSidecars(t *testing.T) {
+	got := sidecars([]string{"Heat.mkv", "Heat.srt", "Heat.en.forced.srt", "Heat 2.srt", "heat.fr.ASS", "Heat.nfo"}, "Heat.mkv")
+	if want := []string{"Heat.en.forced.srt", "Heat.srt", "heat.fr.ASS"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

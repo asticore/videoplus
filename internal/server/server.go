@@ -26,6 +26,7 @@ import (
 	"github.com/asticore/videoplus/internal/media"
 	"github.com/asticore/videoplus/internal/module"
 	"github.com/asticore/videoplus/internal/nodes"
+	"github.com/asticore/videoplus/internal/playback"
 	"github.com/asticore/videoplus/internal/settings"
 	"github.com/asticore/videoplus/internal/web"
 )
@@ -45,6 +46,7 @@ type Server struct {
 	auth    *auth.Service
 	library *library.Service
 	media   *media.Tools
+	play    *playback.Service
 	modules *module.Manager
 	routes  []httpx.Route
 	handler http.Handler
@@ -103,6 +105,9 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 		return fail(err)
 	}
 	s.library.Enabled = s.modules.Enabled
+	if s.play, err = playback.New(log, cfg.CacheDir(), s.library, registry, s.media); err != nil {
+		return fail(err)
+	}
 	extra, err := s.modules.Init(module.Deps{DB: conn, Log: log, Config: cfg, Hub: s.hub, Jobs: s.jobs, Library: s.library, Nodes: registry,
 		Media: s.media, Auth: s.auth, Handler: s.Handler})
 	if err != nil {
@@ -111,6 +116,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	s.routes = append(s.routes, s.coreRoutes()...)
 	s.routes = append(s.routes, s.auth.Routes()...)
 	s.routes = append(s.routes, s.library.Routes()...)
+	s.routes = append(s.routes, s.play.Routes()...)
 	s.routes = append(s.routes, extra...)
 	s.handler = s.build()
 	return s, nil
@@ -180,6 +186,7 @@ func (s *Server) Run(ctx context.Context) error {
 			s.log.Error("background jobs stopped", "error", err)
 		}
 	})
+	wg.Go(func() { s.play.Run(ctx) })
 	wg.Go(func() { s.schedule(ctx) })
 	wg.Go(func() { s.watchWebhooks(ctx) })
 	s.modules.Start(ctx)
