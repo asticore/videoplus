@@ -22,6 +22,7 @@ import (
 	"github.com/asticore/videoplus/internal/library"
 	"github.com/asticore/videoplus/internal/media"
 	"github.com/asticore/videoplus/internal/module"
+	"github.com/asticore/videoplus/internal/nodes"
 	"github.com/asticore/videoplus/internal/settings"
 )
 
@@ -60,6 +61,7 @@ type service struct {
 	hub   *events.Hub
 	jobs  *jobs.Queue
 	lib   *library.Service
+	nodes *nodes.Registry
 	media *media.Tools
 	web   *http.Client // lists and guides
 	pics  *http.Client // logos, never from a private address
@@ -85,7 +87,7 @@ type service struct {
 	wake    chan struct{} // looks at the recording schedule now
 	checks  chan int64    // sources to check
 	matchMu sync.Mutex
-	logoMu  sync.Mutex
+	logos   chan struct{} // limits how many are fetched at once
 }
 
 // Settings apply to the whole of live TV.
@@ -105,13 +107,13 @@ func (s *service) settings(ctx context.Context) (Settings, error) {
 
 func newService(d module.Deps) (*service, error) {
 	s := &service{
-		db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, media: d.Media,
+		db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes, media: d.Media,
 		web: webClient(), pics: publicClient(),
 		data: filepath.Join(d.Config.DataDir, "livetv"), cache: filepath.Join(d.Config.CacheDir(), "livetv"),
 		maxHeavy: max(2, runtime.NumCPU()/2), linger: 20 * time.Second, giveUp: 40 * time.Second,
 		feeds: map[string]*feed{}, sessions: map[string]*session{}, relays: map[int64]int{}, probes: map[int64]context.CancelFunc{},
 		checking: map[int64]*Checking{}, running: map[int64]context.CancelFunc{},
-		wake: make(chan struct{}, 1), checks: make(chan int64, 64),
+		wake: make(chan struct{}, 1), checks: make(chan int64, 64), logos: make(chan struct{}, 4),
 	}
 	// Streams left over from a crash.
 	return s, os.RemoveAll(s.streamDir())
@@ -121,7 +123,7 @@ func (s *service) streamDir() string { return filepath.Join(s.cache, "streams") 
 
 func (s *service) parts() module.Parts {
 	return module.Parts{
-		Kinds: []library.Kind{{ID: kindID, Name: "TV recordings", Extensions: []string{".mkv"}, Probe: true, Identify: identify}},
+		Kinds: []library.Kind{{ID: kindID, Name: "TV recordings", Extensions: []string{".mkv", ".ts"}, Probe: true, Identify: identify}},
 		Jobs: map[string]jobs.Handler{
 			"livetv.refresh": {MaxAttempts: 2, Run: s.refreshJob},
 			"livetv.guide":   {MaxAttempts: 2, Run: s.guideJob},
