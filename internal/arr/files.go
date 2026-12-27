@@ -311,14 +311,30 @@ func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, u
 	if f.Node != 1 {
 		return errors.New("the file is on another computer, so delete it there")
 	}
-	full, err := below(f.Root, f.Rel)
-	if err != nil {
-		return err
-	}
 	k, _ := kindOf(t.Kind)
-	all := append([]string{full}, siblings(full, k.Extensions)...)
-	if !exists(full) {
-		all = all[1:]
+	var all []string
+	for _, rel := range f.all() {
+		full, err := below(f.Root, rel)
+		if err != nil {
+			return err
+		}
+		if exists(full) {
+			all = append(all, full)
+		}
+		for _, x := range siblings(full, k.Extensions) {
+			if !slices.Contains(all, x) {
+				all = append(all, x)
+			}
+		}
+	}
+	base := filepath.Dir(f.full(f.Rel))
+	if len(f.Parts) > 0 { // keep the folders of the discs apart
+		base = f.full(common(f.all()))
+		for _, x := range leftovers(k, all) {
+			if !slices.Contains(all, x) {
+				all = append(all, x)
+			}
+		}
 	}
 	if conf.RecycleDays > 0 && len(all) > 0 {
 		kept := path.Join(recycleDir, fmt.Sprintf("%d-%d", time.Now().UnixNano(), f.ID))
@@ -327,9 +343,17 @@ func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, u
 			return err
 		}
 		for i, p := range all {
-			if err := os.Rename(p, filepath.Join(dir, filepath.Base(p))); err != nil {
+			rel, err := filepath.Rel(base, p)
+			if err == nil {
+				err = os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755)
+			}
+			if err == nil {
+				err = os.Rename(p, filepath.Join(dir, rel))
+			}
+			if err != nil {
 				for _, back := range all[:i] { // leave things as they were
-					err = errors.Join(err, os.Rename(filepath.Join(dir, filepath.Base(back)), back))
+					rel, _ := filepath.Rel(base, back)
+					err = errors.Join(err, os.Rename(filepath.Join(dir, rel), back))
 				}
 				return err
 			}
@@ -354,7 +378,10 @@ func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, u
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM arr_files WHERE id = ?`, f.ID); err != nil {
 		return err
 	}
-	pruneDirs(f.Root, filepath.Dir(full))
+	pruneDirs(f.Root, base)
+	for _, p := range all {
+		pruneDirs(f.Root, filepath.Dir(p))
+	}
 	return nil
 }
 
@@ -418,7 +445,17 @@ func (s *Service) restore(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if !exists(filepath.Join(dir, filepath.Base(target))) {
+	base := filepath.Dir(target)
+	if len(f.Parts) > 0 {
+		if base, err = below(r.Root, common(f.all())); err != nil {
+			return err
+		}
+	}
+	first, err := filepath.Rel(base, target)
+	if err != nil {
+		return err
+	}
+	if !exists(filepath.Join(dir, first)) {
 		return httpx.NotFound("The file is no longer in the recycle folder.")
 	}
 	t, err := s.Title(ctx, f.TitleID)
@@ -444,16 +481,24 @@ func (s *Service) restore(ctx context.Context, id int64) error {
 	if err := s.mkdir(conf, filepath.Dir(target)); err != nil {
 		return err
 	}
-	list2, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
-	for _, e := range list2 {
-		if to := filepath.Join(filepath.Dir(target), e.Name()); !exists(to) {
-			if err := os.Rename(filepath.Join(dir, e.Name()), to); err != nil {
-				return err
-			}
+	if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
 		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		to := filepath.Join(base, rel)
+		if exists(to) {
+			return nil
+		}
+		if err := s.mkdir(conf, filepath.Dir(to)); err != nil {
+			return err
+		}
+		return os.Rename(p, to)
+	}); err != nil {
+		return err
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return err

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/asticore/videoplus/internal/arr/download"
@@ -45,6 +46,7 @@ type Found struct {
 	media    Media
 	parsed   release.Release
 	unpacked bool
+	tokens   map[string]any
 }
 
 // Choice is what a person decides about a file.
@@ -163,10 +165,28 @@ func (s *Service) inspect(ctx context.Context, k Kind, g Grab, t Title, units []
 	out = slices.DeleteFunc(out, func(f Found) bool {
 		return len(out) > 1 && f.Size < largest/3 && sampleRE.MatchString(f.Name) && k.video()
 	})
+	counts := map[string]int{}
+	for _, f := range out {
+		counts[setFolder(f.Name)]++
+	}
 	for i := range out {
 		f := &out[i]
 		f.parsed = k.ParseFile(release.Base(f.Name))
 		switch {
+		case k.Many && len(counts) == 1 && len(g.Units) == 1:
+			f.Units = g.Units
+		case k.Many: // the folder names the set
+			r := name
+			if d := setFolder(f.Name); d != "." {
+				r = k.Parse(path.Base(d))
+			}
+			got, why := k.Match(t, units, r)
+			if f.Units, f.Problem = unitIDs(got), why; len(got) > 0 {
+				f.Problem = ""
+			}
+			if len(got) > 1 {
+				f.Units, f.Problem = []int64{}, "It is not clear which "+k.Unit+" it is"
+			}
 		case k.Single && len(units) > 0:
 			f.Units = []int64{units[0].ID}
 			if f.Size < largest {
@@ -194,11 +214,39 @@ func (s *Service) inspect(ctx context.Context, k Kind, g Grab, t Title, units []
 		}
 		s.look(ctx, k, f, q)
 	}
+	if k.Many {
+		for _, u := range units {
+			want, _ := strconv.Atoi(u.Extra["files"])
+			mine := 0
+			for _, f := range out {
+				if slices.Contains(f.Units, u.ID) {
+					mine++
+				}
+			}
+			for i := range out {
+				if mine < want && out[i].Problem == "" && slices.Contains(out[i].Units, u.ID) {
+					out[i].Problem = fmt.Sprintf("Only %d of %d files are there", mine, want)
+				}
+			}
+		}
+	}
 	return out, tmp, nil
 }
 
 // look reads a video's streams, corrects its quality and spots fakes.
 func (s *Service) look(ctx context.Context, k Kind, f *Found, q release.Quality) {
+	if k.Read != nil {
+		l, err := k.Read(ctx, s, f.Path)
+		if err != nil {
+			f.Problem = "It can't be opened, so it may be damaged or fake"
+			return
+		}
+		f.media, f.tokens = l.Media, l.Tokens
+		if l.Quality != "" {
+			f.Quality = release.Find(k.Qualities, l.Quality).Name
+		}
+		return
+	}
 	if s.media == nil {
 		return
 	}
@@ -313,6 +361,7 @@ func (s *Service) importGrab(ctx context.Context, g Grab, choices []Choice) erro
 	}
 	var problems []string
 	done := []Unit{}
+	var sets []set
 	for _, f := range found {
 		if choices != nil {
 			i := slices.IndexFunc(choices, func(c Choice) bool { return c.Path == f.Path || path.Base(c.Path) == path.Base(f.Name) && f.unpacked })
@@ -327,7 +376,18 @@ func (s *Service) importGrab(ctx context.Context, g Grab, choices []Choice) erro
 		if len(f.Units) == 0 && f.Problem == "" {
 			f.Problem = "It is not clear what it is"
 		}
-		file := s.describe(k, t, g.Release, f)
+		if i := slices.IndexFunc(sets, func(s set) bool { return slices.Equal(s.Units, f.Units) }); k.Many && f.Problem == "" && i >= 0 {
+			sets[i].files = append(sets[i].files, f)
+			// A set is as good as its worst file.
+			if rank(k, f.Quality) < rank(k, sets[i].Quality) {
+				sets[i].Quality = f.Quality
+			}
+			continue
+		}
+		sets = append(sets, set{f, []Found{f}})
+	}
+	for _, f := range sets {
+		file := s.describe(k, t, g.Release, f.Found)
 		env.scoreFile(t, &file)
 		mine := pickUnits(units, f.Units)
 		if len(f.Units) == 0 {
@@ -335,6 +395,11 @@ func (s *Service) importGrab(ctx context.Context, g Grab, choices []Choice) erro
 		}
 		if f.Problem == "" && choices == nil && !g.Release.Manual {
 			f.Problem = worse(env.profile(t), mine, file)
+			for _, u := range mine {
+				if u.File != nil && len(f.files) < len(u.File.Parts) {
+					f.Problem = fmt.Sprintf("It has %d files, and what you have has %d", len(f.files), len(u.File.Parts))
+				}
+			}
 		}
 		if f.Problem != "" || len(mine) == 0 {
 			problems = append(problems, path.Base(f.Name)+": "+f.Problem)
@@ -344,7 +409,7 @@ func (s *Service) importGrab(ctx context.Context, g Grab, choices []Choice) erro
 		if f.unpacked {
 			use = "move"
 		}
-		if err := s.bring(ctx, conf, k, &t, mine, units, file, f.Path, use, "Replaced by "+g.Release.Name); err != nil {
+		if err := s.bring(ctx, conf, k, &t, mine, units, file, f.files, use, "Replaced by "+g.Release.Name); err != nil {
 			return err
 		}
 		done = append(done, mine...)
@@ -364,9 +429,19 @@ func (s *Service) importGrab(ctx context.Context, g Grab, choices []Choice) erro
 	slices.SortFunc(done, func(a, b Unit) int { return a.Season*10000 + a.Number - b.Season*10000 - b.Number })
 	s.changed("arr.queue")
 	s.changed("arr.titles")
-	s.tell(Notice{Event: "imported", Title: "Ready to watch: " + t.Label(done), Text: g.Release.Name, Poster: t.Poster})
+	s.tell(Notice{Event: "imported", Title: "Ready to " + k.Verb + ": " + t.Label(done), Text: g.Release.Name, Poster: t.Poster})
 	s.wake()
 	return s.scan(ctx, t.LibraryID)
+}
+
+// set is the files that are imported as one: a single file, or an album.
+type set struct {
+	Found
+	files []Found
+}
+
+func rank(k Kind, quality string) int {
+	return slices.IndexFunc(k.Qualities, func(q release.Quality) bool { return q.Name == quality })
 }
 
 // worse says why a file should not replace what the units have.
@@ -407,9 +482,10 @@ func (s *Service) describe(k Kind, t Title, p Pick, f Found) File {
 	return File{TitleID: t.ID, Node: 1, Root: t.Root, Size: f.Size, Quality: f.Quality, Revision: max(1, f.revision), Languages: list(langs), Group: r.Group, Edition: r.Edition, Scene: name, Hash: p.Hash, Media: m}
 }
 
-// bring puts one file into the library as mine, which are units of t. all are
-// t's units. Files that nothing needs any more are recycled.
-func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mine, all []Unit, file File, src, how, why string) error {
+// bring puts files into the library as mine, which are units of t. all are t's
+// units. There is one file, unless the kind has sets. Files that nothing needs
+// any more are recycled.
+func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mine, all []Unit, file File, from []Found, how, why string) error {
 	naming := conf.Naming[k.ID]
 	if t.Path == "" {
 		t.Path = naming.folder(k, *t)
@@ -417,49 +493,75 @@ func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mi
 			return err
 		}
 	}
-	name := release.Base(src)
-	if conf.Rename {
-		name = path.Base(naming.target(k, *t, mine, file))
+	type piece struct {
+		src, rel, dst, tmp, how string
+		size                    int64
 	}
-	dir := t.Path
-	if d := path.Dir(naming.target(k, *t, mine, file)); d != "." {
-		dir = path.Join(t.Path, d)
-	}
-	file.Root, file.Rel = t.Root, path.Join(dir, name+strings.ToLower(filepath.Ext(src)))
-	dst, err := below(t.Root, file.Rel)
-	if err != nil {
-		return err
-	}
-	if st, err := os.Stat(src); err == nil {
-		if cur, err := os.Stat(dst); err == nil && os.SameFile(st, cur) {
-			how = "" // an interrupted import got this far
-		}
-	}
-	// The new file goes in under a hidden name first, so a full disk or a lost
-	// connection never costs the old one.
-	tmp := filepath.Join(filepath.Dir(dst), partPrefix+filepath.Base(dst))
-	if how != "" {
-		if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if how, err = s.place(ctx, conf, src, tmp, how); err != nil {
-			return err
-		}
-	}
+	pieces := make([]piece, len(from))
+	file.Root = t.Root
+	asked := how
 	undo := func(err error) error {
-		if how == "move" {
-			// Not a plain rename: the download can be on another disk.
-			_, back := s.place(context.WithoutCancel(ctx), Settings{}, tmp, src, "move")
-			return errors.Join(err, back)
-		}
-		if how != "" {
-			return errors.Join(err, os.Remove(tmp))
+		for _, p := range pieces {
+			switch p.how {
+			case "":
+			case "move":
+				// Not a plain rename: the download can be on another disk.
+				_, back := s.place(context.WithoutCancel(ctx), Settings{}, p.tmp, p.src, "move")
+				err = errors.Join(err, back)
+			default:
+				err = errors.Join(err, os.Remove(p.tmp))
+			}
 		}
 		return err
+	}
+	for i, f := range from {
+		p := piece{src: f.Path, size: f.Size}
+		named := file
+		named.tokens = f.tokens
+		target := naming.target(k, *t, mine, named)
+		name := path.Base(target)
+		if !conf.Rename {
+			name = release.Base(f.Path)
+		}
+		dir := t.Path
+		if d := path.Dir(target); d != "." {
+			dir = path.Join(t.Path, d)
+		}
+		if disc := path.Base(path.Dir(f.Name)); k.Many && !conf.Rename && discRE.MatchString(disc) {
+			dir = path.Join(dir, disc)
+		}
+		p.rel = path.Join(dir, name+strings.ToLower(filepath.Ext(f.Path)))
+		var err error
+		if p.dst, err = below(t.Root, p.rel); err != nil {
+			return undo(err)
+		}
+		there := false
+		if st, err := os.Stat(p.src); err == nil {
+			if cur, err := os.Stat(p.dst); err == nil && os.SameFile(st, cur) {
+				there = true // an interrupted import got this far
+			}
+		}
+		// The new files go in under hidden names first, so a full disk or a lost
+		// connection never costs the old ones.
+		if !there {
+			p.tmp = filepath.Join(filepath.Dir(p.dst), partPrefix+filepath.Base(p.dst))
+			if i > 0 {
+				p.tmp = filepath.Join(filepath.Dir(p.dst), fmt.Sprint(partPrefix, i, "-", filepath.Base(p.dst)))
+			}
+			if err := os.Remove(p.tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return undo(err)
+			}
+			if p.how, err = s.place(ctx, conf, p.src, p.tmp, asked); err != nil {
+				p.how = ""
+				return undo(err)
+			}
+		}
+		pieces[i] = p
 	}
 	replaced := []string{}
 	for _, u := range mine {
-		if u.File == nil || how == "" && u.File.Rel == file.Rel || slices.Contains(replaced, u.File.Rel) || u.File.Node != 1 {
+		if u.File == nil || slices.Contains(replaced, u.File.Rel) || u.File.Node != 1 ||
+			slices.ContainsFunc(pieces, func(p piece) bool { return p.how == "" && slices.Contains(u.File.all(), p.rel) }) {
 			continue
 		}
 		other := slices.ContainsFunc(all, func(o Unit) bool {
@@ -473,23 +575,48 @@ func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mi
 			return undo(err)
 		}
 	}
-	if how != "" {
-		// Something the engine does not know about may have the name.
-		for i, rel := 2, file.Rel; exists(dst); i++ {
-			ext := path.Ext(rel)
-			file.Rel = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(rel, ext), i, ext)
-			if dst, err = below(t.Root, file.Rel); err != nil {
+	for i := range pieces {
+		p := &pieces[i]
+		if p.how != "" {
+			// Something the engine does not know about may have the name.
+			for n, rel := 2, p.rel; exists(p.dst); n++ {
+				ext := path.Ext(rel)
+				p.rel = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(rel, ext), n, ext)
+				var err error
+				if p.dst, err = below(t.Root, p.rel); err != nil {
+					return undo(err)
+				}
+			}
+			if err := s.mkdir(conf, filepath.Dir(p.dst)); err != nil { // recycling can remove an empty folder
 				return undo(err)
 			}
+			if err := os.Rename(p.tmp, p.dst); err != nil {
+				return undo(err)
+			}
+			how, p.how = p.how, "" // undo has nothing to do for it any more
 		}
-		if err := s.mkdir(conf, filepath.Dir(dst)); err != nil { // recycling can remove an empty folder
-			return undo(err)
-		}
-		if err := os.Rename(tmp, dst); err != nil {
-			return undo(err)
-		}
+		s.extras(ctx, conf, p.src, p.dst)
 	}
-	s.extras(ctx, conf, src, dst)
+	if k.Many {
+		parts := make([]Part, len(pieces))
+		srcs := make([]string, len(pieces))
+		for i, p := range pieces {
+			parts[i], srcs[i] = Part{p.rel, p.size}, p.src
+		}
+		file.setParts(parts)
+		for _, x := range leftovers(k, srcs) { // the cover
+			ext := strings.ToLower(filepath.Ext(x))
+			to := filepath.Join(filepath.Dir(file.full(file.Rel)), filepath.Base(x))
+			if !slices.Contains([]string{".jpg", ".jpeg", ".png", ".cue", ".lrc"}, ext) || exists(to) {
+				continue
+			}
+			if _, err := s.place(ctx, conf, x, to, "copy"); err != nil {
+				s.log.Warn("could not bring a file along", "file", filepath.Base(x), "error", err)
+			}
+		}
+	} else {
+		file.Rel = pieces[0].rel
+	}
 	file.AddedAt = db.Now()
 	if err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		if err := s.saveFile(ctx, tx, &file); err != nil {
@@ -500,7 +627,7 @@ func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mi
 				return err
 			}
 		}
-		return s.note(ctx, tx, "imported", *t, mine, file.Scene, map[string]any{"path": filepath.Join(file.Root, filepath.FromSlash(file.Rel)), "quality": file.Quality, "score": file.Score, "formats": file.Formats, "size": file.Size, "how": how, "replaced": replaced, "group": file.Group})
+		return s.note(ctx, tx, "imported", *t, mine, file.Scene, map[string]any{"path": file.full(file.Rel), "quality": file.Quality, "score": file.Score, "formats": file.Formats, "size": file.Size, "how": how, "replaced": replaced, "group": file.Group})
 	}); err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/asticore/videoplus/internal/arr/indexer"
 	"github.com/asticore/videoplus/internal/arr/release"
+	"github.com/asticore/videoplus/internal/media"
 )
 
 // Kind teaches the engine about one kind of library. Register it from the init
@@ -39,13 +40,36 @@ type Kind struct {
 	// Match returns the units a release holds, or a reason why it holds none.
 	Match func(t Title, units []Unit, r release.Release) ([]Unit, string)
 
-	// Adopt returns the unit that a library item stands for, or nil. season and
-	// number come from the item, and type is movie, episode, track and so on.
-	Adopt func(units []Unit, itemType string, season, number int) *Unit
+	// Read looks at a file before it is imported, in place of FFmpeg's check that
+	// it is a playable video. An error means the file is damaged. Use NoProbe for
+	// files that need no check.
+	Read func(ctx context.Context, s *Service, full string) (Look, error)
+	// Seen names the quality of a file that is already in the library, from its
+	// path and what FFmpeg said about it. Without it, Read is asked.
+	Seen func(rel string, p media.Probe) string
+
+	// Many means a unit is a set of files, as an album is. The set is imported,
+	// replaced and deleted as one. If a unit's Extra has "files", a download with
+	// fewer than that many waits for a person.
+	Many bool
+
+	// Adopt returns the unit that a library item stands for, or nil.
+	Adopt func(units []Unit, item Item) *Unit
+	// ByName also gives a title the library items that share no id or folder
+	// with it, but have its name, or for an author or artist the name of one of
+	// its units. By then tells who made an item, to be sure. It may be nil.
+	ByName bool
+	By     By
+
+	// Profiles are the quality profiles to start with. It may be nil.
+	Profiles func() []Profile
+	Verb     string // what to do with it: watch, play or read. watch if empty
 
 	Naming Naming // the defaults
 	// Tokens adds naming tokens. Names are in lower case, without spaces.
 	Tokens func(t Title, units []Unit) map[string]any
+	// FileTokens shows, for the naming preview, the tokens that Read returns.
+	FileTokens map[string]any
 	// NFO returns files to write next to the media, by path below the title's
 	// folder. It may be nil.
 	NFO func(t Title, units []Unit, file File) map[string][]byte
@@ -61,6 +85,9 @@ func RegisterKind(k Kind) {
 	if k.ParseFile == nil {
 		k.ParseFile = release.ParseFile
 	}
+	if k.Verb == "" {
+		k.Verb = "watch"
+	}
 	kinds = append(kinds, k)
 }
 
@@ -73,14 +100,18 @@ func kindOf(id string) (Kind, bool) {
 }
 
 func (k Kind) video() bool {
-	return len(k.Qualities) > 0 && k.Qualities[0].Name == release.Video[0].Name
+	n := len(release.Video) - 1
+	return len(k.Qualities) > n && k.Qualities[n].Name == release.Video[n].Name
 }
 
 // Info is what a metadata source says about a title.
 type Info struct {
-	Title    string            `json:"title"`
-	Original string            `json:"original"`
-	Year     int               `json:"year"`
+	Title    string `json:"title"`
+	Original string `json:"original"`
+	Year     int    `json:"year"`
+	// By is the author or artist, for kinds whose titles have one. Leave it empty
+	// when the title itself is the author or artist.
+	By       string            `json:"by"`
 	IDs      map[string]string `json:"ids"`
 	Aliases  []string          `json:"aliases"`
 	Overview string            `json:"overview"`
@@ -173,8 +204,11 @@ type File struct {
 	Scene     string   `json:"scene"`
 	Hash      string   `json:"hash"`
 	Media     Media    `json:"media"`
+	Parts     []Part   `json:"parts"` // all files, when it is a set
 	AddedAt   int64    `json:"addedAt"`
 
 	Score   int      `json:"score"`   // worked out when read
 	Formats []string `json:"formats"` // same
+
+	tokens map[string]any // see Look
 }
