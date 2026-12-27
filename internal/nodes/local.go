@@ -90,6 +90,9 @@ func (l *Local) Walk(ctx context.Context, root string, extensions []string) (Wal
 
 // plain drops the path from an error, because the caller already says it.
 func plain(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return notAllowed{err}
+	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
 		return pe.Err

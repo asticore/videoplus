@@ -12,15 +12,18 @@ import (
 
 const maxLog = 10 << 20
 
-type service struct{ err error }
+type service struct {
+	start func(context.Context) error
+	err   error
+}
 
 // serveAsService runs the server under the Windows service manager. It reports
 // false when the program was started by a person.
-func serveAsService() (bool, error) {
+func serveAsService(start func(context.Context) error) (bool, error) {
 	if is, err := svc.IsWindowsService(); err != nil || !is {
 		return false, err
 	}
-	s := &service{}
+	s := &service{start: start}
 	if err := svc.Run("VideoPlus", s); err != nil {
 		return true, err
 	}
@@ -34,7 +37,7 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, os.Args[1:]) }()
+	go func() { done <- s.start(ctx) }()
 	running := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	status <- running
 	for {
@@ -61,7 +64,7 @@ func (s *service) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 // logToFile sends messages to a file, because a service has no window. One
 // older file is kept.
 func logToFile() {
-	cfg, err := config.Parse(os.Args[1:])
+	cfg, err := config.Parse(nil)
 	if err != nil || os.MkdirAll(cfg.DataDir, 0o700) != nil {
 		return
 	}

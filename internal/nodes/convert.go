@@ -93,7 +93,7 @@ func safeInput(protocols string) []string {
 var (
 	flagOptions = words(`sn an vn dn shortest copyts start_at_zero autorotate noautorotate`)
 
-	valueOptions = words(`map map_metadata map_chapters c codec vcodec acodec scodec b maxrate minrate bufsize crf qp cq q qscale
+	valueOptions = words(`map map_metadata map_chapters c codec vcodec acodec scodec b maxrate minrate bufsize crf qp qp_i qp_p cq q qscale
 		global_quality preset tune profile level tier pix_fmt g keyint_min bf refs rc rc-lookahead look_ahead look_ahead_depth
 		spatial-aq temporal-aq aq-strength aq-mode multipass b_ref_mode b_strategy sc_threshold forced-idr force_key_frames
 		quality usage allow_sw realtime low_power async_depth compression_level cpu-used row-mt tiles tile-columns tile-rows

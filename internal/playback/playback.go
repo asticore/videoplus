@@ -38,6 +38,7 @@ type Service struct {
 	images   string
 	texts    string
 	maxHeavy int
+	encoder  func(context.Context) media.H264
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -47,7 +48,7 @@ type Service struct {
 
 func New(log *slog.Logger, cache string, lib *library.Service, reg *nodes.Registry, tools *media.Tools) (*Service, error) {
 	s := &Service{log: log, lib: lib, nodes: reg, tools: tools, streams: filepath.Join(cache, "streams"), images: filepath.Join(cache, "images"),
-		texts: filepath.Join(cache, "subtitles"), maxHeavy: max(2, runtime.NumCPU()/2), sessions: map[string]*session{}}
+		texts: filepath.Join(cache, "subtitles"), maxHeavy: max(2, runtime.NumCPU()/2), encoder: tools.Encoder, sessions: map[string]*session{}}
 	if err := os.RemoveAll(s.streams); err != nil { // left over from a crash
 		return nil, err
 	}
@@ -109,6 +110,7 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "POST", Path: "/api/items/{id}/playback", Access: httpx.User, Summary: "Start playing. Returns a direct link or a converted stream", Req: Request{}, Resp: Playback{}, Handle: s.handlePlayback},
 		{Method: "GET", Path: "/api/items/{id}/image/{kind}", Access: httpx.User, Summary: "Artwork. kind is poster or backdrop", Handle: s.handleImage},
 		{Method: "GET", Path: "/api/files/{id}/stream", Access: httpx.User, Summary: "The original file. Supports ranges", Handle: s.handleFile},
+		{Method: "GET", Path: "/api/files/{id}/preview/{seconds}", Access: httpx.User, Summary: "A small picture of one moment, for the seek bar", Handle: s.handlePreview},
 		{Method: "GET", Path: "/api/files/{id}/subtitles/{track}", Access: httpx.User, Summary: "A subtitle track as WebVTT", Handle: s.handleSubtitle},
 		{Method: "GET", Path: "/api/streams/{session}/{file}", Access: httpx.User, Summary: "Part of a converted stream", Handle: s.handleStream},
 		{Method: "POST", Path: "/api/streams/{session}/ping", Access: httpx.User, Summary: "Keep a converted stream alive while paused", Handle: func(w http.ResponseWriter, r *http.Request) error {
@@ -352,6 +354,26 @@ func (s *Service) handleImage(w http.ResponseWriter, r *http.Request) error {
 		vf = "crop='min(iw,ih*2/3)':ih,scale=360:-2"
 	}
 	return s.sendImage(w, r, fmt.Sprintf("%d-frame-%d.jpg", id, probe.DurationMs), loc, vf, time.Duration(probe.DurationMs)*time.Millisecond/8)
+}
+
+// previewEvery keeps the number of cached pictures small.
+const previewEvery = 10
+
+func (s *Service) handlePreview(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	f, err := s.lib.File(r.Context(), auth.From(r.Context()), id)
+	if err != nil {
+		return err
+	}
+	at, err := strconv.ParseInt(r.PathValue("seconds"), 10, 64)
+	if err != nil || at < 0 || at*1000 > f.Probe.DurationMs || f.Probe.Video == nil {
+		return httpx.NotFound("There is no picture of that moment.")
+	}
+	at -= at % previewEvery
+	return s.sendImage(w, r, fmt.Sprintf("preview-%d-%d-%d.jpg", id, f.Probe.DurationMs, at), *f.Location, "scale=240:-2", time.Duration(at)*time.Second)
 }
 
 func (s *Service) sendImage(w http.ResponseWriter, r *http.Request, name string, loc nodes.Location, filter string, at time.Duration) error {

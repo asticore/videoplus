@@ -38,7 +38,7 @@ func join(ctx context.Context, args []string) error {
 	fs.Usage = func() { fmt.Fprint(fs.Output(), joinHelp); fs.PrintDefaults() }
 	fs.Func("folder", "folder to share; repeat it for more", func(v string) error { folders = append(folders, v); return nil })
 	convert := fs.Bool("convert", false, "convert files for the main server on this computer")
-	changes := fs.Bool("allow-changes", false, "let converted files be saved in the shared folders")
+	changes := fs.Bool("allow-changes", false, "let converted files replace the originals in the shared folders")
 	name := fs.String("name", "", "name to show on the main server (default: this computer's name)")
 	page := fs.String("page", "127.0.0.1:8991", `address of the setup page on this computer, or "off"`)
 	data := fs.String("data", os.Getenv("VIDEOPLUS_DATA"), "folder for settings and unfinished conversions")
