@@ -1,0 +1,43 @@
+# Installing Video Plus
+
+Download the file for your system from the Releases page, install it, then open `http://localhost:8990` (or your NAS's address with `:8990`). The first page creates your account and picks your folders.
+
+| System | File | FFmpeg |
+|---|---|---|
+| Windows 10 or later | `windows-x64-setup.exe` | included |
+| macOS 13 or later | `macos.dmg` | `brew install ffmpeg` |
+| Debian, Ubuntu, Raspberry Pi OS | `.deb`: `sudo apt install ./file.deb` | installed with it |
+| Fedora and similar | `.rpm`: `sudo dnf install ./file.rpm` | installed with it, if your system offers it |
+| Synology, DSM 7 | `.spk` for x64 or arm64 | from the SynoCommunity package source |
+| Docker, other NAS brands | `ghcr.io/asticore/videoplus` | included |
+
+FFmpeg converts files a device cannot play. Without it, files the device already understands still play. Video Plus finds it without a restart.
+
+## Add a computer to someone's server
+Install Video Plus on that computer the same way. On the first page, choose Add this computer to someone's server and paste the join link from the main server's Settings, Computers. Then pick the folders to share, or let it convert files. The same address, `http://localhost:8990`, shows this page later, and has a button to leave the server.
+
+On a NAS or another computer without a screen, the browser you set it up with can open the page again. Another browser needs the page code from the Video Plus log. `videoplus join --help` shows how to do all of this without a browser.
+
+## Windows
+The server runs as a service, so it starts with the computer. The icon by the clock opens it. The service has its own limited account. The installer offers to give it your Videos, Music and Pictures folders. To use another folder it cannot open, give `NT SERVICE\VideoPlus` access under that folder's Properties, Security. The installer is not signed yet, so Windows shows a warning: choose More info, then Run anyway.
+
+## macOS
+Drag the app to Applications and open it. It lives in the menu bar. It is not notarised yet, so the first time, allow it in System Settings, Privacy & Security.
+
+## Linux
+The service is called `videoplus` and runs as a user of the same name. Give that user access to your media, for example `sudo usermod -aG yourgroup videoplus` and then `sudo systemctl restart videoplus`. Options go in `/etc/default/videoplus`, such as `VIDEOPLUS_ADDR=:9000`.
+
+## Synology
+1. In Package Center, choose Manual Install and pick the `.spk`. Use arm64 for models with a Realtek or Marvell processor, and x64 for Intel or AMD. DSM warns about every package that is not from Synology.
+2. In Control Panel, Shared Folder, edit each media folder. Under Permissions, choose System internal user and give `videoplus` read access, or read and write if it should sort files.
+
+This package has not been tested on a real Synology yet.
+
+## Docker
+```
+docker run -d --name videoplus -p 8990:8990 -v ./config:/config -v /path/to/media:/media ghcr.io/asticore/videoplus
+```
+It runs as user 1000, so `config` must belong to that user. Add `--user` to change it. The setup page asks for a code when you open it from another device: find it with `docker logs videoplus`.
+
+## Making a release
+Push a tag such as `v1.2.3`, or `v1.2.3-beta.1` for a test version. `.github/workflows/release.yml` builds and tests everything and publishes it with checksums.

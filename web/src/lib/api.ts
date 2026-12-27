@@ -2,7 +2,7 @@
 
 export type Role = 'admin' | 'member' | 'child' | 'guest'
 export type User = { id: number; name: string; role: Role; allLibraries: boolean; libraries: number[] }
-export type Status = { version: string; needsSetup: boolean; signedIn: boolean }
+export type Status = { version: string; needsSetup: boolean; signedIn: boolean; joined: boolean }
 export type Folder = { nodeId: number; path: string }
 export type Library = {
   id: number; name: string; kind: string; folders: Folder[]

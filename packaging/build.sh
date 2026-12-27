@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Builds every program, then everything that can be packaged on Linux:
+#   packaging/build.sh VERSION
+# Programs go to dist/bin/OS-ARCH, finished downloads to dist/release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export VERSION=${1:?usage: packaging/build.sh VERSION}
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "version must look like 1.2.3 or 1.2.3-beta.1" >&2; exit 1; }
+nfpm=github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+release=dist/release tools=$PWD/dist/tools
+rm -rf dist/bin "$release"
+mkdir -p "$release"
+[[ -f internal/web/dist/index.html ]] || { echo "build the web app first: cd web && npm ci && npm run build" >&2; exit 1; }
+
+GOBIN=$tools go install "$nfpm"
+flags="-s -w -X github.com/asticore/videoplus/internal/server.Version=$VERSION"
+export CGO_ENABLED=0
+for target in linux/amd64 linux/arm64 linux/arm windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
+  os=${target%/*} arch=${target#*/} exe=
+  [[ $os == windows ]] && exe=.exe
+  GOOS=$os GOARCH=$arch GOARM=7 go build -trimpath -ldflags "$flags" -o "dist/bin/$os-$arch/videoplus$exe" ./cmd/videoplus
+done
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$flags -H windowsgui" -o dist/bin/windows-amd64/videoplus-tray.exe ./cmd/videoplus-tray
+
+for arch in amd64 arm64 arm; do
+  name=${arch/amd64/x64}
+  export BINARY=dist/bin/linux-$arch/videoplus ARCH=${arch/%arm/arm7}
+  tar --owner=0 --group=0 -czf "$release/videoplus-$VERSION-linux-$name.tar.gz" -C "dist/bin/linux-$arch" videoplus -C "$PWD/packaging/linux" videoplus.service
+  for kind in deb rpm; do
+    "$tools/nfpm" package -f packaging/linux/nfpm.yaml -p "$kind" -t "$release/videoplus-$VERSION-linux-$name.$kind"
+  done
+done
+build=$(git rev-list --count HEAD)
+for arch in amd64 arm64; do
+  packaging/synology/build.sh "$VERSION" "$build" "$arch" "dist/bin/linux-$arch/videoplus" "$release"
+done
+ls -lh "$release"

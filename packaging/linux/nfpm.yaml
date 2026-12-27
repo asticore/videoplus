@@ -1,0 +1,17 @@
+name: videoplus
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: video
+maintainer: Video Plus <noreply@github.com>
+description: One lightweight app for your movies, TV and the rest of your media.
+homepage: https://github.com/asticore/videoplus
+contents:
+  - { src: "${BINARY}", dst: /usr/bin/videoplus, expand: true, file_info: { mode: 0755 } }
+  - { src: packaging/linux/videoplus.service, dst: /usr/lib/systemd/system/videoplus.service }
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+  preremove: packaging/linux/preremove.sh
+overrides:
+  deb: { depends: [passwd], recommends: [ffmpeg] }
+  rpm: { depends: [shadow-utils], recommends: [/usr/bin/ffmpeg] }

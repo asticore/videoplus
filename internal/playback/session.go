@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/asticore/videoplus/internal/httpx"
+	"github.com/asticore/videoplus/internal/media"
 )
 
 const (
@@ -40,6 +41,7 @@ func (s *session) idle() time.Duration { return time.Since(time.Unix(0, s.touche
 
 // Run removes abandoned sessions, and all of them when ctx ends.
 func (s *Service) Run(ctx context.Context) {
+	go s.encoder(ctx) // so the first viewer does not wait for it
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
 	for {
@@ -93,13 +95,20 @@ func (s *Service) start(ctx context.Context, user int64, input string, pl plan, 
 	x.dir = filepath.Join(s.streams, x.id)
 	x.touch()
 
-	args := s.args(ctx, input, pl, at)
+	enc := media.Software
+	if x.heavy {
+		enc = s.encoder(ctx)
+	}
 	run, cancel := context.WithCancel(context.Background())
 	x.cancel = cancel
-	cmd := exec.CommandContext(run, bin, args...)
-	cmd.Dir = x.dir
-	var stderr tail
-	cmd.Stderr = &stderr
+	var stderr *tail
+	command := func(enc media.H264) *exec.Cmd {
+		stderr = new(tail)
+		cmd := exec.CommandContext(run, bin, s.args(ctx, input, pl, at, enc)...)
+		cmd.Dir, cmd.Stderr = x.dir, stderr
+		return cmd
+	}
+	cmd := command(enc)
 
 	s.mu.Lock()
 	heavy := 0
@@ -108,7 +117,11 @@ func (s *Service) start(ctx context.Context, user int64, input string, pl plan, 
 			heavy++
 		}
 	}
-	if x.heavy && heavy >= s.maxHeavy {
+	limit := s.maxHeavy
+	if enc.Encoder != media.Software.Encoder {
+		limit = max(limit, 4)
+	}
+	if x.heavy && heavy >= limit {
 		s.mu.Unlock()
 		cancel()
 		return nil, httpx.Unavailable("The server is already converting %d videos. Try again when someone has finished watching.", heavy)
@@ -130,15 +143,30 @@ func (s *Service) start(ctx context.Context, user int64, input string, pl plan, 
 	go func() {
 		defer close(x.done)
 		defer cancel()
-		if err := cmd.Wait(); err != nil && run.Err() == nil {
-			x.err = fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(string(stderr)))
+		err := cmd.Wait()
+		if err != nil && run.Err() == nil && x.heavy && enc.Encoder != media.Software.Encoder && !x.begun() {
+			// Some files are too large or unusual for graphics hardware.
+			s.log.Warn("graphics hardware could not convert this file; using the processor", "encoder", enc.Encoder, "error", strings.TrimSpace(string(*stderr)))
+			cmd = command(media.Software)
+			if err = cmd.Start(); err == nil {
+				err = cmd.Wait()
+			}
+		}
+		if err != nil && run.Err() == nil {
+			x.err = fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(string(*stderr)))
 			s.log.Error("conversion failed", "error", x.err)
 		}
 	}()
 	return x, nil
 }
 
-func (s *Service) args(ctx context.Context, input string, pl plan, at time.Duration) []string {
+// begun reports whether a player may already have part of the stream.
+func (x *session) begun() bool {
+	_, err := os.Stat(filepath.Join(x.dir, "index.m3u8"))
+	return err == nil
+}
+
+func (s *Service) args(ctx context.Context, input string, pl plan, at time.Duration, enc media.H264) []string {
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}
 	// Stay a little ahead of the viewer instead of converting the whole file.
 	if s.tools.Has(ctx, "readrate_initial_burst") {
@@ -149,6 +177,10 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 			a = append(a, "-noaccurate_seek") // keeps sound and picture together
 		}
 		a = append(a, "-ss", fmt.Sprintf("%.3f", at.Seconds()))
+	}
+	if pl.video != nil && !pl.copyVideo && enc.Encoder != media.Software.Encoder {
+		// Falls back to the processor for formats the hardware cannot read.
+		a = append(append(a, enc.Input...), "-hwaccel", "auto")
 	}
 	a = append(a, "-i", input, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	if v := pl.video; v != nil {
@@ -168,9 +200,13 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 			} else {
 				f = append(f, "scale=trunc(iw/2)*2:trunc(ih/2)*2") // H.264 needs even sizes
 			}
-			f = append(f, "format=yuv420p")
-			a = append(a, "-vf", strings.Join(f, ","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-maxrate", rate(pl), "-bufsize", "16M",
-				"-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", segmentSeconds))
+			f = append(f, enc.Filter)
+			a = append(a, "-vf", strings.Join(f, ","), "-c:v", enc.Encoder)
+			a = append(a, enc.Output...)
+			if enc.Encoder != media.Software.Encoder {
+				a = append(a, "-b:v", rate(pl))
+			}
+			a = append(a, "-maxrate", rate(pl), "-bufsize", "16M", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", segmentSeconds))
 		}
 	}
 	if pl.audio != nil {

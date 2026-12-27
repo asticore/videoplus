@@ -17,6 +17,8 @@
   let waiting = $state(true)
   let at = $state(0) // seconds from the start of the video, not of the stream
   let dragging = $state<number | null>(null)
+  let hover = $state<number | null>(null)
+  let previewOK = $state(true)
   let volume = $state(Number(localStorage.getItem('volume') ?? 1))
   let muted = $state(false)
   let full = $state(false)
@@ -87,6 +89,21 @@
     const ready = el.seekable.length ? el.seekable.end(el.seekable.length - 1) : 0
     if (inside >= 0 && inside < ready - 1) el.currentTime = inside
     else void open(to)
+  }
+  const looking = $derived(dragging ?? hover)
+  // Waits a moment, so sweeping over the bar does not ask for every picture.
+  let preview = $state('')
+  $effect(() => {
+    const [file, second] = [play?.fileId, looking]
+    if (!file || second === null || !total) { preview = ''; return }
+    const url = `/api/files/${file}/preview/${Math.floor(second / 10) * 10}`
+    const wait = setTimeout(() => { preview = url; previewOK = true }, 120)
+    return () => clearTimeout(wait)
+  })
+  function point(e: PointerEvent & { currentTarget: HTMLInputElement }) {
+    if (e.pointerType === 'touch') return
+    const box = e.currentTarget.getBoundingClientRect()
+    hover = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * total
   }
   const toggle = () => { if (el) void (el.paused ? el.play().catch(() => {}) : el.pause()) }
 
@@ -196,7 +213,14 @@
   </div>
 
   <div class="bottom">
+    {#if looking !== null && total}
+      <div class="preview" style:--at={looking / total}>
+        {#if preview && previewOK}<img src={preview} alt="" onerror={() => (previewOK = false)} />{/if}
+        <span>{clock(looking)}</span>
+      </div>
+    {/if}
     <input
+      onpointermove={point} onpointerleave={() => (hover = null)}
       type="range" min="0" max={total || 1} step="1" value={dragging ?? at} aria-label="Position" aria-valuetext="{clock(dragging ?? at)} of {clock(total)}"
       style:--done="{((dragging ?? at) / (total || 1)) * 100}%"
       oninput={(e) => (dragging = Number(e.currentTarget.value))} onchange={(e) => { seek(Number(e.currentTarget.value)); dragging = null }}
@@ -242,6 +266,9 @@
   .top { top: 0; display: flex; gap: 16px; align-items: center; background: linear-gradient(rgb(0 0 0 / 0.7), transparent); padding-bottom: 40px; }
   .bottom { bottom: 0; background: linear-gradient(transparent, rgb(0 0 0 / 0.8)); padding-top: 48px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .idle .top:not(:focus-within), .idle .bottom:not(:focus-within) { opacity: 0; pointer-events: none; }
+  .preview { position: absolute; bottom: calc(100% - 44px); --half: 84px; --edge: clamp(12px, 3vw, 32px); left: clamp(var(--half) + 8px, var(--edge) + (100% - 2 * var(--edge)) * var(--at), 100% - var(--half) - 8px); translate: -50% 0; width: 168px; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+  .preview img { width: 100%; border-radius: 8px; background: #222; }
+  .preview span { font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; }
   .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .gap { flex: 1; }
   .time { font-variant-numeric: tabular-nums; padding: 0 8px; }

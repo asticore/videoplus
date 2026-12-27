@@ -1,0 +1,25 @@
+#!/bin/sh
+pidfile="$SYNOPKG_PKGVAR/videoplus.pid"
+log="$SYNOPKG_PKGVAR/videoplus.log"
+
+running() { [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; }
+
+case "$1" in
+  start)
+    running && exit 0
+    if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 10000000 ]; then mv "$log" "$log.old"; fi
+    "$SYNOPKG_PKGDEST/bin/videoplus" --data "$SYNOPKG_PKGVAR" >>"$log" 2>&1 </dev/null &
+    echo $! >"$pidfile"
+    sleep 1
+    running || exit 1
+    ;;
+  stop)
+    running || exit 0
+    kill "$(cat "$pidfile")"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do running || break; sleep 1; done
+    running && kill -9 "$(cat "$pidfile")"
+    rm -f "$pidfile"
+    ;;
+  status) running || exit 3 ;;
+esac
+exit 0

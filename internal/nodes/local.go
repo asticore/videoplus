@@ -1,18 +1,15 @@
 package nodes
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -93,6 +90,9 @@ func (l *Local) Walk(ctx context.Context, root string, extensions []string) (Wal
 
 // plain drops the path from an error, because the caller already says it.
 func plain(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return notAllowed{err}
+	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
 		return pe.Err
@@ -195,10 +195,6 @@ func (l *Local) Convert(ctx context.Context, t Task, report func(time.Duration))
 	if t.Input.Node != LocalID || t.Output.Node != LocalID {
 		return errors.New("this computer can only convert its own files")
 	}
-	bin, err := l.tools.FFmpeg()
-	if err != nil {
-		return err
-	}
 	in, err := l.Input(ctx, t.Input.Root, t.Input.Rel)
 	if err != nil {
 		return err
@@ -212,31 +208,9 @@ func (l *Local) Convert(ctx context.Context, t Task, report func(time.Duration))
 	}
 	// The extension stays last because ffmpeg picks the format from it.
 	tmp := filepath.Join(filepath.Dir(out), ".videoplus-"+filepath.Base(out))
-	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-progress", "pipe:1", "-i", in}, t.Args...)
-	cmd := exec.CommandContext(ctx, bin, append(args, "file:"+tmp)...)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
 	defer os.Remove(tmp) // does nothing after the rename
-	for sc := bufio.NewScanner(stdout); sc.Scan(); {
-		if v, ok := strings.CutPrefix(sc.Text(), "out_time_us="); ok {
-			if us, err := strconv.ParseInt(v, 10, 64); err == nil {
-				report(time.Duration(us) * time.Microsecond)
-			}
-		}
-	}
-	if err := cmd.Wait(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		msg := strings.TrimSpace(stderr.String())
-		return fmt.Errorf("ffmpeg: %w: %s", err, msg[max(0, len(msg)-500):])
+	if err := runFFmpeg(ctx, l.tools, "", append([]string{"-i", in}, t.Args...), tmp, report); err != nil {
+		return err
 	}
 	return os.Rename(tmp, out)
 }

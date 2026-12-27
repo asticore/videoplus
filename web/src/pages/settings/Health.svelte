@@ -3,7 +3,7 @@
   import { onUpdate } from '../../lib/app.svelte'
   import { when } from '../../lib/format'
 
-  type Health = { version: string; ffmpeg: string; dataDir: string; problems: { title: string; fix: string }[] }
+  type Health = { version: string; ffmpeg: string; converts: string; dataDir: string; problems: { title: string; fix: string }[] }
   type Job = { id: number; kind: string; status: string; progress: number; message: string; error: string; createdAt: number }
   let health = $state<Health | null>(null)
   let jobs = $state<Job[]>([])
@@ -26,7 +26,7 @@
 {#if health}
   <section class="panel stack">
     {#each health.problems as p (p.title)}<div><h2>{p.title}</h2><p class="muted break fix">{p.fix}</p></div>{:else}<p>Everything is working.</p>{/each}
-    <p class="muted break">Version {health.version} · FFmpeg {health.ffmpeg || 'missing'} · Data in {health.dataDir}</p>
+    <p class="muted break">Version {health.version} · FFmpeg {health.ffmpeg || 'missing'} · Video converted by: {health.converts} · Data in {health.dataDir}</p>
   </section>
   <section class="panel">
     <h2>Recent activity</h2>
