@@ -448,7 +448,9 @@ func (s *Service) bring(ctx context.Context, conf Settings, k Kind, t *Title, mi
 	}
 	undo := func(err error) error {
 		if how == "move" {
-			return errors.Join(err, os.Rename(tmp, src))
+			// Not a plain rename: the download can be on another disk.
+			_, back := s.place(context.WithoutCancel(ctx), Settings{}, tmp, src, "move")
+			return errors.Join(err, back)
 		}
 		if how != "" {
 			return errors.Join(err, os.Remove(tmp))

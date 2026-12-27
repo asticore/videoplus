@@ -278,17 +278,27 @@ type Recycled struct {
 }
 
 // siblings lists the files that belong to a media file: subtitles, details and
-// pictures with the same name.
-func siblings(full string) []string {
+// pictures with the same name. media are the extensions of media files. Those,
+// and what belongs to one with a longer name such as S01E01-E02, are left alone.
+func siblings(full string, media []string) []string {
 	dir, stem := filepath.Dir(full), strings.TrimSuffix(filepath.Base(full), filepath.Ext(full))
+	isMedia := func(n string) bool { return slices.Contains(media, strings.ToLower(filepath.Ext(n))) }
+	mine := func(n, stem string) bool { return strings.HasPrefix(n, stem+".") || strings.HasPrefix(n, stem+"-") }
 	list, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
+	var others []string
+	for _, e := range list {
+		if n := e.Name(); isMedia(n) && mine(n, stem) && n != filepath.Base(full) {
+			others = append(others, strings.TrimSuffix(n, filepath.Ext(n)))
+		}
+	}
 	var out []string
 	for _, e := range list {
 		n := e.Name()
-		if e.Type().IsRegular() && n != filepath.Base(full) && (strings.HasPrefix(n, stem+".") || strings.HasPrefix(n, stem+"-")) {
+		if e.Type().IsRegular() && !isMedia(n) && mine(n, stem) &&
+			!slices.ContainsFunc(others, func(o string) bool { return mine(n, o) }) {
 			out = append(out, filepath.Join(dir, n))
 		}
 	}
@@ -305,7 +315,8 @@ func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, u
 	if err != nil {
 		return err
 	}
-	all := append([]string{full}, siblings(full)...)
+	k, _ := kindOf(t.Kind)
+	all := append([]string{full}, siblings(full, k.Extensions)...)
 	if !exists(full) {
 		all = all[1:]
 	}
