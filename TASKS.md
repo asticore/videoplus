@@ -100,7 +100,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 - [x] **S-11 Movies (replaces Radarr).**
 - [x] **S-12 TV (replaces Sonarr)**, with season packs and daily shows.
-- [ ] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
+- [x] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
 - [ ] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
 - [ ] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
