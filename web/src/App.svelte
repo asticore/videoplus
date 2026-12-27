@@ -99,5 +99,5 @@
   main { padding: 28px clamp(16px, 4vw, 40px) 64px; }
   .center { min-height: 100dvh; display: grid; place-content: center; }
   .scan { margin-bottom: 16px; }
-  @media (max-width: 720px) { nav { order: 3; flex-basis: 100%; } form { flex: 1; } }
+  @media (max-width: 720px) { nav { order: 3; flex-basis: 100%; } form { order: 4; flex: 1 1 100%; } .account { margin-left: auto; } }
 </style>
