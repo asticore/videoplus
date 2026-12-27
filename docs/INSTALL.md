@@ -44,4 +44,4 @@ docker run -d --name videoplus -p 8990:8990 -v ./config:/config -v /path/to/medi
 It runs as user 1000, so `config` must belong to that user. Add `--user` to change it. The setup page asks for a code when you open it from another device: find it with `docker logs videoplus`.
 
 ## Making a release
-Push a tag such as `v1.2.3`, or `v1.2.3-beta.1` for a test version. `.github/workflows/release.yml` builds and tests everything and publishes it with checksums. The Android app needs a signing key, which `android/README.md` explains how to make once.
+Push a tag such as `v1.2.3`, or `v1.2.3-beta.1` for a test version, or publish a new release with such a tag on the Releases page. `.github/workflows/release.yml` builds and tests everything and publishes it with checksums. The Android app needs a signing key, which `android/README.md` explains how to make once.

@@ -87,7 +87,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 - [ ] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
 - [ ] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
-- [ ] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
+- [x] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
 - [ ] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
 - [ ] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
 - [ ] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
@@ -169,11 +169,11 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ### Books, comics and audiobooks
 
-- [ ] **B-01 Library** for EPUB, PDF, CBZ, CBR and audiobook files.
-- [ ] **B-02 Readers:** ebook, comic and manga (including right to left), and an audiobook player with chapters and a sleep timer.
-- [ ] **B-03 Progress sync** across devices, including KOReader.
+- [x] **B-01 Library** for EPUB, PDF, CBZ, CBR and audiobook files.
+- [x] **B-02 Readers:** ebook, comic and manga (including right to left), and an audiobook player with chapters and a sleep timer.
+- [x] **B-03 Progress sync** across devices, including KOReader.
 - [ ] **B-04 Find and monitor** authors and series. Readarr was retired because its metadata broke, so support more than one source from the start.
-- [ ] **B-05 Send to an e-reader** by email.
+- [x] **B-05 Send to an e-reader** by email.
 
 ### Games
 
