@@ -63,6 +63,8 @@ func initModule(d module.Deps) (module.Parts, error) {
 	}
 	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes,
 		images: filepath.Join(data, "images"), pages: filepath.Join(data, "pages")}
+	key := s.googleKey
+	googleKey.Store(&key)
 	return module.Parts{
 		Kinds: []library.Kind{
 			{ID: "books", Name: "Books and comics", Extensions: bookTypes, Identify: identifyBook, Page: "/books", PageName: "Books", NoSearch: true},
