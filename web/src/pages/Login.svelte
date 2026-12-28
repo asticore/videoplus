@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { api, message } from '../lib/api'
+  import { api, ApiError, message } from '../lib/api'
   import { loadUser } from '../lib/app.svelte'
 
   let name = $state('')
   let password = $state('')
+  let code = $state('')
+  let needCode = $state(false)
   let error = $state('')
   let busy = $state(false)
 
@@ -12,9 +14,12 @@
     busy = true
     error = ''
     try {
-      await api('POST', '/api/auth/login', { name, password })
+      await api('POST', '/api/auth/login', { name, password, code })
       await loadUser()
-    } catch (e) { error = message(e) } finally { busy = false }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'code_required') needCode = true
+      else error = message(e)
+    } finally { busy = false }
   }
 </script>
 
@@ -23,6 +28,7 @@
     <h1>Sign in to Video Plus</h1>
     <label>Name<input bind:value={name} autocomplete="username" required /></label>
     <label>Password<input type="password" bind:value={password} autocomplete="current-password" required /></label>
+    {#if needCode}<label>Code from your authenticator app, or a recovery code<input bind:value={code} autocomplete="one-time-code" required /></label>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>Sign in</button>
   </form>

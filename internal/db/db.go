@@ -14,8 +14,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	_ "modernc.org/sqlite" // pure Go driver, so every platform cross-compiles
 )
 
 //go:embed migrations/*.sql

@@ -283,7 +283,7 @@ type subscriber struct {
 
 // subscribers lists signed-in devices that have the given option on.
 func (s *service) subscribers(ctx context.Context, option string) ([]subscriber, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT p.session_id, p.created_at, u.id, u.role, u.all_libraries FROM push_subscriptions p
+	rows, err := s.db.QueryContext(ctx, `SELECT p.session_id, p.created_at, u.id FROM push_subscriptions p
 		JOIN sessions se ON se.id = p.session_id JOIN users u ON u.id = se.user_id
 		WHERE se.expires_at > ? AND p.`+option+` = 1`, db.Now())
 	if err != nil {
@@ -293,10 +293,18 @@ func (s *service) subscribers(ctx context.Context, option string) ([]subscriber,
 	var out []subscriber
 	for rows.Next() {
 		var b subscriber
-		if err := rows.Scan(&b.session, &b.since, &b.user.ID, &b.user.Role, &b.user.AllLibraries); err != nil {
+		if err := rows.Scan(&b.session, &b.since, &b.user.ID); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].user, err = auth.Load(ctx, s.db, out[i].user.ID); err != nil {
+			return nil, err
+		}
 	}
 	return out, rows.Err()
 }
