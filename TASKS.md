@@ -58,15 +58,15 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [x] **P-03 Streaming engine:** direct play first, then remux, then transcode with FFmpeg.
 - [ ] **P-04 Hardware transcoding:** Intel, NVIDIA, AMD, Apple and Synology models that support it, with HDR to SDR tone mapping.
 - [x] **P-05 Web player:** subtitles, audio tracks, chapters, quality, speed, resume and preview thumbnails.
-- [ ] **P-06 Home screen:** continue watching, next up, recently added, recommendations and search across all media.
-- [ ] **P-07 Collections, playlists, watchlist, ratings and multiple versions** of a title.
-- [ ] **P-08 Skip intro and credits.**
-- [ ] **P-09 Offline downloads** to phones and tablets, with optional smaller copies.
+- [x] **P-06 Home screen:** continue watching, next up, recently added, recommendations and search across all media.
+- [x] **P-07 Collections, playlists, watchlist, ratings and multiple versions** of a title.
+- [x] **P-08 Skip intro and credits.**
+- [x] **P-09 Offline downloads** to phones and tablets, with optional smaller copies.
 - [ ] **P-10 Watch together, casting (Chromecast, AirPlay) and DLNA.**
-- [ ] **P-11 Trailers, extras and theme music.**
+- [x] **P-11 Trailers, extras and theme music.**
 - [ ] **P-12 Parental controls** using age ratings and labels.
-- [ ] **P-13 Statistics:** who is watching, history and bandwidth, like Tautulli.
-- [ ] **P-14 Plex parity checklist.** List every feature on the Plex plans page and mark it done, planned or not wanted. The page's comparison table could not be read automatically, so check it by hand.
+- [x] **P-13 Statistics:** who is watching, history and bandwidth, like Tautulli.
+- [x] **P-14 Plex parity checklist.** List every feature on the Plex plans page and mark it done, planned or not wanted. The page's comparison table could not be read automatically, so check it by hand.
 
 ### Domain and connected computers
 

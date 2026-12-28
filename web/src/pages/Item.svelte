@@ -1,9 +1,11 @@
 <script lang="ts">
   import Card from '../components/Card.svelte'
   import { api, get, message, type ItemDetail } from '../lib/api'
+  import { isOn } from '../lib/app.svelte'
   import { bytes, duration, language } from '../lib/format'
   import { download, inApp } from '../lib/native'
   import type { Params } from '../lib/router.svelte'
+  import Actions from '../modules/watching/Actions.svelte'
 
   let { params }: { params: Params } = $props()
   let item = $state<ItemDetail | null>(null)
@@ -35,6 +37,7 @@
         {#if item.playable && inApp}<button onclick={() => download(item!.id)}>Download</button>{/if}
         <button onclick={() => mark(!watched)}>{watched ? 'Mark as not watched' : 'Mark as watched'}</button>
       </div>
+      {#if isOn('watching')}{#key item.id}<Actions {item} />{/key}{/if}
       {#if item.overview}<p class="overview">{item.overview}</p>{/if}
       {#each item.files as f (f.id)}
         <p class="muted break small">
