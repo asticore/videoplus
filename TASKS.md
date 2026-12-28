@@ -49,7 +49,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
 - [ ] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
 - [x] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
-- [ ] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
+- [x] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
 
 ### Library and playback (Plex features)
 
