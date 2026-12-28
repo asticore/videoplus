@@ -34,12 +34,14 @@ jobs:
             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/videoplus
           done
 
-  # macOS minutes cost ten times as much, so pull requests only test Windows.
+  # macOS is switched off until the Mac app is picked up again (I-03 in TASKS.md).
+  # Then add macos-latest back to the list for pushes. macOS minutes cost ten
+  # times as much, so keep it off pull requests.
   other:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest", "macos-latest", "ubuntu-24.04-arm"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest", "ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

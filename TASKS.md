@@ -25,7 +25,7 @@ Steps that need the owner: real devices, accounts and keys.
 - [ ] **Android signing key** (once, before the next release): run `brew install gh openssl`, `gh auth login`, then `android/make-key.sh`; back up `~/videoplus-android-key`. Uninstall the test-key app once before installing the next release.
 - [ ] **Try the Android app on a real phone:** install the APK from a release, then sign in, play, download and play offline.
 - [ ] **Try real movie and show lookups:** add your TMDB and TheTVDB keys, scan a folder, and check the matches, names, and the poster.jpg, fanart.jpg and .nfo files written next to them.
-- [ ] **Try the desktop apps:** install on a real Mac and a real Windows PC; check the window opens, video plays full screen, and on the Mac that Use another server connects.
+- [ ] **Try the desktop apps:** install on a real Windows PC (and a real Mac once I-03 resumes); check the window opens, video plays full screen, and on the Mac that Use another server connects.
 - [ ] **Try search and downloads live:** add a real indexer and download client, grab one movie and one episode, and check they are renamed and moved into the right folders.
 - [ ] **Try a real Synology:** install the `.spk`, give `videoplus` access to a shared folder, scan and play (I-05).
 - [ ] **Try graphics-card conversion:** on a machine with Intel, NVIDIA, AMD or Apple graphics, play a file that needs converting, including an HDR one (P-04).
@@ -53,7 +53,7 @@ Steps that need the owner: real devices, accounts and keys.
 
 - [x] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
 - [x] **I-02 Windows installer** that runs as a service, with a tray icon.
-- [ ] **I-03 macOS app**, signed and notarised, for Apple silicon and Intel.
+- [ ] **I-03 macOS app**, signed and notarised, for Apple silicon and Intel. *On hold since 28 December 2026:* no Mac build or test runs, and releases have no `.dmg`. To resume, turn the Mac jobs back on in `.github/workflows/release.yml` and `ci.yml`.
 - [x] **I-04 Linux packages:** `.deb`, `.rpm`, a plain archive and a systemd service.
 - [ ] **I-08 Desktop app for Mac and Windows** that opens in its own window. *Done when:* the live test under "To do by hand" passes.
 - [ ] **I-05 Synology package (`.spk`) for DSM 7.** It must run as a non-root package user. DSM 7 warns on any package that is not from Synology, so document that step.

@@ -64,7 +64,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/release, retention-days: 7 }
 
+  # Switched off until the Mac app is picked up again (I-03 in TASKS.md).
+  # Then remove this "if" and put macos back in the "needs" of the release job.
   macos:
+    if: false
     needs: linux
     runs-on: macos-latest
     env:
@@ -123,7 +126,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [linux, windows, macos, docker, android]
+    needs: [linux, windows, docker, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
