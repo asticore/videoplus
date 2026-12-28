@@ -11,6 +11,8 @@ export default {
     { path: '/arr/calendar', load: () => import('./Calendar.svelte') },
     { path: '/arr/wanted', load: () => import('./Wanted.svelte') },
     { path: '/arr/history', load: () => import('./History.svelte') },
+    { path: '/arr/requests', load: () => import('./Requests.svelte') },
+    { path: '/arr/sort', load: () => import('./Sort.svelte') },
   ],
   // fixAt in types.ts depends on this order.
   settings: [
@@ -19,5 +21,9 @@ export default {
     { label: 'Quality', load: () => import('./Quality.svelte') },
     { label: 'Downloads and imports', load: () => import('./Imports.svelte') },
     { label: 'Download notices', load: () => import('./Notices.svelte') },
+    { label: 'Import lists', load: () => import('./Lists.svelte') },
+    { label: 'Cleanup rules', load: () => import('./Cleanup.svelte') },
+    { label: 'Subtitles', load: () => import('./Subtitles.svelte') },
+    { label: 'Move from another app', load: () => import('./Move.svelte') },
   ],
 } satisfies WebModule
