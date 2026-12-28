@@ -46,7 +46,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [x] **A-01 Local accounts** with admin, member, child and guest roles.
 - [x] **A-02 Easy sign-in:** passkeys, QR or short-code sign-in for TVs, and PIN switching between profiles.
 - [x] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
-- [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
+- [x] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
 - [x] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
 - [x] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
 - [x] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
