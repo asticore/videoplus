@@ -264,6 +264,16 @@ func (s *service) apply(ctx context.Context, p provider, t title, ref string, re
 	if err != nil {
 		return err
 	}
+	conf, err := s.config(ctx)
+	if err != nil {
+		return err
+	}
+	old := map[string][]byte{} // the pictures from the last match, if any
+	for _, kind := range []string{"poster", "backdrop"} {
+		if raw, err := os.ReadFile(filepath.Join(s.images, fmt.Sprintf("%d-%s.jpg", t.id, kind))); err == nil {
+			old[kind] = raw
+		}
+	}
 	if err := s.download(ctx, t.id, "poster", d.Poster); err != nil {
 		return err
 	}
@@ -272,6 +282,11 @@ func (s *service) apply(ctx context.Context, p provider, t title, ref string, re
 	}
 	if t.tv {
 		if err := s.applyEpisodes(ctx, p, t.id, ref, replace); err != nil {
+			return err
+		}
+	}
+	if !conf.NoFolders {
+		if err := s.saveToFolders(ctx, t, old); err != nil {
 			return err
 		}
 	}
