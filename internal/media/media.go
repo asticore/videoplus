@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/asticore/videoplus/internal/config"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,14 +45,11 @@ func find(set, name string) (string, error) {
 	if set != "" {
 		return set, nil
 	}
+	if p, ok := config.Beside(name); ok {
+		return p, nil
+	}
 	if runtime.GOOS == "windows" {
 		name += ".exe"
-	}
-	if exe, err := os.Executable(); err == nil {
-		p := filepath.Join(filepath.Dir(exe), name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p, nil
-		}
 	}
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
