@@ -205,7 +205,7 @@ func (s *Service) grab(ctx context.Context, t Title, c *Candidate, manual bool) 
 
 // unitsBare reads units without files, for use inside a transaction.
 func (s *Service) unitsBare(ctx context.Context, q db.Querier, title int64) ([]Unit, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, title_id, season, number, absolute, title, released, runtime, monitored, file_id FROM arr_units WHERE title_id = ? ORDER BY season, number`, title)
+	rows, err := q.QueryContext(ctx, `SELECT id, title_id, season, number, absolute, title, released, runtime, extra, monitored, file_id FROM arr_units WHERE title_id = ? ORDER BY season, number`, title)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +213,11 @@ func (s *Service) unitsBare(ctx context.Context, q db.Querier, title int64) ([]U
 	out := []Unit{}
 	for rows.Next() {
 		var u Unit
-		if err := rows.Scan(&u.ID, &u.TitleID, &u.Season, &u.Number, &u.Absolute, &u.Title, &u.Released, &u.Runtime, &u.Monitored, &u.FileID); err != nil {
+		var extra string
+		if err := rows.Scan(&u.ID, &u.TitleID, &u.Season, &u.Number, &u.Absolute, &u.Title, &u.Released, &u.Runtime, &extra, &u.Monitored, &u.FileID); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(extra), &u.Extra); err != nil {
 			return nil, err
 		}
 		out = append(out, u)
