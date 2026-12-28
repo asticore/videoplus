@@ -281,9 +281,16 @@ class MainActivity : ComponentActivity() {
     private inner class Rows : BaseAdapter() {
         var items = emptyList<Download>()
 
+        private var shown = emptyList<String>()
+
+        // Redrawing throws away a tap in progress, so only when something on the rows has changed.
         fun refresh() {
-            items = Downloads.all()
-            ui.empty.isVisible = items.isEmpty()
+            val all = Downloads.all()
+            val now = all.map { "${it.key}|${Downloads.state(it).text}" }
+            ui.empty.isVisible = all.isEmpty()
+            if (now == shown) return
+            items = all
+            shown = now
             notifyDataSetChanged()
         }
 
