@@ -56,7 +56,7 @@ It runs as user 1000, so `config` must belong to that user. Add `--user` to chan
 ## Updating
 Open Settings, Updates. Video Plus downloads the newest version, checks it, backs up your data, and starts again. The installed program stays as it is: the new one is kept in the data folder, so no administrator password is needed on any system. If the new version does not start, the one before comes back by itself. You can also go back one version from the same page.
 
-While the repository is private, the page needs a GitHub access token. On GitHub, open Settings, Developer settings, Fine-grained tokens. Make one for this repository only, with read access to Contents, and paste it on the page. Anyone who has a backup of your data has the token too.
+No GitHub access token is needed, because the releases are public. The page has a field for one in case you point it at private releases. Anyone who has a backup of your data has a saved token too.
 
 An update changes Video Plus itself. It does not change FFmpeg, the tray icon, the menu bar app or the Android app: run the new installer now and then for those. Installing a newer version that way replaces what was downloaded. Computers that joined your server are updated with their installers.
 

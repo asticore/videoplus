@@ -49,6 +49,8 @@ class WatchTest {
         // Goes on from there.
         label("Resume")
         find(By.text("Download")).click()
+        // Off Wi-Fi the app asks before downloading.
+        device.wait(Until.findObject(By.res("android:id/button1")), 5_000)?.click()
         find(By.text("Downloads")).click()
         find(By.textContains("Ready to watch"))
         shot("downloads")
