@@ -53,6 +53,8 @@ type User struct {
 	// AllLibraries is always true for admins.
 	AllLibraries bool    `json:"allLibraries"`
 	Libraries    []int64 `json:"libraries"`
+	// TwoFactor means that signing in also needs a code.
+	TwoFactor bool `json:"twoFactor"`
 
 	sessionID int64
 }
@@ -171,6 +173,9 @@ func (s *Service) user(ctx context.Context, id int64) (User, error) {
 	}
 	if u.Admin() {
 		u.AllLibraries = true
+	}
+	if u.TwoFactor, err = s.hasTOTP(ctx, id); err != nil {
+		return u, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT library_id FROM user_libraries WHERE user_id = ? ORDER BY library_id`, id)
 	if err != nil {

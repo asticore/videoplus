@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"database/sql"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -17,6 +18,8 @@ type Credentials struct {
 	Name     string `json:"name"`
 	Password string `json:"password"`
 	Device   string `json:"device"`
+	// Code is the two-step sign-in code, for accounts that have it on.
+	Code string `json:"code"`
 	// SetupCode is only needed for first-time setup from outside the local network.
 	SetupCode string `json:"setupCode"`
 }
@@ -73,6 +76,12 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "PUT", Path: "/api/me/password", Access: httpx.User, Summary: "Change your password and sign out other devices", Req: PasswordChange{}, Handle: s.handlePassword},
 		{Method: "GET", Path: "/api/me/sessions", Access: httpx.User, Summary: "Devices signed in to your account", Resp: []Session{}, Handle: s.handleSessions},
 		{Method: "DELETE", Path: "/api/me/sessions/{id}", Access: httpx.User, Summary: "Sign out one of your devices", Handle: s.handleDeleteSession},
+		{Method: "DELETE", Path: "/api/me/sessions", Access: httpx.User, Summary: "Sign out all your other devices", Handle: s.handleDeleteOtherSessions},
+		{Method: "POST", Path: "/api/me/totp", Access: httpx.User, Summary: "Start setting up two-step sign-in", Req: PasswordConfirm{}, Resp: TOTPSetup{}, Handle: s.handleStartTOTP},
+		{Method: "POST", Path: "/api/me/totp/confirm", Access: httpx.User, Summary: "Turn on two-step sign-in with a first code", Req: CodeInput{}, Resp: Recovery{}, Handle: s.handleConfirmTOTP},
+		{Method: "POST", Path: "/api/me/totp/off", Access: httpx.User, Summary: "Turn off two-step sign-in", Req: PasswordConfirm{}, Handle: s.handleStopTOTP},
+		{Method: "DELETE", Path: "/api/users/{id}/totp", Access: httpx.Admin, Summary: "Turn off someone's two-step sign-in", Handle: s.handleResetTOTP},
+		{Method: "GET", Path: "/api/audit", Access: httpx.Admin, Summary: "Sign-ins and account changes, newest first. Query: before", Resp: []AuditEntry{}, Handle: s.handleAudit},
 		{Method: "GET", Path: "/api/me/keys", Access: httpx.User, Summary: "Your API keys", Resp: []APIKey{}, Handle: s.handleKeys},
 		{Method: "POST", Path: "/api/me/keys", Access: httpx.User, Summary: "Create an API key", Req: KeyInput{}, Resp: APIKey{}, Handle: s.handleCreateKey},
 		{Method: "DELETE", Path: "/api/me/keys/{id}", Access: httpx.User, Summary: "Delete an API key", Handle: s.handleDeleteKey},
@@ -93,6 +102,7 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		s.Audit(r, u.Name, "Set up Video Plus", "")
 		return s.signIn(w, r, u, in.Device)
 	})
 }
@@ -131,14 +141,47 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) error {
 	if s.blocked(byIP) || s.blocked(byName) {
 		return httpx.TooMany("Too many failed attempts. Wait 15 minutes and try again.")
 	}
-	u, err := s.login(r.Context(), in.Name, in.Password)
+	u, err := s.signInUser(r.Context(), in.Name, in.Password, in.Code)
 	if err != nil {
-		s.fail(byIP)
-		s.fail(byName)
+		var e *httpx.Error
+		if errors.As(err, &e) && e.Code != codeRequired {
+			s.fail(byIP)
+			s.fail(byName)
+			s.Audit(r, strings.TrimSpace(in.Name), "Failed to sign in", "")
+		}
 		return err
 	}
+	s.Audit(r, u.Name, "Signed in", in.Device)
 	return s.signIn(w, r, u, in.Device)
 }
+
+const codeRequired = "code_required"
+
+// signInUser checks the password and, when two-step sign-in is on, the code.
+// Apps that only have a password box can put the code right after the password.
+func (s *Service) signInUser(ctx context.Context, name, password, code string) (User, error) {
+	u, err := s.login(ctx, name, password)
+	if err != nil && code == "" && len(password) > 6 && allDigits(password[len(password)-6:]) {
+		var id int64
+		if s.db.QueryRowContext(ctx, `SELECT user_id FROM totp JOIN users ON users.id = user_id WHERE name = ? AND enabled = 1`, strings.TrimSpace(name)).Scan(&id) == nil {
+			code = password[len(password)-6:]
+			u, err = s.login(ctx, name, password[:len(password)-6])
+		}
+	}
+	if err != nil || !u.TwoFactor {
+		return u, err
+	}
+	if code == "" {
+		return User{}, &httpx.Error{Status: http.StatusUnauthorized, Code: codeRequired, Message: "Enter the code from your authenticator app."}
+	}
+	ok, err := s.useCode(ctx, u.ID, code)
+	if err == nil && !ok {
+		err = httpx.Unauthorized("That code is not right.")
+	}
+	return u, err
+}
+
+func allDigits(v string) bool { return strings.Trim(v, "0123456789") == "" }
 
 func (s *Service) signIn(w http.ResponseWriter, r *http.Request, u User, device string) error {
 	if device == "" {
@@ -196,6 +239,16 @@ func (s *Service) handlePassword(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.Audit(r, u.Name, "Changed their password", "")
+	return httpx.NoContent(w)
+}
+
+func (s *Service) handleDeleteOtherSessions(w http.ResponseWriter, r *http.Request) error {
+	u := From(r.Context())
+	if _, err := s.db.ExecContext(r.Context(), `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, u.ID, u.sessionID); err != nil {
+		return err
+	}
+	s.Audit(r, u.Name, "Signed out their other devices", "")
 	return httpx.NoContent(w)
 }
 
@@ -278,6 +331,7 @@ func (s *Service) handleCreateKey(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
+	s.Audit(r, From(r.Context()).Name, "Created an API key", k.Name)
 	return httpx.Created(w, k)
 }
 
@@ -318,6 +372,7 @@ func (s *Service) handleCreateUser(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	s.Audit(r, From(r.Context()).Name, "Added an account", u.Name)
 	return httpx.Created(w, u)
 }
 
@@ -396,6 +451,7 @@ func (s *Service) handleUpdateUser(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	s.Audit(r, From(ctx).Name, "Changed an account", u.Name+" ("+string(u.Role)+")")
 	return httpx.JSON(w, u)
 }
 
@@ -405,6 +461,12 @@ func (s *Service) handleDeleteUser(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	ctx := r.Context()
+	gone, err := s.user(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return httpx.NotFound("That account was not found.")
+	} else if err != nil {
+		return err
+	}
 	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
 		if err != nil {
@@ -418,6 +480,7 @@ func (s *Service) handleDeleteUser(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	s.Audit(r, From(ctx).Name, "Deleted an account", gone.Name)
 	return httpx.NoContent(w)
 }
 
