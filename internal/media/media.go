@@ -169,7 +169,17 @@ func (t *Tools) Encoder(ctx context.Context) H264 {
 		}
 		try, cancel := context.WithTimeout(ctx, 10*time.Second)
 		args := append(slices.Clone(e.Input), "-f", "lavfi", "-i", "color=black:s=640x360:r=25:d=0.4", "-vf", e.Filter, "-c:v", e.Encoder)
-		err := t.Run(try, append(append(args, e.Output...), "-b:v", "1M", "-f", "null", "-")...)
+		// Waited for from here: a driver that hangs can leave an FFmpeg that
+		// cannot be killed, and waiting for it would never end.
+		done := make(chan error, 1)
+		args = append(append(args, e.Output...), "-b:v", "1M", "-f", "null", "-")
+		go func() { done <- t.Run(try, args...) }()
+		var err error
+		select {
+		case err = <-done:
+		case <-try.Done():
+			err = try.Err()
+		}
 		cancel()
 		if ctx.Err() != nil {
 			return Software // stopped early, so nothing was learned

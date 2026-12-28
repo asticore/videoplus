@@ -47,7 +47,12 @@ codesign --verify --deep --strict "$work/dmg/Video Plus.app"
 
 ln -s /Applications "$work/dmg/Applications"
 dmg="$out/videoplus-$version-macos.dmg"
-hdiutil create -quiet -ov -volname "Video Plus" -srcfolder "$work/dmg" -format UDZO "$dmg"
+# A busy Mac sometimes answers "Resource busy", so try again before giving up.
+for try in 1 2 3; do
+  hdiutil create -ov -volname "Video Plus" -srcfolder "$work/dmg" -format UDZO "$dmg" && break
+  [[ $try == 3 ]] && exit 1
+  sleep 10
+done
 if [[ -n ${NOTARY_KEY:-} ]]; then
   "${sign[@]}" "$dmg"
   xcrun notarytool submit "$dmg" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
