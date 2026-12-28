@@ -11,6 +11,12 @@
   let busy = $state('')
   $effect(() => onUpdate(({ type, data }) => { if (type === 'photos.progress') busy = progress(data) }))
 
+  // On a phone the current tab can be out of sight.
+  function showCurrent(nav: HTMLElement) {
+    const tab = nav.querySelector<HTMLElement>('[aria-current]')
+    if (tab) nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - 40
+  }
+
   function search(e: SubmitEvent) {
     e.preventDefault()
     if (term.trim()) go('/photos/search?q=' + encodeURIComponent(term.trim()))
@@ -18,7 +24,7 @@
 </script>
 
 <div class="tabs">
-  <nav aria-label="Photos">
+  <nav aria-label="Photos" {@attach showCurrent}>
     {#each tabs as [href, name] (href)}<a {href} aria-current={location.path === href || (href === '/photos/albums' && location.path.startsWith(href)) ? 'page' : undefined}>{name}</a>{/each}
   </nav>
   <form role="search" onsubmit={search}>

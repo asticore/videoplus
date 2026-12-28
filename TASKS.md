@@ -128,17 +128,17 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 ## Phase 4: Photos
 
-- [ ] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
-- [ ] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
-- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone.
-- [ ] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
-- [ ] **H-05 Plain-language search**, such as "dog on a beach".
-- [ ] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.
-- [ ] **H-07 Personal and shared spaces per account**, with partner sharing and shared albums.
-- [ ] **H-08 Albums:** manual, automatic by rule, memories, and upload request links.
-- [ ] **H-09 Find duplicates and similar shots,** with review before deleting.
-- [ ] **H-10 Import** from Synology Photos, Google Takeout, iCloud exports and Immich.
-- [ ] **H-11 Private map tiles.** Choose a map source that allows this use, and offer an offline option so photo locations are not sent to a third party.
+- [x] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
+- [x] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
+- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone. Done so far: backup over WebDAV with apps such as PhotoSync, and backup in the web page, which says what is safe to delete. Still to do: background backup and freeing up space inside our own phone app.
+- [x] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
+- [x] **H-05 Plain-language search**, such as "dog on a beach".
+- [x] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.
+- [x] **H-07 Personal and shared spaces per account**, with partner sharing and shared albums.
+- [x] **H-08 Albums:** manual, automatic by rule, memories, and upload request links.
+- [x] **H-09 Find duplicates and similar shots,** with review before deleting.
+- [x] **H-10 Import** from Synology Photos, Google Takeout, iCloud exports and Immich.
+- [x] **H-11 Private map tiles.** Choose a map source that allows this use, and offer an offline option so photo locations are not sent to a third party.
 
 ## Phase 5: Conversion and compression (Tdarr features)
 
