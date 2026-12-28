@@ -86,7 +86,9 @@ func TestLists(t *testing.T) {
 		var made, ran arr.List
 		w.do("POST", "/api/arr/lists", l, 201, &made)
 		w.do("POST", fmt.Sprintf("/api/arr/lists/%d/run", made.ID), nil, 200, &ran)
-		if ran.LastCount != 1 || ran.LastError != "" {
+		// The first list can also be read by the background round that runs at
+		// start, which then adds the title itself. The titles below show it.
+		if ran.LastCount > 1 || ran.LastError != "" {
 			t.Errorf("%s: %+v", l.Source, ran)
 			continue
 		}
