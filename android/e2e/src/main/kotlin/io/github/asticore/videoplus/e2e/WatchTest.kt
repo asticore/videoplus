@@ -115,6 +115,7 @@ class WatchTest {
         val end = System.currentTimeMillis() + wait
         var last = "nothing"
         while (System.currentTimeMillis() < end) {
+            closeOtherAppsDialog()
             val text = try { device.findObject(By.text(clock))?.text } catch (_: Exception) { null }
             if (text == null) { device.click(device.displayWidth / 2, device.displayHeight / 2); Thread.sleep(700); continue }
             last = text
@@ -136,13 +137,24 @@ class WatchTest {
                 // The controls hid just as it was found.
             }
             if (System.currentTimeMillis() > end) throw failure("no forward button")
+            closeOtherAppsDialog()
             device.click(device.displayWidth / 2, device.displayHeight / 2)
         }
     }
 
+    /** A slow emulator puts "isn't responding" over the screen for its own apps. Ours is left to fail the test. */
+    private fun closeOtherAppsDialog() {
+        val close = device.findObject(By.res("android:id/aerr_close")) ?: return
+        if (device.findObject(By.textStartsWith("Video Plus isn")) == null) close.click()
+    }
+
     private fun find(what: BySelector): UiObject2 {
-        val found = device.wait(Until.findObject(what), wait)
-        return found ?: throw failure("not on screen: $what")
+        val end = System.currentTimeMillis() + wait
+        while (System.currentTimeMillis() < end) {
+            device.wait(Until.findObject(what), 3_000)?.let { return it }
+            closeOtherAppsDialog()
+        }
+        throw failure("not on screen: $what")
     }
 
     /**
@@ -152,6 +164,7 @@ class WatchTest {
     private fun label(words: String): UiObject2 {
         val end = System.currentTimeMillis() + wait
         while (System.currentTimeMillis() < end) {
+            closeOtherAppsDialog()
             (device.findObject(By.text(words)) ?: device.findObject(By.desc(words)))?.let { return it }
             Thread.sleep(300)
         }
