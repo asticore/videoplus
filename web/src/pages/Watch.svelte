@@ -33,6 +33,12 @@
   let saved = 0
   const total = $derived((play?.durationMs || 0) / 1000)
   const offset = $derived((play?.startMs ?? 0) / 1000)
+  // Where playback jumps to from inside a chapter titled "Adverts".
+  const advertsEnd = $derived.by(() => {
+    const list = play?.chapters ?? []
+    const i = list.filter((c) => c.startMs <= at * 1000).length - 1
+    return list[i]?.title === 'Adverts' && list[i + 1] ? list[i + 1].startMs / 1000 : null
+  })
 
   /** Opens the stream at a time in seconds. */
   async function open(from: number) {
@@ -231,6 +237,7 @@
       <button onclick={() => seek(at + 10)} aria-label="Forward 10 seconds">+10</button>
       <span class="time">{clock(dragging ?? at)} / {clock(total)}</span>
       <span class="gap"></span>
+      {#if advertsEnd !== null}<button class="primary" onclick={() => seek(advertsEnd)}>Skip adverts</button>{/if}
       {#if next}<button onclick={() => go(`/watch/${next}`, true)}>Next</button>{/if}
       <label class="volume"><span class="sr">Volume</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} style:--done="{volume * 100}%" /></label>
       <button onclick={() => (menu = !menu)} aria-expanded={menu}>Options</button>

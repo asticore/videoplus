@@ -160,7 +160,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **L-03 Channel editor:** groups, order, logos, numbers, hiding and merging duplicates with fallback.
 - [x] **L-04 Share lists.** Share a curated channel list with other users by link or subscription. Remove private logins from shared lists by default.
 - [x] **L-05 Live player** with fast channel changes, pause, rewind and catch-up.
-- [ ] **L-06 Recording:** one-off and series, with optional ad skipping.
+- [x] **L-06 Recording:** one-off and series, with optional ad skipping.
 - [x] **L-07 Connection limits** per source and a dead channel check.
 - [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players.
 - [ ] **L-09 Aerial tuners** through HDHomeRun.
