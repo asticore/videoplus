@@ -61,7 +61,7 @@ Steps that need the owner: real devices, accounts and keys.
 
 ### Library and playback (Plex features)
 
-- [ ] **P-01 Scan and match** movies and TV, watch folders for changes, and allow manual fixes.
+- [x] **P-01 Scan and match** movies and TV, watch folders for changes, and allow manual fixes.
 - [x] **P-02 Metadata providers:** TMDB and TheTVDB with the attribution each requires, local NFO files and artwork.
 - [x] **P-03 Streaming engine:** direct play first, then remux, then transcode with FFmpeg.
 - [ ] **P-04 Hardware transcoding:** Intel, NVIDIA, AMD, Apple and Synology models that support it, with HDR to SDR tone mapping.
@@ -208,9 +208,9 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 ## Phase 8: Polish and launch
 
 - [x] **Z-01 Backup and restore** of the whole app in one file.
-- [ ] **Z-02 Health page** that explains each problem and offers a fix.
+- [x] **Z-02 Health page** that explains each problem and offers a fix.
 - [ ] **Z-03 Plugins** for extra metadata sources, indexers and notifications.
 - [ ] **Z-04 Accessibility and translations.**
 - [ ] **Z-05 Large library test:** 100,000 items and 500,000 photos within the F-02 limits.
-- [ ] **Z-06 Security review** before the first public release.
-- [ ] **Z-07 User guide** with an install page for each platform and "coming from Plex or Sonarr" guides.
+- [x] **Z-06 Security review** before the first public release.
+- [x] **Z-07 User guide** with an install page for each platform and "coming from Plex or Sonarr" guides.
