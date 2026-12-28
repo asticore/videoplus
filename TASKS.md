@@ -120,7 +120,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 - [ ] **M-01 Jellyfin-compatible API** so apps such as Swiftfin, Findroid and Infuse can play from the server before our own apps exist. *Done when:* each supported app passes a sign-in, browse, play and resume test.
 - [ ] **M-02 iPhone and iPad app:** browse, play, offline downloads, photo backup and server management.
-- [ ] **M-03 Android app** with the same features. *So far:* connect, sign in, browse, manage the server, play, and download to watch offline, installed from an APK on each release. Photo backup is still to come.
+- [ ] **M-03 Android app** with the same features. *So far:* connect, sign in, browse, manage the server, play, and download to watch offline, installed from an APK on each release. It backs up photos in the background and frees up their space.
 - [ ] **M-04 TV apps:** Android TV and Google TV first, then Apple TV, then Samsung, LG and Roku.
 - [x] **M-05 Installable web app** with notifications.
 - [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
@@ -130,7 +130,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 - [x] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
 - [x] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
-- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone. Done so far: backup over WebDAV with apps such as PhotoSync, and backup in the web page, which says what is safe to delete. Still to do: background backup and freeing up space inside our own phone app.
+- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone. Backup from the Android app, over WebDAV with apps such as PhotoSync, and in the web page. The iPhone app (M-02) is still to come.
 - [x] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
 - [x] **H-05 Plain-language search**, such as "dog on a beach".
 - [x] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.

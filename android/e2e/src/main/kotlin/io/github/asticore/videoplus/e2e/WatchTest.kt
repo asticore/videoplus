@@ -57,8 +57,8 @@ class WatchTest {
         device.pressBack()
         // Once for the Home tab, and again for its front page. The back button is no use here: the movie
         // page reloads after a video, and going back while it loads does nothing.
-        homeTab()
-        homeTab()
+        tab("Home")
+        tab("Home")
 
         // Has to be converted, and going far ahead starts a new conversion.
         open("Convert")
@@ -68,12 +68,34 @@ class WatchTest {
         plays("converted-later", 300)
         device.pressBack()
         label("Resume")
+
+        backUp()
     }
 
-    /** The app's own Home tab. The web page has a "Home" link too, but the tab bar is at the bottom. */
-    private fun homeTab() {
-        find(By.text("Home"))
-        device.findObjects(By.text("Home")).maxByOrNull { it.visibleBounds.top }!!.click()
+    /** Backs up the photo that e2e.sh put on the phone, then frees its space. */
+    private fun backUp() {
+        tab("Server")
+        find(By.text("Photo backup")).click()
+        find(By.text("Only on Wi-Fi")).click()
+        find(By.text("Back up this phone")).click()
+        find(By.textContains("1 of 1 are on your server"))
+        shot("backup")
+        device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+        find(By.text("Free up space")).click()
+        find(By.text("Remove from this phone?"))
+        find(By.res("android:id/button1")).click()
+        // Android's own question.
+        find(By.text("Allow")).click()
+        find(By.textContains("Removed from this phone"))
+        shot("freed")
+        val left = device.executeShellCommand("ls /sdcard/DCIM/Camera")
+        if ("e2e-photo" in left) throw failure("the photo is still on the phone")
+    }
+
+    /** One of the app's own tabs. The web page can have the same words, but the tab bar is at the bottom. */
+    private fun tab(name: String) {
+        find(By.text(name))
+        device.findObjects(By.text(name)).maxByOrNull { it.visibleBounds.top }!!.click()
     }
 
     private fun open(title: String) {

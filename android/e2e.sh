@@ -8,6 +8,7 @@ trap 'kill ${pid:-} 2>/dev/null || true; rm -rf "$work"' EXIT
 mkdir "$work/media"
 video=(-f lavfi -i "testsrc=s=640x360:r=24:d=600" -f lavfi -i "sine=d=600")
 ffmpeg -v error "${video[@]}" -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a aac "$work/media/Direct (2020).mkv"
+ffmpeg -v error -f lavfi -i "testsrc=s=640x480" -frames:v 1 "$work/e2e-photo.jpg"
 # A phone cannot play FFV1, so the server has to convert this one.
 ffmpeg -v error "${video[@]}" -c:v ffv1 -pix_fmt yuv420p -c:a ac3 "$work/media/Convert (2021).mkv"
 printf '1\n00:00:01,000 --> 00:09:59,000\nA subtitle\n' | tee "$work/media/Direct (2020).en.default.srt" >"$work/media/Convert (2021).en.default.srt"
@@ -30,13 +31,22 @@ shots=e2e/build/screenshots
 "$adb" install -r app/build/outputs/apk/release/app-release.apk
 "$adb" install -r e2e/build/outputs/apk/release/e2e-release.apk
 "$adb" shell "svc power stayon true; input keyevent WAKEUP; wm dismiss-keyguard; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed"
+# A photo for the backup to find. The permissions are what the app would ask for.
+for p in READ_MEDIA_IMAGES READ_MEDIA_VIDEO ACCESS_MEDIA_LOCATION POST_NOTIFICATIONS; do "$adb" shell pm grant io.github.asticore.videoplus "android.permission.$p"; done
+"$adb" shell "mkdir -p /sdcard/DCIM/Camera"
+"$adb" push -q "$work/e2e-photo.jpg" /sdcard/DCIM/Camera/
+"$adb" shell content call --uri content://media --method scan_file --arg /storage/emulated/0/DCIM/Camera/e2e-photo.jpg >/dev/null
 "$adb" logcat -c
 "$adb" shell "rm -rf /data/local/tmp/videoplus && mkdir /data/local/tmp/videoplus"
 # Any arguments are passed on, such as -e wait 300 for a slow emulator.
 "$adb" shell am instrument -w "$@" "$test/androidx.test.runner.AndroidJUnitRunner" | tee "$work/result"
 rm -rf "$shots" && mkdir -p "$shots"
 "$adb" pull -q /data/local/tmp/videoplus/. "$shots" || true
-grep -q '^OK (' "$work/result" && exit
+# The server must hold the photo that the phone then removed.
+if grep -q '^OK (' "$work/result"; then
+  [ -n "$(find "$work/data" -name 'e2e-photo*.jpg')" ] && exit
+  echo "the backed up photo is not on the server"
+fi
 echo "--- crashes"; "$adb" logcat -d -b crash | tail -40
 echo "--- player and page"; "$adb" logcat -d | grep -E 'ExoPlayer|chromium|VideoPlus' | tail -40 || true
 echo "--- server"; tail -30 "$work/log"

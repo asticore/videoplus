@@ -58,4 +58,26 @@
     <string name="file_gone">The downloaded file is no longer on this phone.</string>
     <string name="no_server">Could not reach the server.</string>
     <string name="server_answered">The server answered %1$d.</string>
+    <string name="backup_title">Photo backup</string>
+    <string name="backup_help">Copies the photos on this phone to your own space on the server, also when the app is closed. Sign in under Home first.</string>
+    <string name="backup_on">Back up this phone</string>
+    <string name="backup_wifi">Only on Wi-Fi</string>
+    <string name="backup_videos">Include videos</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_running">Backing up photos</string>
+    <string name="backup_checking">Checking with your server…</string>
+    <string name="backup_sending">Sending %1$s</string>
+    <string name="backup_done">%1$d of %2$d are on your server. %3$d sent this time.</string>
+    <string name="backup_some_failed">%1$d of %2$d are on your server. Some could not be sent: %3$s</string>
+    <string name="backup_changed">%1$s changed while it was being sent. It will be tried again.</string>
+    <string name="backup_no_permission">Allow access to all your photos and videos, and to where they were taken, in Android\'s settings for Video Plus.</string>
+    <string name="backup_other_account">Backup was turned on for a different account or server. Sign in as that person, or turn backup off and on again.</string>
+    <string name="backup_sign_in">Sign in under Home first.</string>
+    <string name="free_help">Remove photos and videos from this phone that are safely on your server. Android asks before anything is deleted.</string>
+    <string name="free_space">Free up space</string>
+    <string name="free_title">Remove from this phone?</string>
+    <string name="free_confirm">%1$d files, %2$s, are on your server. Removing them here leaves those copies in place.</string>
+    <string name="freed">Removed from this phone. They are still on your server.</string>
+    <string name="nothing_removed">Nothing was removed.</string>
+    <string name="nothing_to_free">There is nothing on this phone that can be removed safely.</string>
 </resources>
