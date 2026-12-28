@@ -78,6 +78,30 @@ export type Settings = {
   stalledHours: number; naming: Record<string, Naming>; sizes: Record<string, { min: number; max: number }>; tmdb: string; region: string
 }
 
+// Requests (Requests.svelte and RequestLimits.svelte)
+export type Discovered = Info & { kind: string; state: string; itemId: number }
+export type DiscoverPage = { titles: Discovered[]; pages: number }
+export type SeasonState = { number: number; units: number; have: number; coming: boolean }
+export type DiscoverDetail = Discovered & { seasons: SeasonState[] }
+export type RequestLimit = { allowed: boolean; auto: boolean; limits: Record<string, number> }
+export type PersonLimit = { userId: number; name: string; role: string; own: boolean; limit: RequestLimit | null }
+export type RequestSettings = { general: RequestLimit; people: PersonLimit[] }
+export type RequestHome = { kinds: Kind[]; limit: RequestLimit; left: Record<string, number>; discover: boolean }
+export type TitleRequest = {
+  id: number; userId: number; user: string; kind: string; info: Info; seasons: number[]; status: string; answer: string
+  titleId: number | null; createdAt: number; units: number; have: number; itemId: number
+}
+
+// Sorting (Sort.svelte)
+export type SortRow = { source: string; target: string; kind: string; label: string; size: number; problem: string; sure: boolean }
+export type SortPlan = { id: string; how: string; rows: SortRow[] }
+export type SortBatch = { id: number; files: number; undone: boolean }
+
+// Subtitles of a title (TitleSubtitles.svelte)
+export type HadSubtitle = { id: number; language: string; name: string; score: number; shift: number; inside: boolean }
+export type FileSubtitles = { fileId: number; label: string; have: HadSubtitle[]; missing: string[] }
+export type FoundSubtitle = { ref: string; language: string; name: string; score: number; hearing: boolean; forced: boolean; machine: boolean; uses: number }
+
 /** Where a problem from the overview is fixed. */
 export const fixAt: Record<string, string> = {
   sources: '/settings/arr', downloads: '/settings/arr-1', imports: '/settings/arr-3', libraries: '/settings/libraries',
@@ -93,3 +117,30 @@ export function ago(ms: number): string {
   if (h < 48) return `${Math.round(h)} hours old`
   return `${Math.round(h / 24)} days old`
 }
+
+// Lists, cleanup rules, subtitles, moves and TRaSH Guides. Mirror internal/arr.
+export type ImportList = {
+  id: number; name: string; enabled: boolean; source: string; address: string; key: string; csv: string; kind: string
+  libraryId: number; profileId: number; monitor: string; search: boolean; tags: string[]; lastRun: number; lastError: string; lastCount: number
+}
+export type Excluded = { kind: string; title: string; at: number }
+export type CleanupIf = { field: string; value: string }
+export type CleanupRule = { id: number; name: string; enabled: boolean; kind: string; conditions: CleanupIf[]; action: string; days: number }
+export type Leaving = {
+  titleId: number; title: string; kind: string; poster: string; size: number; why: string; ruleId: number; rule: string; action: string; at: number; keep: boolean
+}
+export type SubtitleSettings = {
+  enabled: boolean; languages: string[]; username: string; password: string; apiKey: string; inside: boolean; skipAudio: boolean
+  hearing: string; minScore: number; sync: boolean; upgradeDays: number
+}
+export type MoveFrom = { url: string; apiKey: string }
+export type MovePart = { id: string; name: string; count: number }
+export type MoveFolder = { from: string; to: string }
+export type MovePlan = { id: string; app: string; version: string; parts: MovePart[]; folders: MoveFolder[]; targets: string[]; kind: string; notes: string[] }
+export type MoveRun = { id: string; parts: string[]; folders: MoveFolder[]; search: boolean }
+export type WatchedFrom = { server: string; url: string; token: string }
+export type TheirPerson = { id: string; name: string; suggest: number }
+export type WatchedPlan = { id: string; people: TheirPerson[]; videos: number; matched: number; collections: number; notes: string[] }
+export type PersonMap = { from: string; to: number; name: string; password: string }
+export type WatchedRun = { id: string; people: PersonMap[]; history: boolean; ratings: boolean; collections: boolean }
+export type GuideProfile = { id: string; kind: string; name: string; about: string; profileId: number }

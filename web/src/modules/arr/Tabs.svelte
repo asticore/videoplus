@@ -1,24 +1,29 @@
 <script lang="ts">
   import { get } from '../../lib/api'
-  import { onUpdate } from '../../lib/app.svelte'
+  import { app, onUpdate } from '../../lib/app.svelte'
   import { location } from '../../lib/router.svelte'
   import type { QueueView } from './types'
 
+  // Only admins see these tabs. Everyone else uses the requests page alone.
+  const admin = $derived(app.user?.role === 'admin')
   let queue = $state(0)
   const count = () => get<QueueView>('/api/arr/queue').then((q) => (queue = q.downloads.filter((d) => d.state !== 'imported').length), () => {})
-  void count()
-  $effect(() => onUpdate((u) => { if (u.type === 'arr.queue') void count() }))
+  $effect(() => { if (admin) void count() })
+  $effect(() => onUpdate((u) => { if (admin && u.type === 'arr.queue') void count() }))
 
   const tabs = [
-    ['/arr', 'Following'], ['/arr/add', 'Add'], ['/arr/queue', 'Queue'], ['/arr/calendar', 'Calendar'], ['/arr/wanted', 'Wanted'], ['/arr/history', 'History'],
+    ['/arr', 'Following'], ['/arr/add', 'Add'], ['/arr/requests', 'Requests'], ['/arr/queue', 'Queue'], ['/arr/calendar', 'Calendar'],
+    ['/arr/wanted', 'Wanted'], ['/arr/history', 'History'], ['/arr/sort', 'Sort'],
   ]
 </script>
 
-<nav aria-label="Find and download">
-  {#each tabs as [href, label] (href)}
-    <a {href} aria-current={location.path === href ? 'page' : undefined}>{label}{#if href === '/arr/queue' && queue}<b aria-label="{queue} downloads">{queue}</b>{/if}</a>
-  {/each}
-</nav>
+{#if admin}
+  <nav aria-label="Find and download">
+    {#each tabs as [href, label] (href)}
+      <a {href} aria-current={location.path === href ? 'page' : undefined}>{label}{#if href === '/arr/queue' && queue}<b aria-label="{queue} downloads">{queue}</b>{/if}</a>
+    {/each}
+  </nav>
+{/if}
 
 <style>
   nav { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 24px; }
