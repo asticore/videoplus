@@ -7,9 +7,11 @@ import android.webkit.CookieManager
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -65,7 +67,40 @@ object Server {
     }
 
     /** Calls the server. An empty answer gives an empty object. */
-    suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
+    suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject =
+        try { JSONObject(text(method, path, body)) } catch (_: JSONException) { JSONObject() }
+
+    /** For answers that are a list. */
+    suspend fun list(method: String, path: String, body: JSONObject? = null): JSONArray =
+        try { JSONArray(text(method, path, body)) } catch (_: JSONException) { throw ServerError(context.getString(R.string.no_server), 0) }
+
+    /** Sends a file as it is read, so that a large video does not have to fit in memory. */
+    fun upload(path: String, from: InputStream, length: Long): JSONObject {
+        val c = URL((base ?: throw ServerError(context.getString(R.string.no_server), 0)) + path).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "PUT"
+            c.connectTimeout = 10_000
+            c.readTimeout = 120_000
+            cookie()?.let { c.setRequestProperty("Cookie", it) }
+            c.setRequestProperty("Content-Type", "application/octet-stream")
+            c.doOutput = true
+            c.setFixedLengthStreamingMode(length)
+            c.outputStream.use { from.copyTo(it, 1 shl 16) }
+            val status = c.responseCode
+            val text = (if (status < 400) c.inputStream else c.errorStream)?.reader()?.use { it.readText() }.orEmpty()
+            val json = try { JSONObject(text) } catch (_: JSONException) { JSONObject() }
+            if (status !in 200..299) throw ServerError(json.optString("error").ifEmpty { context.getString(R.string.server_answered, status) }, status)
+            return json
+        } catch (e: ServerError) {
+            throw e
+        } catch (_: IOException) {
+            throw ServerError(context.getString(R.string.no_server), 0)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private suspend fun text(method: String, path: String, body: JSONObject?): String {
         val base = base ?: throw ServerError(context.getString(R.string.no_server), 0)
         val cookie = cookie()
         return withContext(Dispatchers.IO) {
@@ -84,7 +119,7 @@ object Server {
                 val text = (if (status < 400) c.inputStream else c.errorStream)?.reader()?.use { it.readText() }.orEmpty()
                 val json = try { JSONObject(text) } catch (_: JSONException) { JSONObject() }
                 if (status !in 200..299) throw ServerError(json.optString("error").ifEmpty { context.getString(R.string.server_answered, status) }, status)
-                json
+                text
             } catch (e: ServerError) {
                 throw e
             } catch (_: IOException) {

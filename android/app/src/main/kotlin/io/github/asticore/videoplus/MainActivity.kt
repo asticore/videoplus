@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         ui.tabServer.setOnClickListener { show(Tab.SERVER) }
         ui.retry.setOnClickListener { openHome() }
         ui.connectButton.setOnClickListener { connect() }
+        ui.backup.setOnClickListener { startActivity(Intent(this, BackupActivity::class.java)) }
         ui.address.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_GO).also { if (it) connect() } }
         ui.list.adapter = rows
         ui.list.setOnItemClickListener { _, _, at, _ -> rows.items[at].let { if (Downloads.state(it).ready) startActivity(PlayerActivity.download(this, it.key)) } }
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Progress.send()
+        Backup.now()
         // The page still shows the position from before the video was watched.
         if (PlayerActivity.watched) {
             PlayerActivity.watched = false
@@ -134,6 +136,7 @@ class MainActivity : ComponentActivity() {
         ui.tabDownloads.isSelected = to == Tab.DOWNLOADS
         ui.tabServer.isSelected = to == Tab.SERVER
         ui.tabHome.isEnabled = Server.base != null
+        ui.backup.isVisible = Server.base != null
         if (to == Tab.DOWNLOADS) rows.refresh()
         if (to == Tab.SERVER) ui.address.setText(Server.base.orEmpty())
     }
