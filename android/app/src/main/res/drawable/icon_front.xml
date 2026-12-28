@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- web/public/icon.svg, scaled into the part of an adaptive icon that is always visible. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="17" android:translateY="18" android:scaleX="1.1" android:scaleY="1.1">
+        <path android:pathData="M17,16.5v31a2.5,2.5 0,0 0,3.8 2.1L38,39.3" android:strokeWidth="6" android:strokeColor="#1a0f0c" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M42,20v20M32,30h20" android:strokeWidth="6" android:strokeColor="#1a0f0c" android:strokeLineCap="round" />
+    </group>
+</vector>

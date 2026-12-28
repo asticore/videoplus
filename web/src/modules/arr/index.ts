@@ -1,0 +1,23 @@
+import type { WebModule } from '../../lib/modules'
+
+export default {
+  id: 'arr',
+  nav: [{ label: 'Find', href: '/arr' }],
+  routes: [
+    { path: '/arr', load: () => import('./Titles.svelte') },
+    { path: '/arr/add', load: () => import('./Add.svelte') },
+    { path: '/arr/title/:id', load: () => import('./Title.svelte') },
+    { path: '/arr/queue', load: () => import('./Queue.svelte') },
+    { path: '/arr/calendar', load: () => import('./Calendar.svelte') },
+    { path: '/arr/wanted', load: () => import('./Wanted.svelte') },
+    { path: '/arr/history', load: () => import('./History.svelte') },
+  ],
+  // fixAt in types.ts depends on this order.
+  settings: [
+    { label: 'Sources', load: () => import('./Sources.svelte') },
+    { label: 'Download programs', load: () => import('./Programs.svelte') },
+    { label: 'Quality', load: () => import('./Quality.svelte') },
+    { label: 'Downloads and imports', load: () => import('./Imports.svelte') },
+    { label: 'Download notices', load: () => import('./Notices.svelte') },
+  ],
+} satisfies WebModule
