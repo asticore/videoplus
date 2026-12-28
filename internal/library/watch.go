@@ -19,7 +19,7 @@ var (
 	// quiet is scanned after watchLongest.
 	watchQuiet   = 15 * time.Second
 	watchLongest = 5 * time.Minute
-	watchRefresh = 30 * time.Second
+	watchRefresh = 10 * time.Second
 )
 
 // Watch scans a library soon after its folders change. It only covers folders
@@ -62,6 +62,7 @@ type follower struct {
 	roots       map[string][]int64 // folder to libraries
 	first, last map[int64]time.Time
 	full        bool // the system allows no more watches
+	started     bool // the folders known at start-up have been added
 }
 
 // refresh follows changes to the libraries themselves.
@@ -101,8 +102,17 @@ func (f *follower) refresh(ctx context.Context) {
 	for root := range now {
 		if old[root] == nil {
 			f.add(ctx, root)
+			// Files may have arrived before the folder was watched. At start-up
+			// the regular scan covers that.
+			if f.started {
+				now := time.Now()
+				for _, lib := range f.roots[root] {
+					f.first[lib], f.last[lib] = now, now
+				}
+			}
 		}
 	}
+	f.started = true
 }
 
 // add watches a folder and everything below it.

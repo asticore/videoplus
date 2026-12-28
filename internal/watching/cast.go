@@ -64,8 +64,15 @@ func (s *service) handleNewCast(w http.ResponseWriter, r *http.Request) error {
 	s.casts.mu.Lock()
 	defer s.casts.mu.Unlock()
 	maps.DeleteFunc(s.casts.list, func(_ string, t ticket) bool { return time.Now().After(t.until) })
+	// Full: drop the one that ends first, so one person cannot cut everyone off.
 	if len(s.casts.list) >= 1000 {
-		clear(s.casts.list)
+		oldest := ""
+		for k, t := range s.casts.list {
+			if oldest == "" || t.until.Before(s.casts.list[oldest].until) {
+				oldest = k
+			}
+		}
+		delete(s.casts.list, oldest)
 	}
 	s.casts.list[token] = ticket{u, f.ID, time.Now().Add(castLife)}
 	return httpx.JSON(w, Cast{Path: "/api/watching/cast/" + token, Type: mime})

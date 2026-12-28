@@ -46,7 +46,8 @@ func publicClient() *http.Client {
 
 func home(a netip.Addr) bool {
 	a = a.Unmap()
-	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsUnspecified() || a.IsMulticast()
+	// 100.64.0.0/10 is shared address space, which Tailscale uses.
+	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsUnspecified() || a.IsMulticast() || netip.MustParsePrefix("100.64.0.0/10").Contains(a)
 }
 
 // download opens an address and unpacks gzip.
