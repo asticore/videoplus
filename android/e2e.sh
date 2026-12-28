@@ -29,7 +29,7 @@ shots=e2e/build/screenshots
 "$adb" uninstall io.github.asticore.videoplus >/dev/null 2>&1 || true
 "$adb" install -r app/build/outputs/apk/release/app-release.apk
 "$adb" install -r e2e/build/outputs/apk/release/e2e-release.apk
-"$adb" shell "svc power stayon true; input keyevent WAKEUP; wm dismiss-keyguard; settings put global hide_error_dialogs 1"
+"$adb" shell "svc power stayon true; input keyevent WAKEUP; wm dismiss-keyguard; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed"
 "$adb" logcat -c
 "$adb" shell "rm -rf /data/local/tmp/videoplus && mkdir /data/local/tmp/videoplus"
 # Any arguments are passed on, such as -e wait 300 for a slow emulator.
