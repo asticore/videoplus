@@ -106,7 +106,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 ### Shared engine
 
 - [x] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
-- [x] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station.
+- [x] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station. Torrents also work with no other program, through the built-in downloader.
 - [x] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
 - [x] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
 - [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.

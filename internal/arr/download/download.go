@@ -25,6 +25,7 @@ type Config struct {
 	Password string           `json:"password" secret:"1"`
 	APIKey   string           `json:"apiKey" secret:"1"`
 	Category string           `json:"category"`
+	Folder   string           `json:"folder"`   // where the built-in downloader saves
 	Priority int              `json:"priority"` // 1 is tried first
 	Enabled  bool             `json:"enabled"`
 	// RemoveDone removes a download after it is imported. Torrents stay until
@@ -99,13 +100,14 @@ type Kind struct {
 	Name     string           `json:"name"`
 	Protocol indexer.Protocol `json:"protocol"`
 	URL      string           `json:"url"`  // example
-	Auth     string           `json:"auth"` // user, password or key
+	Auth     string           `json:"auth"` // user, password, key or none
 
 	open func(base) Client
 }
 
 // Kinds lists the supported programs.
 var Kinds = []Kind{
+	{Builtin, "Built into Video Plus", indexer.Torrent, "", "none", nil},
 	{"qbittorrent", "qBittorrent", indexer.Torrent, "http://localhost:8080", "user", func(b base) Client { return &qbittorrent{base: b} }},
 	{"transmission", "Transmission", indexer.Torrent, "http://localhost:9091", "user", func(b base) Client { return &transmission{base: b} }},
 	{"deluge", "Deluge", indexer.Torrent, "http://localhost:8112", "password", func(b base) Client { return &deluge{base: b} }},
@@ -132,7 +134,7 @@ func (b base) category() string {
 // Open returns the program behind a configuration without connecting to it.
 func Open(c Config) (Client, error) {
 	i := slices.IndexFunc(Kinds, func(k Kind) bool { return k.ID == c.Kind })
-	if i < 0 {
+	if i < 0 || Kinds[i].open == nil {
 		return nil, errors.New("choose which download program this is")
 	}
 	u, err := fetch.Base(c.URL)

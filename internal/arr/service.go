@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/asticore/videoplus/internal/arr/download"
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/events"
@@ -64,6 +65,8 @@ type Service struct {
 
 	services
 
+	torrents *download.Engine // the built-in downloader
+
 	kick chan struct{} // look at the queue now
 
 	adopting sync.Mutex     // two at once would count files twice
@@ -97,6 +100,7 @@ var pollEvery, settle = 20 * time.Second, 3 * time.Second
 func newService(d module.Deps) *Service {
 	return &Service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, media: d.Media, auth: d.Auth, data: d.Config.DataDir, http: &http.Client{Timeout: 30 * time.Second},
 		services: online,
+		torrents: download.NewEngine(filepath.Join(d.Config.DataDir, "torrents"), filepath.Join(d.Config.DataDir, "downloads"), d.Log),
 		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}, plans: map[string]*SortPlan{}, moves: map[string]*move{}, watched: map[string]*watched{}}
 }
 
@@ -147,6 +151,9 @@ func (s *Service) setup(ctx context.Context) error {
 			}
 		}
 	}
+	if err := s.addBuiltin(ctx); err != nil {
+		return err
+	}
 	// What was being imported when the server stopped starts over.
 	if _, err := s.db.ExecContext(ctx, `UPDATE arr_grabs SET state = 'queued' WHERE state = 'importing' AND NOT EXISTS
 		(SELECT 1 FROM jobs j WHERE j.kind = 'arr.import' AND j.status IN ('queued', 'running') AND json_extract(j.payload, '$.grab') = arr_grabs.id)`); err != nil {
@@ -163,7 +170,8 @@ func (s *Service) run(ctx context.Context) error {
 	s.life = ctx
 	s.mu.Unlock()
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
+	go func() { defer wg.Done(); s.torrents.Run(ctx) }()
 	go func() { defer wg.Done(); s.watchLibrary(ctx) }()
 	go func() { defer wg.Done(); s.watchQueue(ctx) }()
 	go func() { defer wg.Done(); s.clock(ctx) }()

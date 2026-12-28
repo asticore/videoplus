@@ -706,7 +706,7 @@ func (s *Service) handleTestClient(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	out := Tested{Categories: []indexer.Category{}}
-	cl, err := download.Open(c)
+	cl, err := s.open(c)
 	if err != nil {
 		return err
 	}
@@ -717,7 +717,10 @@ func (s *Service) handleTestClient(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		out.Message = sentence(err)
 	} else {
-		out.OK, out.Message = true, "It works. Version "+strings.TrimPrefix(version, "v")+"."
+		out.OK, out.Message = true, "It works."
+		if c.Kind != download.Builtin {
+			out.Message += " Version " + strings.TrimPrefix(version, "v") + "."
+		}
 	}
 	return httpx.JSON(w, out)
 }
@@ -1123,7 +1126,7 @@ func (s *Service) removeGrab(ctx context.Context, id int64, in RemoveInput) erro
 		c, err := clients.get(ctx, s.db, g.ClientID)
 		if err == nil {
 			var cl download.Client
-			if cl, err = download.Open(c); err == nil {
+			if cl, err = s.open(c); err == nil {
 				err = cl.Remove(ctx, g.DownloadID, g.State != stateImported)
 			}
 		}
