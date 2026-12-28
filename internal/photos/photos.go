@@ -99,12 +99,8 @@ func identify(f library.File) (library.Placement, bool) {
 	main := name
 	if isRaw(name) || isVideo(name) {
 		for _, e := range []string{".heic", ".heif", ".hif", ".jpg", ".jpeg"} {
-			for _, other := range f.Siblings(strings.TrimSuffix(dir, "/")) {
-				if ext(other) == e && strings.EqualFold(stem(other), stem(name)) {
-					main = other
-				}
-			}
-			if main != name {
+			if other, ok := f.Find(strings.TrimSuffix(dir, "/"), stem(name)+e); ok {
+				main = other
 				break
 			}
 		}

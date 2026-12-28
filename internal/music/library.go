@@ -147,13 +147,9 @@ func genres(s string) []string {
 }
 
 func pictures(f library.File, dir string, names ...string) map[string]string {
-	have := map[string]string{}
-	for _, s := range f.Siblings(dir) {
-		have[strings.ToLower(s)] = s
-	}
 	for _, n := range names {
 		for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
-			if real, ok := have[n+ext]; ok {
+			if real, ok := f.Find(dir, n+ext); ok {
 				return map[string]string{"poster": path.Join(dir, real)}
 			}
 		}

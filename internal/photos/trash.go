@@ -1,6 +1,7 @@
 package photos
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"math/bits"
 	"net/http"
 	"path"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -271,7 +273,7 @@ func (s *service) handleSimilar(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// Only photos that this person may delete.
-	rows, err = s.db.QueryContext(ctx, `SELECT p.item_id, p.taken_at, p.dhash, p.sha256, p.width * p.height, f.size, EXISTS (SELECT 1 FROM photos_favorites WHERE item_id = p.item_id)`+from+
+	rows, err = s.db.QueryContext(ctx, `SELECT p.item_id, p.taken_at, p.dhash, p.sha256, p.width * p.height, f.size, p.item_id IN (SELECT item_id FROM photos_favorites)`+from+
 		`WHERE l.kind = ? AND i.available = 1 AND p.trashed_at IS NULL AND (p.dhash IS NOT NULL OR p.sha256 <> '') AND (l.owner_id = ? OR l.owner_id IS NULL AND ?) ORDER BY p.taken_at DESC, p.item_id`, kindID, u.ID, u.Admin())
 	if err != nil {
 		return err
@@ -292,6 +294,7 @@ func (s *service) handleSimilar(w http.ResponseWriter, r *http.Request) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	defer debug.FreeOSMemory() // comparing a large library takes a lot of room for a moment
 	out := []Similar{}
 	for _, g := range groups(all) {
 		if reviewed[groupKey(g)] {
@@ -370,23 +373,44 @@ func groups(all []looks) [][]looks {
 			same[l.sha] = i
 		}
 	}
-	// Two hashes that differ in at most 7 of 64 bits share at least one of
-	// their 8 bytes, so only photos that share a byte are compared.
-	const near, burst, minute = 3, 7, 60_000
-	for band := range 8 {
-		buckets := map[byte][]int{}
-		for i, l := range all {
-			if !l.hashed {
-				continue
-			}
-			b := byte(l.hash >> (8 * band))
+	const near, burst, minute, mostAtOnce = 3, 7, 60_000, 1000
+	// The same hash is the same picture, so only the first photo with each one
+	// is compared further. Many black pictures would otherwise take for ever.
+	first := map[uint64]int{}
+	var one, hashed []int
+	for i, l := range all {
+		if !l.hashed {
+			continue
+		}
+		hashed = append(hashed, i)
+		if j, ok := first[l.hash]; ok {
+			join(i, j)
+		} else {
+			first[l.hash] = i
+			one = append(one, i)
+		}
+	}
+	// Two hashes that differ in at most 3 of 64 bits share at least one of
+	// their four 16-bit parts, so only photos that share one are compared.
+	for band := range 4 {
+		buckets := map[uint16][]int{}
+		for _, i := range one {
+			b := uint16(all[i].hash >> (16 * band))
 			for _, j := range buckets[b] {
-				d := bits.OnesCount64(l.hash ^ all[j].hash)
-				if d <= near || d <= burst && max(l.taken-all[j].taken, all[j].taken-l.taken) < minute {
+				if bits.OnesCount64(all[i].hash^all[j].hash) <= near {
 					join(i, j)
 				}
 			}
 			buckets[b] = append(buckets[b], i)
+		}
+	}
+	// Photos taken within a minute of each other may differ more.
+	slices.SortStableFunc(hashed, func(a, b int) int { return cmp.Compare(all[a].taken, all[b].taken) })
+	for at, i := range hashed {
+		for k := at - 1; k >= 0 && at-k <= mostAtOnce && all[i].taken-all[hashed[k]].taken < minute; k-- {
+			if bits.OnesCount64(all[i].hash^all[hashed[k]].hash) <= burst {
+				join(i, hashed[k])
+			}
 		}
 	}
 	byRoot := map[int][]looks{}

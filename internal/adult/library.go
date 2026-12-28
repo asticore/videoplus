@@ -5,7 +5,6 @@ import (
 	"encoding/xml"
 	"path"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,7 +84,7 @@ func identify(f library.File) (library.Placement, bool) {
 
 // readNFO takes what a sidecar file says over what the name says.
 func readNFO(f library.File, sp *library.Spec, extra *Extra, rel string) {
-	if !slices.Contains(f.Siblings(strings.TrimSuffix(path.Dir(rel), ".")), path.Base(rel)) {
+	if real, ok := f.Find(strings.TrimSuffix(path.Dir(rel), "."), path.Base(rel)); !ok || real != path.Base(rel) {
 		return
 	}
 	raw, err := f.Read(rel)

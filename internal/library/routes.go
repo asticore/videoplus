@@ -92,7 +92,9 @@ func (s *Service) visible(u auth.User) (string, []any) {
 	return "i.available = 1 AND " + a + " AND " + b, append(aArgs, bArgs...)
 }
 
-// without returns SQL that leaves out kinds, for lists that mix libraries.
+// without returns SQL that leaves out kinds, for lists that mix libraries. It
+// names the libraries to keep, so SQLite never visits the items of the others,
+// which matters when one of them holds half a million photos.
 func (s *Service) without(hide func(Kind) bool) (string, []any) {
 	args := []any{}
 	for id, k := range s.kinds {
@@ -100,7 +102,7 @@ func (s *Service) without(hide func(Kind) bool) (string, []any) {
 			args = append(args, id)
 		}
 	}
-	return "l.kind NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(args)), ",") + ")", args
+	return "i.library_id IN (SELECT id FROM libraries WHERE kind NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(args)), ",") + "))", args
 }
 
 func ownPage(k Kind) bool { return k.Page != "" }
@@ -426,7 +428,7 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	if text != "" {
 		and(`i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)+"%")
 	} else {
-		and("i.parent_id IS NULL")
+		and("+i.parent_id IS NULL") // the + keeps SQLite to one library's items
 	}
 	order := map[string]string{"added": "i.added_at DESC, i.id DESC", "year": "i.year DESC, i.sort_title"}[q.Get("sort")]
 	if order == "" {
@@ -499,7 +501,9 @@ func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) error {
 	where, args := s.visible(u)
 	var h Home
 	var err error
-	if h.Continue, err = s.query(ctx, u, "WHERE pr.completed = 0 AND pr.position > 0 AND "+where+" ORDER BY pr.updated_at DESC LIMIT 20", args...); err != nil {
+	// Starting from the few items in progress, rather than from every item.
+	if h.Continue, err = s.query(ctx, u, "WHERE i.id IN (SELECT item_id FROM progress WHERE user_id = ? AND completed = 0 AND position > 0) AND "+where+" ORDER BY pr.updated_at DESC LIMIT 20",
+		append([]any{u.ID}, args...)...); err != nil {
 		return err
 	}
 	if h.NextUp, err = s.nextUp(ctx, u); err != nil {
@@ -507,7 +511,7 @@ func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) error {
 	}
 	// A whole season arriving at once counts as one new thing: its show.
 	hide, kinds := s.without(ownPage)
-	if h.Recent, err = s.query(ctx, u, `WHERE i.parent_id IS NULL AND `+where+` AND `+hide+` ORDER BY i.added_at DESC, i.id DESC LIMIT 30`, append(args, kinds...)...); err != nil {
+	if h.Recent, err = s.query(ctx, u, `WHERE +i.parent_id IS NULL AND `+where+` AND `+hide+` ORDER BY i.added_at DESC, i.id DESC LIMIT 30`, append(args, kinds...)...); err != nil {
 		return err
 	}
 	return httpx.JSON(w, h)

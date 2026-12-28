@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"path"
+	"strings"
 
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/events"
@@ -50,6 +51,24 @@ type File struct {
 	Siblings func(dir string) []string
 	// Read returns a small file such as an NFO, at most 1 MB.
 	Read func(rel string) ([]byte, error)
+
+	index func(dir string) map[string]string // lower case name to real name
+}
+
+// Find looks for a name in a folder below the library folder, ignoring case,
+// and returns it as it is written there. Use it instead of looking through
+// Siblings: a folder can hold 100,000 files, and every one of them asks.
+func (f File) Find(dir, name string) (string, bool) {
+	if f.index != nil {
+		real, ok := f.index(dir)[strings.ToLower(name)]
+		return real, ok
+	}
+	for _, s := range f.Siblings(dir) {
+		if strings.EqualFold(s, name) {
+			return s, true
+		}
+	}
+	return "", false
 }
 
 // Placement says where a file belongs. Parents run from the top down, for

@@ -90,10 +90,8 @@ func identify(f library.File) (library.Placement, bool) {
 	}
 	show := library.Spec{Type: "show", Key: library.SortTitle(title), Title: title}
 	if len(parts) > 1 {
-		have := f.Siblings(parts[0])
-		for _, s := range have {
-			switch strings.ToLower(s) {
-			case "poster.jpg", "folder.jpg", "poster.png":
+		for _, name := range []string{"folder.jpg", "poster.jpg", "poster.png"} {
+			if s, ok := f.Find(parts[0], name); ok {
 				show.Images = map[string]string{"poster": path.Join(parts[0], s)}
 			}
 		}

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,6 +73,15 @@ func (s *service) query(ctx context.Context, u auth.User, tail string, args ...a
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// newest lists part of the photos that match where, newest first. CROSS JOIN
+// makes SQLite walk them in date order and stop when it has enough, and only
+// the rows that are returned are read in full.
+func (s *service) newest(ctx context.Context, u auth.User, where string, args []any, offset, limit int) ([]photo, error) {
+	const order = ` ORDER BY p.taken_at DESC, p.item_id DESC`
+	return s.query(ctx, u, `WHERE p.item_id IN (SELECT p.item_id FROM photos_items p CROSS JOIN items i ON i.id = p.item_id JOIN libraries l ON l.id = i.library_id JOIN files f ON f.id = p.file_id WHERE `+
+		where+order+` LIMIT ? OFFSET ?)`+order, append(slices.Clip(args), limit, offset)...)
 }
 
 func public(in []photo) []Photo {
@@ -230,7 +240,7 @@ func (s *service) list(ctx context.Context, u auth.User, f Filter, offset, limit
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*)`+from+`WHERE `+where, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	list, err := s.query(ctx, u, `WHERE `+where+` ORDER BY p.taken_at DESC, p.item_id DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	list, err := s.newest(ctx, u, where, args, offset, limit)
 	page.Items = public(list)
 	return page, err
 }

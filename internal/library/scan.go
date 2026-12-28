@@ -139,7 +139,7 @@ func (s *Service) scan(ctx context.Context, lib Library, kind Kind, full bool, r
 			problems = append(problems, fmt.Sprintf("%s is empty. If it is on another drive, check that the drive is connected.", f.Path))
 			skip("")
 		}
-		src := &source{ctx: ctx, node: node, folder: f, dirs: map[string][]string{}}
+		src := &source{ctx: ctx, node: node, folder: f, dirs: map[string][]string{}, lower: map[string]map[string]string{}}
 		for _, e := range res.Entries {
 			files = append(files, found{src, e})
 		}
@@ -158,7 +158,7 @@ func (s *Service) scan(ctx context.Context, lib Library, kind Kind, full bool, r
 		if exists && !full && !old.missing && old.size == f.Size && old.modified == f.Modified && (old.probed || !kind.Probe || noProbe) {
 			continue
 		}
-		in := File{Location: nodes.Location{Node: key.node, Root: key.root, Rel: key.rel}, Siblings: f.folder.siblings, Read: f.folder.read}
+		in := File{Location: nodes.Location{Node: key.node, Root: key.root, Rel: key.rel}, Siblings: f.folder.siblings, Read: f.folder.read, index: f.folder.index}
 		probed := false
 		if kind.Probe && !noProbe {
 			in.Probe, err = f.folder.node.Probe(ctx, key.root, key.rel)
@@ -209,6 +209,20 @@ type source struct {
 	node   nodes.Node
 	folder Folder
 	dirs   map[string][]string
+	lower  map[string]map[string]string
+}
+
+func (s *source) index(dir string) map[string]string {
+	if m, ok := s.lower[dir]; ok {
+		return m
+	}
+	names := s.siblings(dir)
+	m := make(map[string]string, len(names))
+	for _, n := range names {
+		m[strings.ToLower(n)] = n
+	}
+	s.lower[dir] = m
+	return m
 }
 
 func (s *source) siblings(dir string) []string {

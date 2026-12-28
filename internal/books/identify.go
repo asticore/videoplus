@@ -59,7 +59,11 @@ func identifyAudio(f library.File) (library.Placement, bool) {
 		dir = path.Dir(dir)
 	} else {
 		tracks := 0
-		for _, n := range f.Siblings(dir) {
+		var names []string
+		if dir != "" { // the library folder itself can be very large
+			names = f.Siblings(dir)
+		}
+		for _, n := range names {
 			if slices.Contains(audioTypes, strings.ToLower(path.Ext(n))) {
 				tracks++
 			}
