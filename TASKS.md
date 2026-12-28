@@ -17,6 +17,14 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - **Easy.** A new user gets from install to playing a file without editing a config file.
 - **Your sources.** The app ships with no indexers, playlists or content. Users add their own.
 
+## To do by hand
+
+Steps that need the owner: real devices, accounts and keys.
+
+- [ ] **M-08 Try the Jellyfin apps on real devices:** Swiftfin and Infuse on Apple devices, Findroid on Android, and Jellyfin for Android TV. The address to enter is on the "Apps" page. The official Jellyfin phone app is not supported. *Done when:* each app signs in, browses, plays and resumes, and M-01 is ticked.
+- [ ] **Android signing key** (once, before the next release): run `brew install gh openssl`, `gh auth login`, then `android/make-key.sh`; back up `~/videoplus-android-key`. Uninstall the test-key app once before installing the next release.
+- [ ] **Try the Android app on a real phone:** install the APK from a release, then sign in, play, download and play offline.
+
 ## Phase 0: Decisions and foundations
 
 - [x] **F-01 Confirm the approach.** Decided by Matt on 27 December 2026: one new lightweight app. See [docs/DECISIONS.md](docs/DECISIONS.md).
