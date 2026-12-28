@@ -114,7 +114,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
 - [x] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
 - [x] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
-- [ ] **S-24 Links to other platforms:** Trakt, Last.fm, Discord, Home Assistant, and keeping an existing Plex, Jellyfin or Emby server updated.
+- [x] **S-24 Links to other platforms:** Trakt, Last.fm, Discord, Home Assistant, and keeping an existing Plex, Jellyfin or Emby server updated.
 
 ## Phase 3: Mobile and TV apps
 
