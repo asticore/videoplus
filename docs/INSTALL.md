@@ -5,7 +5,7 @@ Download the file for your system from the Releases page, install it, then open 
 | System | File | FFmpeg |
 |---|---|---|
 | Windows 10 or later | `windows-x64-setup.exe` | included |
-| macOS 13 or later | `macos.dmg` | `brew install ffmpeg` |
+| macOS 13 or later (not built for now) | `macos.dmg` | `brew install ffmpeg` |
 | Debian, Ubuntu, Raspberry Pi OS | `.deb`: `sudo apt install ./file.deb` | installed with it |
 | Fedora and similar | `.rpm`: `sudo dnf install ./file.rpm` | installed with it, if your system offers it |
 | Synology, DSM 7 | `.spk` for x64 or arm64 | from the SynoCommunity package source |
@@ -31,6 +31,8 @@ For Usenet, or to keep using qBittorrent, Transmission, Deluge, rTorrent, SABnzb
 The server runs as a service, so it starts with the computer. Video Plus in the Start menu opens it in its own window, and so does the icon by the clock. The service has its own limited account. The installer offers to give it your Videos, Music and Pictures folders. To use another folder it cannot open, give `NT SERVICE\VideoPlus` access under that folder's Properties, Security. The installer is not signed yet, so Windows shows a warning: choose More info, then Run anyway.
 
 ## macOS
+New releases have no Mac app for now. It will come back later.
+
 Drag the app to Applications and open it. It opens in its own window and keeps an icon in the menu bar. To watch from another computer's server, choose Use another server in that menu. It is not notarised yet, so the first time, allow it in System Settings, Privacy & Security.
 
 ## Linux
