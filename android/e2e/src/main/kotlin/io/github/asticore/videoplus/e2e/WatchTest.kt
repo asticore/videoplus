@@ -57,9 +57,8 @@ class WatchTest {
         device.pressBack()
         // Once for the Home tab, and again for its front page. The back button is no use here: the movie
         // page reloads after a video, and going back while it loads does nothing.
-        val home = By.res("io.github.asticore.videoplus", "tabHome")
-        find(home).click()
-        find(home).click()
+        homeTab()
+        homeTab()
 
         // Has to be converted, and going far ahead starts a new conversion.
         open("Convert")
@@ -69,6 +68,12 @@ class WatchTest {
         plays("converted-later", 300)
         device.pressBack()
         label("Resume")
+    }
+
+    /** The app's own Home tab. The web page has a "Home" link too, but the tab bar is at the bottom. */
+    private fun homeTab() {
+        find(By.text("Home"))
+        device.findObjects(By.text("Home")).maxByOrNull { it.visibleBounds.top }!!.click()
     }
 
     private fun open(title: String) {
