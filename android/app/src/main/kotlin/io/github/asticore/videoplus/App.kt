@@ -11,6 +11,7 @@ class App : Application() {
         Server.init(this)
         Downloads.init(this)
         Progress.init(this)
+        Backup.init(this)
     }
 
     companion object {

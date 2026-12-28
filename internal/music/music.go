@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/events"
 	"github.com/asticore/videoplus/internal/library"
 	"github.com/asticore/videoplus/internal/media"
@@ -61,6 +62,7 @@ type service struct {
 	lib    *library.Service
 	nodes  *nodes.Registry
 	media  *media.Tools
+	auth   *auth.Service
 	http   *http.Client
 	brainz *brainz
 	covers string // covers that are not next to the music
@@ -75,12 +77,12 @@ var current atomic.Pointer[service]
 
 func initModule(d module.Deps) (module.Parts, error) {
 	client := &http.Client{Timeout: 30 * time.Second}
-	s := &service{db: d.DB, log: d.Log, hub: d.Hub, lib: d.Library, nodes: d.Nodes, media: d.Media, http: client, brainz: &brainz{http: client},
+	s := &service{db: d.DB, log: d.Log, hub: d.Hub, lib: d.Library, nodes: d.Nodes, media: d.Media, auth: d.Auth, http: client, brainz: &brainz{http: client},
 		covers: filepath.Join(d.Config.DataDir, "music", "covers"), cache: filepath.Join(d.Config.CacheDir(), "music")}
 	current.Store(s)
 	return module.Parts{
 		Kinds:  []library.Kind{{ID: "music", Name: "Music", Extensions: extensions, Probe: true, Identify: s.identify, Page: "/music", NoSearch: true}},
-		Routes: s.routes(),
+		Routes: append(s.routes(), s.appRoutes()...),
 		Run:    s.run,
 	}, nil
 }

@@ -30,6 +30,11 @@ for arch in amd64 arm64 arm; do
     "$tools/nfpm" package -f packaging/linux/nfpm.yaml -p "$kind" -t "$release/videoplus-$VERSION-linux-$name.$kind"
   done
 done
+# What an installed Video Plus downloads to update itself: the program alone.
+for bin in dist/bin/*/videoplus dist/bin/*/videoplus.exe; do
+  target=$(basename "$(dirname "$bin")")
+  gzip -9 -n -c "$bin" >"$release/videoplus-$VERSION-update-$target.gz"
+done
 build=$(git rev-list --count HEAD)
 for arch in amd64 arm64; do
   packaging/synology/build.sh "$VERSION" "$build" "$arch" "dist/bin/linux-$arch/videoplus" "$release"

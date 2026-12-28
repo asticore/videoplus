@@ -8,10 +8,15 @@ Connects to your server, shows its web app, and plays video with the phone's own
 | `PlayerActivity` | Playing from the server or from the phone, tracks, picture in picture |
 | `Server`, `Address` | Finding the server and calling its API |
 | `Downloads`, `Progress` | Files kept on the phone, and watch positions to send later |
+| `Backup`, `BackupWorker`, `BackupActivity` | Photo backup in the background, and freeing up the space of photos the server has |
 | `Device` | Tells the server what the phone can play |
 | `Subtitles` | Lines subtitles up with a converted stream |
 
 Every area of the web app also works here, because the pages come from the server. `web/src/lib/native.ts` is the only link between the two: it sends Play and Download to the app. Signing in happens on the web page, and the player uses the same session.
+
+## Photo backup
+
+Turn it on under Server, then Photo backup. New photos go to your own space on the server about once an hour, on Wi-Fi unless you choose otherwise. Free up space (Android 11 and later) removes only files the server says it has at that moment, and Android asks before deleting them.
 
 ## Installing
 

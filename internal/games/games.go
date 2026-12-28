@@ -80,6 +80,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 	if err != nil {
 		return module.Parts{}, err
 	}
+	current.Store(s)
 	return module.Parts{
 		Kinds:  []library.Kind{{ID: "games", Name: "Games", Extensions: extensions(), Identify: identify, Page: "/games", NoSearch: true}},
 		Jobs:   map[string]jobs.Handler{"games.match": {MaxAttempts: 3, Run: s.runMatch}},

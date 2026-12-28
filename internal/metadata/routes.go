@@ -17,6 +17,7 @@ type Settings struct {
 	TVDB     bool   `json:"tvdb"`
 	TVFirst  string `json:"tvFirst"`
 	Language string `json:"language"`
+	Folders  bool   `json:"folders"` // copy pictures and details next to the media
 }
 
 // SettingsInput changes what it names. An empty key removes it.
@@ -26,6 +27,7 @@ type SettingsInput struct {
 	TVDBPin  *string `json:"tvdbPin"`
 	TVFirst  *string `json:"tvFirst"`
 	Language *string `json:"language"`
+	Folders  *bool   `json:"folders"`
 }
 
 // Title is a movie or show and where its details came from.
@@ -59,7 +61,7 @@ func (s *service) handleSettings(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.JSON(w, Settings{c.TMDBKey != "", c.TVDBKey != "", c.TVFirst, c.Language})
+	return httpx.JSON(w, Settings{c.TMDBKey != "", c.TVDBKey != "", c.TVFirst, c.Language, !c.NoFolders})
 }
 
 func (s *service) handleSave(w http.ResponseWriter, r *http.Request) error {
@@ -75,6 +77,9 @@ func (s *service) handleSave(w http.ResponseWriter, r *http.Request) error {
 		if f.from != nil {
 			*f.to = strings.TrimSpace(*f.from)
 		}
+	}
+	if in.Folders != nil {
+		c.NoFolders = !*in.Folders
 	}
 	if err := settings.Set(r.Context(), s.db, configKey, c); err != nil {
 		return err

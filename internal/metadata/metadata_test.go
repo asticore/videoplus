@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/asticore/videoplus/internal/config"
@@ -79,10 +80,25 @@ func TestMatchLibrary(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Mixed', 'movies', 0)`)
+	media := filepath.Join(dir, "media")
+	if err := os.MkdirAll(filepath.Join(media, "The Matrix"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(media, "The Matrix", "movie.nfo")
+	if err := os.WriteFile(own, []byte("<movie/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	exec(`INSERT INTO items (id, library_id, type, key, title, sort_title, year, available, added_at) VALUES
 		(1, 1, 'movie', 'a', 'the matrix', 'matrix', 1999, 1, 0), (2, 1, 'show', 'b', 'Lost', 'lost', 0, 1, 0), (5, 1, 'movie', 'e', 'Home video', 'home video', 0, 1, 0)`)
 	exec(`INSERT INTO items (id, library_id, parent_id, type, key, title, sort_title, season, number, available, added_at) VALUES
 		(3, 1, 2, 'season', 'b/s1', 'Season 1', 'season 1', 1, NULL, 1, 0), (4, 1, 3, 'episode', 'b/s1/e1', 'Episode 1', 'episode 1', 1, 1, 1, 0)`)
+	exec(`INSERT INTO files (id, library_id, node_id, root, rel, size, modified_at, added_at) VALUES (1, 1, 1, '` + media + `', 'The Matrix/m.mkv', 1, 0, 0)`)
+	exec(`INSERT INTO item_files (item_id, file_id) VALUES (1, 1)`)
+	if err := os.MkdirAll(filepath.Join(media, "Lost", "Season 1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO files (id, library_id, node_id, root, rel, size, modified_at, added_at) VALUES (2, 1, 1, '` + media + `', 'Lost/Season 1/Lost S01E01.mkv', 1, 0, 0)`)
+	exec(`INSERT INTO item_files (item_id, file_id) VALUES (4, 2)`)
 	if err := settings.Set(ctx, conn, configKey, map[string]string{"tmdbKey": "k", "tvdbKey": "k"}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,5 +123,16 @@ func TestMatchLibrary(t *testing.T) {
 	check(`SELECT status FROM metadata_state WHERE item_id = 5`, "unmatched")
 	if raw, err := os.ReadFile(filepath.Join(s.images, "1-poster.jpg")); err != nil || string(raw) != "jpeg" {
 		t.Errorf("poster: %q %v", raw, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(media, "The Matrix", "poster.jpg")); err != nil || string(raw) != "jpeg" {
+		t.Errorf("poster in the media folder: %q %v", raw, err)
+	}
+	if raw, err := os.ReadFile(own); err != nil || string(raw) != "<movie/>" {
+		t.Errorf("the user's own NFO changed: %q %v", raw, err)
+	}
+	for _, f := range []string{"Lost/tvshow.nfo", "Lost/Season 1/Lost S01E01.nfo"} {
+		if raw, err := os.ReadFile(filepath.Join(media, filepath.FromSlash(f))); err != nil || !strings.Contains(string(raw), marker) {
+			t.Errorf("%s: %q %v", f, raw, err)
+		}
 	}
 }

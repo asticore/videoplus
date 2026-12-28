@@ -273,8 +273,14 @@ func (s *service) addTo(ctx context.Context, u auth.User, album int64, ids []int
 		return httpx.BadRequest("Add at most 5,000 photos at once.")
 	}
 	for _, id := range ids {
-		if _, err := s.photo(ctx, u, id); err != nil {
+		// Seeing a photo through someone's album does not allow passing it on.
+		where, args := u.LibraryFilter("i.library_id")
+		list, err := s.query(ctx, u, "WHERE p.item_id = ? AND "+where, append([]any{id}, args...)...)
+		if err != nil {
 			return err
+		}
+		if len(list) == 0 {
+			return errNone
 		}
 	}
 	return db.Tx(ctx, s.db, func(tx *sql.Tx) error {

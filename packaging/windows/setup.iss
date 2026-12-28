@@ -33,7 +33,7 @@ Name: "{commonappdata}\VideoPlus"
 Name: "{autoprograms}\Video Plus"; Filename: "{app}\videoplus-tray.exe"
 
 [Registry]
-Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VideoPlus"; ValueData: """{app}\videoplus-tray.exe"""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VideoPlus"; ValueData: """{app}\videoplus-tray.exe"" -background"; Flags: uninsdeletevalue
 
 [Run]
 ; The service has its own account, so a fault in the server cannot reach the rest of the computer.
@@ -42,12 +42,17 @@ Filename: "{sys}\sc.exe"; Parameters: "description VideoPlus ""Plays and organis
 Filename: "{sys}\sc.exe"; Parameters: "failure VideoPlus reset= 86400 actions= restart/5000/restart/30000/restart/60000"; Flags: runhidden
 Filename: "{sys}\sc.exe"; Parameters: "failureflag VideoPlus 1"; Flags: runhidden
 ; The data folder holds sign-in details, so other Windows users cannot open it.
+; Someone may have made it before the install, so their ownership and rights go first.
+Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\VideoPlus"" /setowner *S-1-5-32-544 /t /c /l"; Flags: runhidden
+Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\VideoPlus"" /reset /t /c /l"; Flags: runhidden
 Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\VideoPlus"" /inheritance:r /grant ""*S-1-5-18:(OI)(CI)F"" ""*S-1-5-32-544:(OI)(CI)F"" ""NT SERVICE\VideoPlus:(OI)(CI)F"""; Flags: runhidden
 Filename: "{sys}\icacls.exe"; Parameters: """{%USERPROFILE}\Videos"" /grant ""NT SERVICE\VideoPlus:(OI)(CI)M"""; Flags: runhidden; Tasks: folders
 Filename: "{sys}\icacls.exe"; Parameters: """{%USERPROFILE}\Music"" /grant ""NT SERVICE\VideoPlus:(OI)(CI)M"""; Flags: runhidden; Tasks: folders
 Filename: "{sys}\icacls.exe"; Parameters: """{%USERPROFILE}\Pictures"" /grant ""NT SERVICE\VideoPlus:(OI)(CI)M"""; Flags: runhidden; Tasks: folders
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Video Plus"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Video Plus"" dir=in action=allow program=""{app}\videoplus.exe"" profile=private,domain"; Flags: runhidden; Tasks: network
+; An update the server downloaded runs from the data folder, and needs the same.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Video Plus"" dir=in action=allow program=""{commonappdata}\VideoPlus\updates\current\videoplus.exe"" profile=private,domain"; Flags: runhidden; Tasks: network
 Filename: "{sys}\net.exe"; Parameters: "start VideoPlus"; Flags: runhidden; StatusMsg: "Starting Video Plus..."
 Filename: "{app}\videoplus-tray.exe"; Flags: nowait runasoriginaluser skipifsilent
 Filename: "http://localhost:8990"; Description: "Open Video Plus"; Flags: shellexec nowait postinstall skipifsilent

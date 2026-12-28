@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"github.com/asticore/videoplus/internal/nodes"
 	"github.com/asticore/videoplus/internal/playback"
 	"github.com/asticore/videoplus/internal/settings"
+	"github.com/asticore/videoplus/internal/update"
 	"github.com/asticore/videoplus/internal/web"
 )
 
@@ -53,8 +55,9 @@ type Server struct {
 	handler http.Handler
 	sources []db.Source
 	joined  chan struct{} // closed when this computer joined another server
-	again   chan struct{} // gets a value when a restore needs a restart
-	tried   time.Time     // the last automatic backup that was started
+	again   chan error    // gets ErrRestart or ErrUpdate when a restart is needed
+	updates updates
+	tried   time.Time // the last automatic backup that was started
 }
 
 // Status is what the web app needs before anyone signs in.
@@ -75,9 +78,16 @@ type Health struct {
 	Problems []Problem `json:"problems"`
 }
 
+// Problem is something to fix. Explain says what it means and what to do, in plain words.
 type Problem struct {
-	Title string `json:"title"`
-	Fix   string `json:"fix"`
+	Title   string `json:"title"`
+	Explain string `json:"explain"`
+	// Button, when set, labels a button that fixes the problem by calling Method and Route.
+	Button string `json:"button,omitempty"`
+	Method string `json:"method,omitempty"`
+	Route  string `json:"route,omitempty"`
+	// Detail is the error as the server recorded it.
+	Detail string `json:"detail,omitempty"`
 }
 
 type ModuleInput struct {
@@ -114,7 +124,13 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn), sources: sources, joined: make(chan struct{}), again: make(chan struct{}, 1)}
+	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn), sources: sources, joined: make(chan struct{}), again: make(chan error, 1)}
+	s.updates.work, s.updates.stop = context.WithCancel(context.Background())
+	s.updates.source = update.Source
+	// For releases that are published somewhere else, such as a mirror.
+	if v := os.Getenv("VIDEOPLUS_UPDATE_SOURCE"); v != "" {
+		s.updates.source = strings.TrimSuffix(v, "/")
+	}
 	s.jobs = jobs.New(conn, log, s.hub)
 	registry := nodes.NewRegistry(s.media)
 	s.library = library.New(conn, log, s.hub, s.jobs, registry)
@@ -220,20 +236,26 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.log.Info("Video Plus is running", "version", Version, "address", ln.Addr().String(), "data", s.cfg.DataDir)
 
-	restart := false
+	// A new version that got this far works.
+	if err := update.Started(s.cfg.DataDir, Version); err != nil {
+		s.log.Error("could not record the update", "error", err)
+	}
+
+	var restart error
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	select {
 	case err = <-served:
 	case <-s.joined:
 		err = shutdown(srv)
-	case <-s.again:
-		restart = true
+	case restart = <-s.again:
 		err = shutdown(srv)
 	case <-ctx.Done():
 		err = shutdown(srv)
 	}
 	cancel()
+	s.updates.stop()
+	s.updates.running.Wait()
 	s.modules.Stop()
 	wg.Wait()
 	select {
@@ -241,8 +263,8 @@ func (s *Server) Run(ctx context.Context) error {
 		return ErrJoined
 	default:
 	}
-	if restart {
-		return ErrRestart
+	if restart != nil {
+		return restart
 	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -301,7 +323,7 @@ func (s *Server) coreRoutes() []httpx.Route {
 		{Method: "PUT", Path: "/api/modules/{id}", Access: httpx.Admin, Summary: "Switch a feature area on or off", Req: ModuleInput{}, Resp: []module.Status{}, Handle: s.handleModule},
 		{Method: "GET", Path: "/api/settings", Access: httpx.Admin, Summary: "Server settings", Resp: ServerSettings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/settings", Access: httpx.Admin, Summary: "Change server settings", Req: ServerSettings{}, Resp: ServerSettings{}, Handle: s.handleSaveSettings},
-	}, append(s.webhookRoutes(), s.backupRoutes()...)...)
+	}, slices.Concat(s.webhookRoutes(), s.backupRoutes(), s.updateRoutes())...)
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
@@ -315,19 +337,20 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	h := Health{Version: Version, FFmpeg: s.media.Version(r.Context()), Converts: s.media.Encoder(r.Context()).Label, DataDir: s.cfg.DataDir, Problems: []Problem{}}
 	if h.FFmpeg == "" {
-		h.Problems = append(h.Problems, Problem{"FFmpeg is not installed", "Without it, only files your browser already understands will play. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
+		h.Problems = append(h.Problems, Problem{Title: "FFmpeg is not installed", Explain: "Video Plus uses FFmpeg to change video into a form your browser can play. Without it, only files your browser already plays will work. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
 	}
-	rows, err := s.db.QueryContext(r.Context(), `SELECT name, last_error FROM libraries WHERE last_error <> '' AND owner_id IS NULL ORDER BY name`)
+	rows, err := s.db.QueryContext(r.Context(), `SELECT id, name, last_error FROM libraries WHERE last_error <> '' AND owner_id IS NULL ORDER BY name`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var id int64
 		var name, problem string
-		if err := rows.Scan(&name, &problem); err != nil {
+		if err := rows.Scan(&id, &name, &problem); err != nil {
 			return err
 		}
-		h.Problems = append(h.Problems, Problem{"The last scan of " + name + " had problems", problem})
+		h.Problems = append(h.Problems, Problem{Title: "The last scan of " + name + " had problems", Explain: "Video Plus could not read everything in this library, so some titles may be missing or out of date. The message below says what went wrong. Fix that first, for example by reconnecting the drive or the folder's permissions, then scan again.", Button: "Scan again", Method: "POST", Route: fmt.Sprintf("/api/libraries/%d/scan", id), Detail: problem})
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -338,7 +361,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if problem != "" {
-		h.Problems = append(h.Problems, Problem{"The last backup failed", problem})
+		h.Problems = append(h.Problems, Problem{Title: "The last backup failed", Explain: "A backup is a copy of your server data. Until a new one works, a lost or broken disk could lose recent changes. The message below says what went wrong. Make sure the backup folder exists and has free space, then back up again.", Button: "Back up now", Method: "POST", Route: "/api/backups", Detail: problem})
 	}
 	return httpx.JSON(w, h)
 }

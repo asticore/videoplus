@@ -51,6 +51,8 @@ type options struct {
 	TVDBPin  string `json:"tvdbPin"`
 	TVFirst  string `json:"tvFirst"` // which to ask first about shows
 	Language string `json:"language"`
+	// NoFolders stops pictures and details being copied next to the media.
+	NoFolders bool `json:"noFolders"`
 }
 
 type service struct {
@@ -199,10 +201,20 @@ func (s *service) download(ctx context.Context, item int64, kind, address string
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if err == nil && root != s.images {
-		return nil
-	}
 	name := jsonString(item) + "-" + kind + ".jpg"
+	if err == nil && root != s.images {
+		// The user's own picture wins. A copy of ours does not count as one.
+		var rel string
+		if err := s.db.QueryRowContext(ctx, `SELECT rel FROM item_images WHERE item_id = ? AND kind = ? AND node_id = 1`, item, kind).Scan(&rel); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
+		if !ourPicture(filepath.Join(root, filepath.FromSlash(rel)), filepath.Join(s.images, name)) {
+			return nil
+		}
+	}
 	if err := s.save(ctx, address, filepath.Join(s.images, name)); err != nil {
 		if ctx.Err() == nil {
 			s.log.Warn("could not get a picture", "item", item, "error", err)
@@ -210,6 +222,6 @@ func (s *service) download(ctx context.Context, item int64, kind, address string
 		return nil
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO item_images (item_id, kind, node_id, root, rel) VALUES (?, ?, 1, ?, ?)
-		ON CONFLICT DO UPDATE SET rel = excluded.rel`, item, kind, s.images, name)
+		ON CONFLICT DO UPDATE SET node_id = 1, root = excluded.root, rel = excluded.rel`, item, kind, s.images, name)
 	return err
 }

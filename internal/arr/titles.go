@@ -285,10 +285,10 @@ func (s *Service) adopt(ctx context.Context, lib, title int64) error {
 		return nil
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH `+adoptedFiles+`, parts AS (
-		SELECT c.node_id, c.root, c.rel, c.size, c.probe, i.id AS item, i.type, i.title, i.year, coalesce(i.season, 0) AS season, coalesce(i.number, 0) AS number, coalesce(p.title, '') AS parent, coalesce(p.year, 0) AS parent_year, coalesce(p.id, 0) AS parent_id, coalesce(g.id, p.id, i.id) AS top
+		SELECT c.node_id, c.root, c.rel, c.size, c.probe, i.id AS item, i.type, i.title, i.year, coalesce(i.season, 0) AS season, coalesce(i.number, 0) AS number, coalesce(p.title, '') AS parent, coalesce(p.year, 0) AS parent_year, coalesce(p.id, 0) AS parent_id, coalesce(g.id, p.id, i.id) AS top, i.extra
 		FROM files c JOIN item_files x ON x.file_id = c.id JOIN items i ON i.id = x.item_id LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
 		WHERE c.library_id = ?1 AND c.missing_at IS NULL AND NOT EXISTS (SELECT 1 FROM taken a WHERE a.node_id = c.node_id AND a.root = c.root AND a.rel = c.rel))
-		SELECT t.id, parts.node_id, parts.root, parts.rel, parts.size, parts.probe, parts.item, parts.type, parts.title, parts.year, parts.season, parts.number, parts.parent, parts.parent_year, parts.parent_id, top.title
+		SELECT t.id, parts.node_id, parts.root, parts.rel, parts.size, parts.probe, parts.item, parts.type, parts.title, parts.year, parts.season, parts.number, parts.parent, parts.parent_year, parts.parent_id, top.title, parts.extra
 		FROM parts JOIN items top ON top.id = parts.top JOIN arr_titles t ON t.library_id = ?1 AND (?2 = 0 OR t.id = ?2)
 			AND (t.path <> '' AND parts.root = t.root AND substr(parts.rel, 1, length(t.path) + 1) = t.path || '/'
 				OR EXISTS (SELECT 1 FROM item_external_ids e JOIN arr_title_ids a ON a.source = e.source AND a.value = e.value WHERE e.item_id = top.id AND a.title_id = t.id)
@@ -300,7 +300,7 @@ func (s *Service) adopt(ctx context.Context, lib, title int64) error {
 	var parts []candidate
 	for rows.Next() {
 		var c candidate
-		if err := rows.Scan(&c.title, &c.node, &c.root, &c.rel, &c.size, &c.probe, &c.item, &c.Type, &c.Item.Title, &c.Year, &c.Season, &c.Number, &c.Parent, &c.ParentYear, &c.parent, &c.Top); err != nil {
+		if err := rows.Scan(&c.title, &c.node, &c.root, &c.rel, &c.size, &c.probe, &c.item, &c.Type, &c.Item.Title, &c.Year, &c.Season, &c.Number, &c.Parent, &c.ParentYear, &c.parent, &c.Top, &c.Item.Extra); err != nil {
 			rows.Close()
 			return err
 		}

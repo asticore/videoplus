@@ -201,13 +201,30 @@ func (s *Service) planFile(ctx context.Context, u auth.User, conf Settings, in S
 		return nil
 	}
 	row.Kind = k.ID
-	if k.Many {
+	if k.Many && k.Loose == nil {
 		row.Problem = "A " + k.Unit + " is a folder of files. Move the whole folder into the library instead"
 		return nil
 	}
+	var extra map[string]string
+	if k.Loose != nil {
+		var why string
+		if r.Title, extra, why = k.Loose(row.Source); why != "" {
+			row.Problem = why
+			return nil
+		}
+		r.Titles, r.Year = nil, 0
+	}
+	agrees := func(have map[string]string) bool {
+		for key, v := range extra {
+			if have[key] != v {
+				return false
+			}
+		}
+		return true
+	}
 	var t *Title
 	for i := range titles {
-		if titles[i].Kind == k.ID && titles[i].isTitle(r) && (r.Year == 0 || abs(r.Year-titles[i].Year) <= 1) {
+		if titles[i].Kind == k.ID && agrees(titles[i].Extra) && titles[i].isTitle(r) && (r.Year == 0 || abs(r.Year-titles[i].Year) <= 1) {
 			t = &titles[i]
 		}
 	}
@@ -217,19 +234,19 @@ func (s *Service) planFile(ctx context.Context, u auth.User, conf Settings, in S
 		return nil
 	}
 	if t == nil {
-		key := fmt.Sprint(k.ID, release.Key(r.Title), r.Year)
+		key := fmt.Sprint(k.ID, release.Key(r.Title), r.Year, extra)
 		if guessed[key] == nil {
 			lib, root, err := s.target(ctx, u, k.ID, 0, in.Targets[k.ID])
 			if err != nil {
 				row.Problem = "There is no " + strings.ToLower(k.Name) + " library to put it in"
 				return nil
 			}
-			g := &Title{Kind: k.ID, LibraryID: lib, Root: root, Info: Info{Title: r.Title, Year: r.Year}}
+			g := &Title{Kind: k.ID, LibraryID: lib, Root: root, Info: Info{Title: r.Title, Year: r.Year, Extra: extra}}
 			// The internet knows the right spelling and year. Without it, the name will do.
 			if found, err := k.Lookup(ctx, s, strings.TrimSpace(r.Title)); err == nil {
 				for _, f := range found {
 					x := Title{Info: f}
-					if x.isTitle(r) && (r.Year == 0 || f.Year == 0 || abs(f.Year-r.Year) <= 1) {
+					if agrees(f.Extra) && x.isTitle(r) && (r.Year == 0 || f.Year == 0 || abs(f.Year-r.Year) <= 1) {
 						g.Info, g.ProfileID = f, -1 // marks it as found
 						break
 					}
@@ -285,7 +302,13 @@ func (s *Service) planFile(ctx context.Context, u auth.User, conf Settings, in S
 	if at == "" {
 		at = conf.Naming[k.ID].folder(k, *t)
 	}
-	to, err := below(t.Root, path.Join(at, conf.Naming[k.ID].target(k, *t, mine, f))+ext)
+	file := ""
+	if k.Loose != nil {
+		file = path.Join(at, filepath.Base(row.Source))
+	} else {
+		file = path.Join(at, conf.Naming[k.ID].target(k, *t, mine, f)) + ext
+	}
+	to, err := below(t.Root, file)
 	if err != nil {
 		row.Problem = sentence(err)
 		return nil

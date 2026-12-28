@@ -65,7 +65,7 @@ func left(rel string) bool {
 	parts := strings.Split(rel, "/")
 	switch top := parts[0]; {
 	case slices.Contains(parts, "cache"),
-		slices.Contains([]string{"backups", "youtube", staged, staged + ".new", before, failed, manifestName}, top),
+		slices.Contains([]string{"backups", "updates", "youtube", staged, staged + ".new", before, failed, manifestName}, top),
 		strings.HasPrefix(top, dbName), strings.HasPrefix(top, "."), strings.HasSuffix(top, ".log"), strings.HasSuffix(top, ".tmp"):
 		return true
 	}

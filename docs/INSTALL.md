@@ -20,10 +20,10 @@ Install Video Plus on that computer the same way. On the first page, choose Add 
 On a NAS or another computer without a screen, the browser you set it up with can open the page again. Another browser needs the page code from the Video Plus log. `videoplus join --help` shows how to do all of this without a browser.
 
 ## Windows
-The server runs as a service, so it starts with the computer. The icon by the clock opens it. The service has its own limited account. The installer offers to give it your Videos, Music and Pictures folders. To use another folder it cannot open, give `NT SERVICE\VideoPlus` access under that folder's Properties, Security. The installer is not signed yet, so Windows shows a warning: choose More info, then Run anyway.
+The server runs as a service, so it starts with the computer. Video Plus in the Start menu opens it in its own window, and so does the icon by the clock. The service has its own limited account. The installer offers to give it your Videos, Music and Pictures folders. To use another folder it cannot open, give `NT SERVICE\VideoPlus` access under that folder's Properties, Security. The installer is not signed yet, so Windows shows a warning: choose More info, then Run anyway.
 
 ## macOS
-Drag the app to Applications and open it. It lives in the menu bar. It is not notarised yet, so the first time, allow it in System Settings, Privacy & Security.
+Drag the app to Applications and open it. It opens in its own window and keeps an icon in the menu bar. To watch from another computer's server, choose Use another server in that menu. It is not notarised yet, so the first time, allow it in System Settings, Privacy & Security.
 
 ## Linux
 On x64 and arm64 it needs a glibc system such as Debian, Ubuntu or Fedora, not Alpine.
@@ -44,6 +44,15 @@ Open the `.apk` on the phone. Android asks once to allow installs from your brow
 docker run -d --name videoplus -p 8990:8990 -v ./config:/config -v /path/to/media:/media ghcr.io/asticore/videoplus
 ```
 It runs as user 1000, so `config` must belong to that user. Add `--user` to change it. The setup page asks for a code when you open it from another device: find it with `docker logs videoplus`.
+
+## Updating
+Open Settings, Updates. Video Plus downloads the newest version, checks it, backs up your data, and starts again. The installed program stays as it is: the new one is kept in the data folder, so no administrator password is needed on any system. If the new version does not start, the one before comes back by itself. You can also go back one version from the same page.
+
+While the repository is private, the page needs a GitHub access token. On GitHub, open Settings, Developer settings, Fine-grained tokens. Make one for this repository only, with read access to Contents, and paste it on the page. Anyone who has a backup of your data has the token too.
+
+An update changes Video Plus itself. It does not change FFmpeg, the tray icon, the menu bar app or the Android app: run the new installer now and then for those. Installing a newer version that way replaces what was downloaded. Computers that joined your server are updated with their installers.
+
+`VIDEOPLUS_UPDATE_SOURCE` points the page at releases published somewhere that answers like GitHub.
 
 ## Making a release
 Push a tag such as `v1.2.3`, or `v1.2.3-beta.1` for a test version, or publish a new release with such a tag on the Releases page. `.github/workflows/release.yml` builds and tests everything and publishes it with checksums. The Android app needs a signing key, which `android/README.md` explains how to make once.

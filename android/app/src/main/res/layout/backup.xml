@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/backup_title" android:textColor="@color/text" android:textSize="26sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginVertical="12dp" android:text="@string/backup_help" android:textColor="@color/muted" android:textSize="16sp" />
+        <Switch android:id="@+id/on" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:text="@string/backup_on" android:textColor="@color/text" android:textSize="16sp" />
+        <CheckBox android:id="@+id/wifi" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/backup_wifi" android:textColor="@color/text" />
+        <CheckBox android:id="@+id/videos" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/backup_videos" android:textColor="@color/text" />
+        <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginVertical="12dp" android:accessibilityLiveRegion="polite" android:textColor="@color/text" android:textSize="16sp" />
+        <Button android:id="@+id/now" style="@style/Primary" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/backup_now" />
+        <TextView android:id="@+id/free_help" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="32dp" android:layout_marginBottom="12dp" android:text="@string/free_help" android:textColor="@color/muted" android:textSize="16sp" />
+        <Button android:id="@+id/free" style="@style/Primary" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/free_space" />
+    </LinearLayout>
+</ScrollView>

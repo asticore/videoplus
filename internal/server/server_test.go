@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -392,4 +393,29 @@ func TestPrivateLibrary(t *testing.T) {
 	a.do("PUT", fmt.Sprintf("/api/users/%d", friend.ID), admin, edit, 200, nil)
 	sees(theirs, 1)
 	sees(admin, 0)
+}
+
+// A file copied into a library folder shows up without anyone asking.
+func TestWatchedFolderPicksUpNewFile(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("folders are not watched on macOS; the regular scan finds new files")
+	}
+	a, token := start(t)
+	dir := filepath.Join(t.TempDir(), "movies")
+	touch(t, dir, "Heat (1995).mkv")
+	lib := a.addLibrary(token, "movies", dir)
+	time.Sleep(time.Second) // the watcher learns about new libraries in the background
+	touch(t, dir, "Up (2009).mkv")
+
+	for range 240 {
+		var all []library.Library
+		a.do("GET", "/api/libraries", token, nil, 200, &all)
+		for _, l := range all {
+			if l.ID == lib.ID && l.Items == 2 {
+				return
+			}
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	t.Fatal("the new file never appeared")
 }

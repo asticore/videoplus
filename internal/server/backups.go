@@ -181,11 +181,15 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request, path string) er
 
 // restart answers, and then lets Run end.
 func (s *Server) restart(w http.ResponseWriter) error {
+	s.end(ErrRestart)
+	return httpx.JSON(w, Restarting{true})
+}
+
+func (s *Server) end(why error) {
 	select {
-	case s.again <- struct{}{}:
+	case s.again <- why:
 	default:
 	}
-	return httpx.JSON(w, Restarting{true})
 }
 
 func (s *Server) handleBackups(w http.ResponseWriter, r *http.Request) error {
