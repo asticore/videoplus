@@ -73,6 +73,7 @@ func TestPrivate(t *testing.T) {
 	boss := admin.Token
 	a.do(boss, "GET", "/api/adult/status", nil, 404, nil) // off by default
 	a.do(boss, "PUT", "/api/modules/adult", server.ModuleInput{Enabled: true}, 200, nil)
+	a.do(boss, "PUT", "/api/modules/arr", server.ModuleInput{Enabled: true}, 200, nil)
 
 	var kid auth.User
 	a.do(boss, "POST", "/api/users", auth.UserInput{Name: "Kid", Password: "password1", Role: auth.RoleChild, AllLibraries: true}, 201, &kid)
