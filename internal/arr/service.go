@@ -73,6 +73,8 @@ type Service struct {
 	plans      map[string]*SortPlan
 	guide      *guide
 	subs       subsLogin
+	moves      map[string]*move
+	watched    map[string]*watched
 }
 
 // services are the web services used. Tests point them elsewhere.
@@ -90,7 +92,7 @@ var pollEvery, settle = 20 * time.Second, 3 * time.Second
 func newService(d module.Deps) *Service {
 	return &Service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, media: d.Media, auth: d.Auth, data: d.Config.DataDir, http: &http.Client{Timeout: 30 * time.Second},
 		services: online,
-		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}, plans: map[string]*SortPlan{}}
+		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}, plans: map[string]*SortPlan{}, moves: map[string]*move{}, watched: map[string]*watched{}}
 }
 
 func initModule(d module.Deps) (module.Parts, error) {
@@ -102,6 +104,8 @@ func initModule(d module.Deps) (module.Parts, error) {
 			"arr.refresh": {MaxAttempts: 2, Run: s.runRefresh},
 			"arr.sort":    {MaxAttempts: 1, Run: s.runSort},
 			"arr.subs":    {MaxAttempts: 1, Run: s.runSubtitles},
+			"arr.move":    {MaxAttempts: 1, Run: s.runMove},
+			"arr.watched": {MaxAttempts: 1, Run: s.runWatched},
 		},
 		Routes: s.routes(),
 		Run:    s.run,
