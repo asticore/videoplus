@@ -335,6 +335,20 @@ func (b builtin) Add(_ context.Context, a Add) (string, error) {
 	return hash, b.e.save(hash, b.e.items[hash])
 }
 
+// unfinished reports a file that still has its temporary name. Every piece can
+// be in before the last rename is done.
+func unfinished(it *item) bool {
+	for _, f := range it.t.Files() {
+		p := filepath.Join(it.Folder, it.t.InfoHash().HexString(), f.Path())
+		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Stat(p + ".part"); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (b builtin) List(context.Context) ([]Download, error) {
 	b.e.mu.Lock()
 	defer b.e.mu.Unlock()
@@ -362,7 +376,7 @@ func (b builtin) List(context.Context) ([]Download, error) {
 			d.Ratio = float64(it.Uploaded) / float64(d.Size)
 		}
 		switch {
-		case d.Left == 0:
+		case d.Left == 0 && !unfinished(it):
 			d.State = Completed
 		case stats.ActivePeers == 0:
 			d.State, d.Message = Stalled, "No one is sharing it right now"
