@@ -73,6 +73,10 @@ func (s *Service) Add(ctx context.Context, u auth.User, in NewTitle) (Title, err
 	if err != nil {
 		return Title{}, err
 	}
+	// Two adds at once, such as a list and a person, must not both get past
+	// the check, so it and the save are done one at a time.
+	s.adding.Lock()
+	defer s.adding.Unlock()
 	if t, err := s.byID(ctx, k.ID, info.IDs); err == nil {
 		return t, httpx.Conflict("%s is already on the list.", t.Title)
 	} else if !errors.Is(err, sql.ErrNoRows) {

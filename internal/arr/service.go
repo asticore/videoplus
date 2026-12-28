@@ -67,6 +67,7 @@ type Service struct {
 	kick chan struct{} // look at the queue now
 
 	adopting sync.Mutex     // two at once would count files twice
+	adding   sync.Mutex     // two at once would follow one title twice
 	notices  sync.WaitGroup // being sent
 
 	mu         sync.Mutex
