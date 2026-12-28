@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/asticore/videoplus/internal/config"
 	"io"
 	"net"
 	"net/http"
@@ -15,7 +16,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -294,17 +294,10 @@ func listenProblem(port int, err error) string {
 }
 
 func findCloudflared() (string, error) {
-	name := "cloudflared"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
+	if p, ok := config.Beside("cloudflared"); ok {
+		return p, nil
 	}
-	if exe, err := os.Executable(); err == nil {
-		p := filepath.Join(filepath.Dir(exe), name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p, nil
-		}
-	}
-	return exec.LookPath(name)
+	return exec.LookPath("cloudflared")
 }
 
 func (s *service) runTunnel(ctx context.Context, c saved) {

@@ -138,7 +138,8 @@ type Item struct {
 	IDs        map[string]string
 	ParentIDs  map[string]string
 	ParentYear int
-	Named      bool // it was matched by name, not by an id or folder
+	Named      bool   // it was matched by name, not by an id or folder
+	Extra      string // the item's own extra fields, as JSON
 }
 
 func nameWords(s string) []string {

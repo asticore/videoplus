@@ -1,0 +1,22 @@
+# Video Plus user guide
+
+Video Plus runs on your own computer or NAS. You open it in a browser or a phone app. It plays the films, shows and other files you keep.
+
+This guide is written from the code. Nothing in it has been tested on a real machine yet. Each page says what is untested.
+
+## Start here
+
+1. [Install Video Plus](install/README.md). Pick your system.
+2. [First run](first-run.md). Create your account and add your first library.
+3. [Libraries and folders](libraries-and-folders.md). Decide what goes where.
+
+## Coming from another app
+
+- [From Plex](from-plex.md)
+- [From Sonarr and Radarr](from-sonarr-radarr.md)
+
+## Other help
+
+- [Installing](../INSTALL.md) is the short reference.
+- [How Video Plus is built](../ARCHITECTURE.md) is for developers.
+- [Plex feature check](../PLEX.md) lists what matches Plex and what does not.

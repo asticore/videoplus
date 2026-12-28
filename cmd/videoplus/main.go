@@ -17,6 +17,7 @@ import (
 	"github.com/asticore/videoplus/internal/module"
 	"github.com/asticore/videoplus/internal/nodes"
 	"github.com/asticore/videoplus/internal/server"
+	"github.com/asticore/videoplus/internal/update"
 )
 
 func main() {
@@ -24,7 +25,7 @@ func main() {
 		fmt.Println(server.Version)
 		return
 	}
-	start, args := run, os.Args[1:]
+	start, args := launch, os.Args[1:]
 	if len(args) > 0 && args[0] == "join" {
 		start, args = join, args[1:]
 	}
@@ -44,6 +45,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Video Plus could not start:", err)
 		os.Exit(1)
 	}
+}
+
+// launch starts the server: this program, or a newer one that it downloaded.
+func launch(ctx context.Context, args []string) error {
+	return update.Launch(ctx, server.Version, args, run, func(err error) bool { return errors.Is(err, server.ErrUpdate) })
 }
 
 func run(ctx context.Context, args []string) error {

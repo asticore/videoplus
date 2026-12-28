@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/events"
 	"github.com/asticore/videoplus/internal/jobs"
 	"github.com/asticore/videoplus/internal/library"
@@ -50,6 +51,7 @@ type service struct {
 	jobs  *jobs.Queue
 	lib   *library.Service
 	nodes *nodes.Registry
+	auth  *auth.Service
 
 	images string // folder for covers
 	pages  string // folder for unpacked CBR files
@@ -61,7 +63,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 	if err != nil {
 		return module.Parts{}, err
 	}
-	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes,
+	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes, auth: d.Auth,
 		images: filepath.Join(data, "images"), pages: filepath.Join(data, "pages")}
 	key := s.googleKey
 	googleKey.Store(&key)
@@ -71,7 +73,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 			{ID: "audiobooks", Name: "Audiobooks", Extensions: audioTypes, Probe: true, Identify: identifyAudio, Page: "/books", PageName: "Books", NoSearch: true},
 		},
 		Jobs:   map[string]jobs.Handler{"books.read": {MaxAttempts: 3, Run: s.runRead}},
-		Routes: s.routes(),
+		Routes: append(s.routes(), s.opdsRoutes()...),
 		Run:    s.run,
 	}, nil
 }

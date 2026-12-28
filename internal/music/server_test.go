@@ -3,6 +3,7 @@ package music_test
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -393,6 +394,77 @@ func TestLibraryAndPlayer(t *testing.T) {
 		}
 	}
 	w.as(other.Token, "PUT", fmt.Sprintf("/api/music/albums/%d/match", a.ID), music.MatchInput{}, 403, nil)
+
+	// Subsonic apps: their own password, and the same access as in the web app.
+	var mine, theirs music.Apps
+	w.do("POST", "/api/music/apps", nil, 200, &mine)
+	w.as(other.Token, "POST", "/api/music/apps", nil, 200, &theirs)
+	sub := func(name, password, method, extra string) string {
+		sum := md5.Sum([]byte(password + "salt"))
+		code, _, body := w.fetch("/api/music/rest/"+method+".view?f=json&v=1.16.1&c=test&s=salt&u="+name+"&t="+hex.EncodeToString(sum[:])+extra, "", "")
+		if code != 200 {
+			t.Fatalf("%s: %d %s", method, code, body)
+		}
+		return string(body)
+	}
+	id := fmt.Sprint(a.ID)
+	for method, want := range map[string]string{
+		"ping": `"status":"ok"`, "getArtists": "The Testers", "getIndexes": "The Testers", "getMusicFolders": `"name":"Music"`,
+		"getAlbumList2&type=newest": "First Light", "getAlbumList&type=frequent": "First Light", "getAlbumList2&type=recent": "First Light",
+		"getAlbumList2&type=byGenre&genre=Rock": "First Light", "getRandomSongs": "Tone 1", "getGenres": `"value":"Rock"`,
+		"search3&query=tone": "Tone 2", "getAlbum&id=" + id: `"songCount":2`, "getMusicDirectory&id=" + id: "Tone 1",
+		"getArtist&id=" + fmt.Sprint(a.ArtistID): "First Light", "getUser": `"streamRole":true`,
+	} {
+		name, extra, _ := strings.Cut(method, "&")
+		if got := sub("Admin", mine.Password, name, "&"+extra); !strings.Contains(got, want) {
+			t.Errorf("%s: %s", method, got)
+		}
+	}
+	var list struct {
+		Response struct {
+			Album struct {
+				Song []struct{ ID, CoverArt, Suffix string }
+			}
+		} `json:"subsonic-response"`
+	}
+	if err := json.Unmarshal([]byte(sub("Admin", mine.Password, "getAlbum", "&id="+id)), &list); err != nil || len(list.Response.Album.Song) != 2 {
+		t.Fatalf("%v %+v", err, list)
+	}
+	first, second := list.Response.Album.Song[0], list.Response.Album.Song[1]
+	if got := sub("Admin", mine.Password, "stream", "&id="+first.ID); !strings.HasPrefix(got, "fLaC") {
+		t.Error("not the song as it is")
+	}
+	if got := sub("Admin", mine.Password, "stream", "&format=mp3&id="+first.ID); strings.HasPrefix(got, "fLaC") || len(got) < 1000 {
+		t.Errorf("not converted: %d bytes", len(got))
+	}
+	if got := sub("Admin", mine.Password, "getCoverArt", "&id="+first.CoverArt); len(got) < 100 {
+		t.Errorf("cover: %s", got)
+	}
+	if got := sub("Admin", mine.Password, "scrobble", "&id="+second.ID); !strings.Contains(got, `"status":"ok"`) {
+		t.Error(got)
+	}
+	if got := sub("Admin", "wrong", "ping", ""); !strings.Contains(got, `"code":40`) {
+		t.Error(got)
+	}
+	if code, _, body := w.fetch("/api/music/rest/ping?u=Admin&p="+mine.Password, "", ""); code != 200 || !strings.Contains(string(body), `status="ok"`) {
+		t.Errorf("%d %s", code, body)
+	}
+	for _, method := range []string{"stream", "getSong", "getAlbum", "getCoverArt"} {
+		x := first.ID
+		if method == "getAlbum" || method == "getCoverArt" {
+			x = id
+		}
+		if got := sub("Other", theirs.Password, method, "&id="+x); !strings.Contains(got, `"code":70`) {
+			t.Errorf("another user: %s gave %.200s", method, got)
+		}
+	}
+	if got := sub("Other", theirs.Password, "search3", "&query="); strings.Contains(got, "Tone") || strings.Contains(got, "Testers") {
+		t.Errorf("another user finds %s", got)
+	}
+	w.do("DELETE", "/api/music/apps", nil, 204, nil)
+	if got := sub("Admin", mine.Password, "ping", ""); !strings.Contains(got, `"code":40`) {
+		t.Error("still signed in")
+	}
 }
 
 func TestFollowArtist(t *testing.T) {

@@ -1,16 +1,26 @@
 <script lang="ts">
-  import { get, message } from '../../lib/api'
+  import { api, get, message } from '../../lib/api'
   import { onUpdate } from '../../lib/app.svelte'
   import { when } from '../../lib/format'
 
-  type Health = { version: string; ffmpeg: string; converts: string; dataDir: string; problems: { title: string; fix: string }[] }
+  type Problem = { title: string; explain: string; button?: string; method?: 'POST'; route?: string; detail?: string }
+  type Health = { version: string; ffmpeg: string; converts: string; dataDir: string; problems: Problem[] }
   type Job = { id: number; kind: string; status: string; progress: number; message: string; error: string; createdAt: number }
   let health = $state<Health | null>(null)
   let jobs = $state<Job[]>([])
   let error = $state('')
+  let busy = $state('')
 
   async function load() {
     try { [health, jobs] = await Promise.all([get<Health>('/api/health'), get<Job[]>('/api/jobs')]) } catch (e) { error = message(e) }
+  }
+  async function fix(p: Problem) {
+    if (!p.route || !p.method) return
+    busy = p.route
+    error = ''
+    try { await api(p.method, p.route) } catch (e) { error = message(e) }
+    busy = ''
+    await load()
   }
   void load()
   $effect(() => onUpdate(({ type, data }) => {
@@ -25,7 +35,16 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if health}
   <section class="panel stack">
-    {#each health.problems as p (p.title)}<div><h2>{p.title}</h2><p class="muted break fix">{p.fix}</p></div>{:else}<p>Everything is working.</p>{/each}
+    {#each health.problems as p (p.title)}
+      <div class="problem stack">
+        <h2 class="break">{p.title}</h2>
+        <p class="break">{p.explain}</p>
+        {#if p.detail}<p class="muted break detail">What went wrong: {p.detail}</p>{/if}
+        {#if p.button && p.route}
+          <div><button onclick={() => fix(p)} disabled={busy === p.route}>{busy === p.route ? 'Working…' : p.button}</button></div>
+        {/if}
+      </div>
+    {:else}<p>Everything is working.</p>{/each}
     <p class="muted break">Version {health.version} · FFmpeg {health.ffmpeg || 'missing'} · Video converted by: {health.converts} · Data in {health.dataDir}</p>
   </section>
   <section class="panel">
@@ -41,4 +60,8 @@
   </section>
 {/if}
 
-<style>.fix { white-space: pre-line; }</style>
+<style>
+  .problem { border-bottom: 1px solid var(--line, #ddd); padding-bottom: 0.75rem; }
+  .detail { white-space: pre-line; }
+  button { max-width: 100%; min-height: 44px; }
+</style>

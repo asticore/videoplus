@@ -8,6 +8,7 @@
   let note = $state('')
   let error = $state('')
   const server = `${window.location.origin}/api/books/koreader`
+  const catalog = `${window.location.origin}/api/books/opds`
 
   async function run(fn: () => Promise<Devices>, done = '') {
     error = note = ''
@@ -42,6 +43,9 @@
       <p>Keep your place in step between KOReader and Video Plus. In KOReader, open a book, then Tools, Progress sync, Custom sync server. Enter this address, then choose Login.</p>
       <p class="break"><code>{server}</code></p>
       <p class="muted">The user name is your Video Plus name. For EPUB books the chapter carries over, not the exact line.</p>
+      <h2>Reading apps (OPDS)</h2>
+      <p>Browse and download your books in apps such as KOReader, Moon+ Reader or Panels. Add a catalog with this address, your Video Plus name and the password below.</p>
+      <p class="break"><code>{catalog}</code></p>
       {#if password}<p>Password: <code>{password}</code><br /><span class="muted">It is shown only now.</span></p>{/if}
       <div class="row"><button onclick={() => run(() => api<Devices>('POST', '/api/books/devices/koreader'))}>{devices.koreader ? 'Make a new password' : 'Make a password'}</button></div>
     </section>

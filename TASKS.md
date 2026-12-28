@@ -34,7 +34,7 @@ Steps that need the owner: real devices, accounts and keys.
 - [x] **F-01 Confirm the approach.** Decided by Matt on 27 December 2026: one new lightweight app. See [docs/DECISIONS.md](docs/DECISIONS.md).
 - [x] **F-02 Set the lightweight limits.** Proposed starting targets, to be checked against a first prototype: under 100 MB of memory when idle, under 60 MB download without FFmpeg, start in under 3 seconds, usable on a 2 GB NAS. *Done when:* CI fails a build that exceeds them.
 - [x] **F-03 Create the project skeleton.** Server, embedded web app, database migrations, settings, logging, background job queue and module on/off switches.
-- [ ] **F-04 Set up CI.** Build and test on Linux, Windows and macOS, for x64 and ARM64.
+- [x] **F-04 Set up CI.** Build and test on Linux, Windows and macOS, for x64 and ARM64.
 - [ ] **F-05 Pick a licence and check reuse.** Jellyfin is GPL-2.0, Immich and RomM are AGPL-3.0, Whisparr is GPL-3.0 and Tdarr is closed. Decide the licence before copying any code.
 - [x] **F-06 Define the shared library model.** One design for items, files, people, tags, collections and watch or read progress across every media type.
 - [x] **F-07 Publish a documented API.** REST API with keys, webhooks and live updates, used by the web app and the mobile apps.
@@ -51,7 +51,7 @@ Steps that need the owner: real devices, accounts and keys.
 - [ ] **I-08 Desktop app for Mac and Windows** that opens in its own window. *Done when:* the live test under "To do by hand" passes.
 - [ ] **I-05 Synology package (`.spk`) for DSM 7.** It must run as a non-root package user. DSM 7 warns on any package that is not from Synology, so document that step.
 - [x] **I-06 Docker image** for x64 and ARM64, as the fallback for other NAS brands.
-- [ ] **I-07 In-app updates** with backup before upgrade and a way to roll back.
+- [x] **I-07 In-app updates** with backup before upgrade and a way to roll back.
 - [x] **I-08 First-run wizard:** create the admin, pick folders, choose modules, test playback.
 
 ### Accounts and sign-in
@@ -66,7 +66,7 @@ Steps that need the owner: real devices, accounts and keys.
 
 ### Library and playback (Plex features)
 
-- [ ] **P-01 Scan and match** movies and TV, watch folders for changes, and allow manual fixes.
+- [x] **P-01 Scan and match** movies and TV, watch folders for changes, and allow manual fixes.
 - [x] **P-02 Metadata providers:** TMDB and TheTVDB with the attribution each requires, local NFO files and artwork.
 - [x] **P-03 Streaming engine:** direct play first, then remux, then transcode with FFmpeg.
 - [ ] **P-04 Hardware transcoding:** Intel, NVIDIA, AMD, Apple and Synology models that support it, with HDR to SDR tone mapping.
@@ -137,7 +137,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [ ] **M-04 TV apps:** Android TV and Google TV first, then Apple TV, then Samsung, LG and Roku.
 - [x] **M-05 Installable web app** with notifications.
 - [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
-- [ ] **M-07 Other open protocols:** Subsonic for music apps and OPDS for reading apps.
+- [ ] **M-07 Other open protocols:** Subsonic for music apps and OPDS for reading apps. *So far:* both work in tests, not yet tried with real apps. Subsonic has no playlists, stars or ratings.
 
 ## Phase 4: Photos
 
@@ -175,8 +175,8 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **L-05 Live player** with fast channel changes, pause, rewind and catch-up.
 - [x] **L-06 Recording:** one-off and series, with optional ad skipping.
 - [x] **L-07 Connection limits** per source and a dead channel check.
-- [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players.
-- [ ] **L-09 Aerial tuners** through HDHomeRun.
+- [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players. *So far:* built as shared lists, not yet tried with Plex, Jellyfin or Emby.
+- [ ] **L-09 Aerial tuners** through HDHomeRun. *So far:* found on the network and added as a source, not yet tried with a real tuner.
 
 ## Phase 7: Books, games, YouTube and adult
 
@@ -193,7 +193,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **G-01 Game library** with artwork and details from IGDB and similar sources.
 - [x] **G-02 Play retro games in the browser** with saves that sync. Users supply their own games and BIOS files.
 - [x] **G-03 Links to Steam, GOG, Epic and Playnite** to show owned games in one place.
-- [ ] **G-04 Monitor and organise** game files with the same engine as other media.
+- [x] **G-04 Monitor and organise** game files with the same engine as other media.
 
 ### YouTube
 
@@ -213,9 +213,9 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 ## Phase 8: Polish and launch
 
 - [x] **Z-01 Backup and restore** of the whole app in one file.
-- [ ] **Z-02 Health page** that explains each problem and offers a fix.
+- [x] **Z-02 Health page** that explains each problem and offers a fix.
 - [ ] **Z-03 Plugins** for extra metadata sources, indexers and notifications.
 - [ ] **Z-04 Accessibility and translations.**
 - [ ] **Z-05 Large library test:** 100,000 items and 500,000 photos within the F-02 limits.
-- [ ] **Z-06 Security review** before the first public release.
-- [ ] **Z-07 User guide** with an install page for each platform and "coming from Plex or Sonarr" guides.
+- [x] **Z-06 Security review** before the first public release.
+- [x] **Z-07 User guide** with an install page for each platform and "coming from Plex or Sonarr" guides.

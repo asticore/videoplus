@@ -48,6 +48,8 @@ Filename: "{sys}\icacls.exe"; Parameters: """{%USERPROFILE}\Music"" /grant ""NT 
 Filename: "{sys}\icacls.exe"; Parameters: """{%USERPROFILE}\Pictures"" /grant ""NT SERVICE\VideoPlus:(OI)(CI)M"""; Flags: runhidden; Tasks: folders
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Video Plus"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Video Plus"" dir=in action=allow program=""{app}\videoplus.exe"" profile=private,domain"; Flags: runhidden; Tasks: network
+; An update the server downloaded runs from the data folder, and needs the same.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Video Plus"" dir=in action=allow program=""{commonappdata}\VideoPlus\updates\current\videoplus.exe"" profile=private,domain"; Flags: runhidden; Tasks: network
 Filename: "{sys}\net.exe"; Parameters: "start VideoPlus"; Flags: runhidden; StatusMsg: "Starting Video Plus..."
 Filename: "{app}\videoplus-tray.exe"; Flags: nowait runasoriginaluser skipifsilent
 Filename: "http://localhost:8990"; Description: "Open Video Plus"; Flags: shellexec nowait postinstall skipifsilent

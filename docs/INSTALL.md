@@ -45,5 +45,14 @@ docker run -d --name videoplus -p 8990:8990 -v ./config:/config -v /path/to/medi
 ```
 It runs as user 1000, so `config` must belong to that user. Add `--user` to change it. The setup page asks for a code when you open it from another device: find it with `docker logs videoplus`.
 
+## Updating
+Open Settings, Updates. Video Plus downloads the newest version, checks it, backs up your data, and starts again. The installed program stays as it is: the new one is kept in the data folder, so no administrator password is needed on any system. If the new version does not start, the one before comes back by itself. You can also go back one version from the same page.
+
+While the repository is private, the page needs a GitHub access token. On GitHub, open Settings, Developer settings, Fine-grained tokens. Make one for this repository only, with read access to Contents, and paste it on the page. Anyone who has a backup of your data has the token too.
+
+An update changes Video Plus itself. It does not change FFmpeg, the tray icon, the menu bar app or the Android app: run the new installer now and then for those. Installing a newer version that way replaces what was downloaded. Computers that joined your server are updated with their installers.
+
+`VIDEOPLUS_UPDATE_SOURCE` points the page at releases published somewhere that answers like GitHub.
+
 ## Making a release
 Push a tag such as `v1.2.3`, or `v1.2.3-beta.1` for a test version, or publish a new release with such a tag on the Releases page. `.github/workflows/release.yml` builds and tests everything and publishes it with checksums. The Android app needs a signing key, which `android/README.md` explains how to make once.
