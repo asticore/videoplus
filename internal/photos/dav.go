@@ -45,6 +45,9 @@ func (s *service) handleDAV(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Video Plus photos", charset="UTF-8"`)
 		return httpx.Unauthorized("Sign in with your name, and an API key as the password.")
 	}
+	if u.Blocked("photos") {
+		return httpx.Forbidden("Your account cannot use photos.")
+	}
 	lib, root, err := s.personal(r.Context(), u)
 	if err != nil {
 		return err
@@ -126,6 +129,10 @@ func (d davFolder) RemoveAll(ctx context.Context, name string) error {
 }
 
 func (d davFolder) Rename(ctx context.Context, from, to string) error {
+	// A photo renamed to something else could then be deleted.
+	if isMedia(from) && (!strings.EqualFold(path.Ext(from), path.Ext(to)) || strings.HasPrefix(path.Base(to), ".")) {
+		return os.ErrPermission
+	}
 	if _, err := d.Stat(ctx, to); err == nil {
 		return os.ErrExist
 	}

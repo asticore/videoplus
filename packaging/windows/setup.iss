@@ -42,6 +42,9 @@ Filename: "{sys}\sc.exe"; Parameters: "description VideoPlus ""Plays and organis
 Filename: "{sys}\sc.exe"; Parameters: "failure VideoPlus reset= 86400 actions= restart/5000/restart/30000/restart/60000"; Flags: runhidden
 Filename: "{sys}\sc.exe"; Parameters: "failureflag VideoPlus 1"; Flags: runhidden
 ; The data folder holds sign-in details, so other Windows users cannot open it.
+; Someone may have made it before the install, so their ownership and rights go first.
+Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\VideoPlus"" /setowner *S-1-5-32-544 /t /c /l"; Flags: runhidden
+Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\VideoPlus"" /reset /t /c /l"; Flags: runhidden
 Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\VideoPlus"" /inheritance:r /grant ""*S-1-5-18:(OI)(CI)F"" ""*S-1-5-32-544:(OI)(CI)F"" ""NT SERVICE\VideoPlus:(OI)(CI)F"""; Flags: runhidden
 Filename: "{sys}\icacls.exe"; Parameters: """{%USERPROFILE}\Videos"" /grant ""NT SERVICE\VideoPlus:(OI)(CI)M"""; Flags: runhidden; Tasks: folders
 Filename: "{sys}\icacls.exe"; Parameters: """{%USERPROFILE}\Music"" /grant ""NT SERVICE\VideoPlus:(OI)(CI)M"""; Flags: runhidden; Tasks: folders

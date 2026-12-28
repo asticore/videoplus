@@ -277,6 +277,14 @@ func (s *service) handleLinkUpload(w http.ResponseWriter, r *http.Request) error
 	if n, _ := res.RowsAffected(); n == 0 {
 		return httpx.Conflict("This link has received as much as it can. Ask %s for a new one.", l.album.Owner)
 	}
+	kept := false
+	defer func() { // give the room back when nothing new was stored
+		if !kept {
+			if _, err := s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE photos_links SET received = received - ? WHERE id = ?`, size, l.id); err != nil {
+				s.log.Error("could not release upload room", "error", err)
+			}
+		}
+	}()
 	lib, root, err := s.personal(ctx, l.owner)
 	if err != nil {
 		return err
@@ -289,5 +297,6 @@ func (s *service) handleLinkUpload(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	kept = true
 	return httpx.JSON(w, saved)
 }

@@ -85,16 +85,16 @@ func public(in []photo) []Photo {
 // photo finds one photo that u may see, in a library or in an album.
 func (s *service) photo(ctx context.Context, u auth.User, id int64) (photo, error) {
 	where, args := u.LibraryFilter("i.library_id")
-	list, err := s.query(ctx, u, `WHERE p.item_id = ? AND (p.trashed_at IS NULL OR l.owner_id = ? OR l.owner_id IS NULL AND ?) AND (`+where+` OR EXISTS (SELECT 1 FROM photos_album_items x JOIN photos_albums a ON a.id = x.album_id
-		WHERE x.item_id = p.item_id AND (a.owner_id = ? OR a.id IN (SELECT album_id FROM photos_album_members WHERE user_id = ?))))`, append(append([]any{id, u.ID, u.Admin()}, args...), u.ID, u.ID)...)
+	list, err := s.query(ctx, u, `WHERE p.item_id = ? AND (p.trashed_at IS NULL OR l.owner_id = ? OR l.owner_id IS NULL AND ?) AND `+where, append([]any{id, u.ID, u.Admin()}, args...)...)
 	if err != nil {
 		return photo{}, err
 	}
 	if len(list) == 1 {
 		return list[0], nil
 	}
-	// It may still be in an automatic album that someone shared.
-	albums, err := queryIDs(ctx, s.db, `SELECT a.id FROM photos_albums a JOIN photos_album_members m ON m.album_id = a.id WHERE m.user_id = ? AND a.rule <> ''`, u.ID)
+	// It may still be in an album of theirs or one shared with them.
+	albums, err := queryIDs(ctx, s.db, `SELECT a.id FROM photos_albums a WHERE (a.owner_id = ?1 OR a.id IN (SELECT album_id FROM photos_album_members WHERE user_id = ?1))
+		AND (a.rule <> '' OR a.id IN (SELECT album_id FROM photos_album_items WHERE item_id = ?2))`, u.ID, id)
 	if err != nil {
 		return photo{}, err
 	}

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -38,6 +39,18 @@ type nfoFile struct {
 type nfoID struct {
 	Type  string `xml:"type,attr"`
 	Value string `xml:",chardata"`
+}
+
+var seasonDir = regexp.MustCompile(`(?i)^(season[ ._-]*\d+|s\d+|specials)$`)
+
+// otherShow reports whether a folder also holds another show's episodes.
+func (s *service) otherShow(ctx context.Context, show int64, root, dir string) (bool, error) {
+	var other bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM files f JOIN item_files l ON l.file_id = f.id
+		JOIN items e ON e.id = l.item_id JOIN items sn ON sn.id = e.parent_id
+		WHERE f.node_id = 1 AND f.root = ?1 AND f.missing_at IS NULL AND substr(f.rel, 1, length(?2) + 1) = ?2 || '/' AND sn.parent_id <> ?3)`,
+		root, dir, show).Scan(&other)
+	return other, err
 }
 
 type mediaFile struct {
@@ -176,11 +189,19 @@ func (s *service) saveToFolders(ctx context.Context, t title, old map[string][]b
 		if err := s.putNFO(ctx, base+".nfo", "episodedetails", m.item, m.season, m.number); err != nil {
 			return err
 		}
-		showDir, _, inFolder := strings.Cut(m.rel, "/")
-		if !inFolder {
+		showDir := path.Dir(m.rel)
+		if seasonDir.MatchString(path.Base(showDir)) {
+			showDir = path.Dir(showDir)
+		}
+		if showDir == "." {
 			continue
 		}
-		top := filepath.Join(m.root, showDir)
+		if shared, err := s.otherShow(ctx, t.id, m.root, showDir); err != nil {
+			return err
+		} else if shared {
+			continue
+		}
+		top := filepath.Join(m.root, filepath.FromSlash(showDir))
 		s.putPicture(filepath.Join(top, "poster.jpg"), t.id, "poster", old["poster"])
 		s.putPicture(filepath.Join(top, "fanart.jpg"), t.id, "backdrop", old["backdrop"])
 		if err := s.putNFO(ctx, filepath.Join(top, "tvshow.nfo"), "tvshow", t.id, nil, nil); err != nil {

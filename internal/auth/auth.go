@@ -115,6 +115,7 @@ type Service struct {
 
 	mu       sync.Mutex
 	failures map[string][]time.Time
+	turns    [64]sync.Mutex // orders sign-in attempts
 
 	setupMu   sync.Mutex
 	setupCode string
@@ -314,6 +315,16 @@ func clientIP(r *http.Request) string {
 				return last.String()
 			}
 		}
+	}
+	return host
+}
+
+// limitIP is clientIP for counting failures. A home or a server usually holds a
+// whole IPv6 /64, so that counts as one caller.
+func limitIP(r *http.Request) string {
+	host := clientIP(r)
+	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil && ip.IsGlobalUnicast() {
+		return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 	}
 	return host
 }

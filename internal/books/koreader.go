@@ -71,6 +71,13 @@ func (s *service) koUser(r *http.Request) (int64, error) {
 	if err != nil || subtle.ConstantTimeCompare([]byte(hashKey(r.Header.Get("x-auth-key"))), []byte(want)) != 1 {
 		return 0, httpx.Unauthorized("Wrong user name or password.")
 	}
+	u, err := auth.Load(r.Context(), s.db, id)
+	if err != nil {
+		return 0, err
+	}
+	if u.Blocked("books") {
+		return 0, httpx.Forbidden("Your account cannot use books.")
+	}
 	return id, nil
 }
 
