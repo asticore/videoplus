@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shared photos</title>
+<style>
+:root { color-scheme: light dark; --bg: #faf7f6; --text: #221d1f; --muted: #6b6165; --accent: #b83a1c; --on: #fff }
+@media (prefers-color-scheme: dark) { :root { --bg: #121113; --text: #f4f0f2; --muted: #aaa2a9; --accent: #ff7a5c; --on: #1d0e09 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif }
+header, #send, #note { padding: 1rem; max-width: 60rem; margin: auto }
+h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere }
+p { margin: .25rem 0; color: var(--muted) }
+#grid { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px }
+#grid::after { content: ''; flex: 1e9 }
+#grid button { position: relative; height: 200px; padding: 0; border: 0; overflow: hidden; cursor: pointer; border-radius: 4px }
+#grid img { width: 100%; height: 100%; object-fit: cover; display: block }
+#grid span { position: absolute; right: .4rem; bottom: .3rem; color: #fff; background: #000a; border-radius: 4px; padding: 0 .4rem; font-size: .8rem }
+@media (max-width: 40rem) { #grid button { height: 120px } }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000 }
+dialog img, dialog video { width: 100%; height: 100%; object-fit: contain }
+dialog button { position: absolute; min-width: 48px; min-height: 48px; border: 0; border-radius: 24px; background: #0009; color: #fff; font-size: 1.4rem; cursor: pointer; z-index: 1 }
+#close { top: .75rem; right: .75rem } #prev { left: .75rem; top: 50% } #next { right: .75rem; top: 50% }
+label.pick { display: inline-block; margin: 1rem 0; padding: .75rem 1.25rem; background: var(--accent); color: var(--on); border-radius: 8px; cursor: pointer; font-weight: 600 }
+label.pick:focus-within { outline: 3px solid var(--accent); outline-offset: 2px }
+label.pick input { position: absolute; opacity: 0; width: 1px }
+progress { width: 100% }
+ul { padding-left: 1.25rem }
+</style>
+</head>
+<body>
+<header><h1 id="title">Photos</h1><p id="by"></p></header>
+<section id="send" hidden>
+  <p>Choose photos and videos to send. The owner of the album gets the original files, with the date and place that are saved in them.</p>
+  <label class="pick">Choose photos<input id="files" type="file" multiple accept="image/*,video/*,.heic,.heif,.dng"></label>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <p id="status" role="status"></p>
+  <ul id="failed"></ul>
+</section>
+<main id="grid"></main>
+<p id="note" role="alert"></p>
+<dialog id="view" aria-label="Photo">
+  <button id="close" aria-label="Close">✕</button><button id="prev" aria-label="Previous">‹</button><button id="next" aria-label="Next">›</button>
+  <div id="stage" style="height:100%"></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id)
+const base = location.pathname.replace(/\/$/, '')
+let items = [], at = 0
+
+const error = async r => { try { return (await r.json()).error ?? 'Something went wrong.' } catch { return 'Something went wrong.' } }
+const thumb = (p, size) => `${base}/thumb/${p.id}/${size}?v=${encodeURIComponent(p.version)}`
+const when = p => new Date(p.takenAt).toLocaleDateString(undefined, { timeZone: 'UTC', dateStyle: 'long' })
+
+function show(i) {
+  at = (i + items.length) % items.length
+  const p = items[at]
+  const el = document.createElement(p.video ? 'video' : 'img')
+  if (p.video) { el.controls = true; el.autoplay = true; el.poster = thumb(p, 'large'); el.src = `${base}/video/${p.id}` }
+  else { el.src = thumb(p, 'large'); el.alt = `Photo from ${when(p)}` }
+  $('stage').replaceChildren(el)
+  if (!$('view').open) $('view').showModal()
+}
+$('close').onclick = () => $('view').close()
+$('prev').onclick = () => show(at - 1)
+$('next').onclick = () => show(at + 1)
+$('view').onclose = () => $('stage').replaceChildren()
+$('view').onkeydown = e => { if (e.key === 'ArrowLeft') show(at - 1); if (e.key === 'ArrowRight') show(at + 1) }
+
+$('files').onchange = async e => {
+  const files = [...e.target.files]
+  let done = 0
+  const failed = []
+  $('bar').hidden = false
+  $('failed').replaceChildren()
+  for (const f of files) {
+    $('status').textContent = `Sending ${done + 1} of ${files.length}. Keep this page open.`
+    try {
+      const r = await fetch(`${base}/upload?name=${encodeURIComponent(f.name)}&modified=${f.lastModified}`, { method: 'PUT', body: f })
+      if (!r.ok) failed.push(`${f.name}: ${await error(r)}`)
+    } catch { failed.push(`${f.name}: The connection was lost.`) }
+    $('bar').value = ++done / files.length
+  }
+  $('status').textContent = `${files.length - failed.length} of ${files.length} arrived. Thank you.`
+  $('failed').replaceChildren(...failed.map(t => Object.assign(document.createElement('li'), { textContent: t })))
+  e.target.value = ''
+}
+
+;(async () => {
+  try {
+    const r = await fetch(`${base}/items`)
+    if (!r.ok) { $('note').textContent = await error(r); return }
+    const page = await r.json()
+    items = page.items
+    document.title = $('title').textContent = page.album
+    $('by').textContent = page.upload ? `${page.owner} asks for photos` : `Shared by ${page.owner} · ${items.length} ${items.length === 1 ? 'photo' : 'photos'}`
+    $('send').hidden = !page.upload
+    $('grid').append(...items.map((p, i) => {
+      const b = document.createElement('button'), ratio = Math.min(3, Math.max(.5, (p.width || 4) / (p.height || 3)))
+      b.style.cssText = `flex:${ratio};aspect-ratio:${ratio};background:${p.color}`
+      b.onclick = () => show(i)
+      const img = document.createElement('img')
+      img.loading = 'lazy'; img.src = thumb(p, 'small'); img.alt = `${p.video ? 'Video' : 'Photo'} from ${when(p)}`
+      b.append(img)
+      if (p.video) b.append(Object.assign(document.createElement('span'), { textContent: 'Video' }))
+      return b
+    }))
+  } catch { $('note').textContent = 'The server did not answer. Try again later.' }
+})()
+</script>
+</body>
+</html>

@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "hls.js": "^1.7.5",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "maplibre-gl": "^6.23.1",
+    "world-atlas": "^2.0.2"
   }
 }
