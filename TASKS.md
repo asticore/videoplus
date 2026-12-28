@@ -32,7 +32,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 ### Installers and releases
 
-- [ ] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
+- [x] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
 - [x] **I-02 Windows installer** that runs as a service, with a tray icon.
 - [ ] **I-03 macOS app**, signed and notarised, for Apple silicon and Intel.
 - [x] **I-04 Linux packages:** `.deb`, `.rpm`, a plain archive and a systemd service.
