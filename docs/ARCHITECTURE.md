@@ -40,6 +40,8 @@ Set `library.Kind.Page` (such as `/photos`) when the poster grid does not suit a
 
 `library.Service.Create` with an owner makes a private library. `User.LibraryFilter` hides it from everyone else, admins included, unless they are in `user_libraries`. Use that filter in every query that returns library content.
 
+A library with `closed` set is seen only by the accounts in `user_libraries`, admins and its owner included. The adult area uses it: a row there exists only while an account has typed its PIN.
+
 ## Rules
 
 - **Library access.** Every query that returns library content uses `User.LibraryFilter`, `library.Service.Item` or `library.Service.File`.

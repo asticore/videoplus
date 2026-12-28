@@ -18,6 +18,10 @@ type Kind struct {
 	One  string // movie: what one title is called
 	Unit string // episode: what one unit is called
 
+	// Private keeps the kind's titles out of notices and job progress, and hides
+	// the kind from accounts that cannot see a library of it.
+	Private bool
+
 	// Single means a title is one unit, as a movie is.
 	Single bool
 
@@ -89,6 +93,11 @@ func RegisterKind(k Kind) {
 		k.Verb = "watch"
 	}
 	kinds = append(kinds, k)
+}
+
+func private(id string) bool {
+	k, _ := kindOf(id)
+	return k.Private
 }
 
 func kindOf(id string) (Kind, bool) {

@@ -391,7 +391,8 @@ func (s *Service) had(ctx context.Context, c SubtitleSettings, v subbed) (FileSu
 // subbedFiles lists the videos on the main server that subtitles can go next to.
 func (s *Service) subbedFiles(ctx context.Context, t Title) ([]subbed, error) {
 	k, _ := kindOf(t.Kind)
-	if !k.video() {
+	// Private titles are not sent to a subtitle service.
+	if !k.video() || k.Private {
 		return nil, nil
 	}
 	units, err := s.Units(ctx, t)

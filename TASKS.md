@@ -103,7 +103,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
 - [x] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
-- [ ] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
+- [x] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
 - [x] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
 - [x] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
 - [x] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
@@ -192,10 +192,10 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ### Adult
 
-- [ ] **X-01 Off by default,** enabled by an admin and allowed per account, behind a separate PIN.
-- [ ] **X-02 Fully separate** from home screens, search, history, notifications and recommendations for everyone else.
-- [ ] **X-03 Scenes, performers and studios,** matched through StashDB and similar databases. TMDB's terms do not allow its data to be used with pornographic content.
-- [ ] **X-04 Monitor and organise** scenes and studios, as Whisparr does.
+- [x] **X-01 Off by default,** enabled by an admin and allowed per account, behind a separate PIN.
+- [x] **X-02 Fully separate** from home screens, search, history, notifications and recommendations for everyone else.
+- [x] **X-03 Scenes, performers and studios,** matched through StashDB and similar databases. TMDB's terms do not allow its data to be used with pornographic content.
+- [x] **X-04 Monitor and organise** scenes and studios, as Whisparr does.
 
 ## Phase 8: Polish and launch
 

@@ -79,15 +79,24 @@ func TestBackup(t *testing.T) {
 	write("metadata/images/a.jpg", "old picture")
 	write("youtube/yt-dlp", "program")
 	var page server.Backups
-	a.do("POST", "/api/backups", in.Token, nil, 204, nil)
-	for i := 0; len(page.Files) == 0; i++ {
+	// An automatic backup may run at any moment, even before the files above were
+	// written, so wait for the one asked for here.
+	name := ""
+	for i := 0; name == ""; i++ {
 		if i > 100 {
 			t.Fatal("no backup was made")
 		}
+		if i%10 == 0 { // asking is ignored while another one waits to run
+			a.do("POST", "/api/backups", in.Token, nil, 204, nil)
+		}
 		time.Sleep(50 * time.Millisecond)
 		a.do("GET", "/api/backups", in.Token, nil, 200, &page)
+		for _, f := range page.Files {
+			if !f.Automatic {
+				name = f.Name
+			}
+		}
 	}
-	name := page.Files[0].Name
 	raw := []byte(read("backups/" + name))
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
