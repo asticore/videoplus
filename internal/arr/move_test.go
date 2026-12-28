@@ -137,6 +137,8 @@ func TestMove(t *testing.T) {
 		return n >= 2
 	})
 
+	// History comes after the titles, so by now they are finished.
+	w.do("GET", "/api/arr/titles?kind=movies", nil, 200, &all)
 	m := all[0]
 	if m.Title != "The Matrix" || m.Year != 1999 || m.Root != w.movies || !slices.Contains(m.Tags, "kids") {
 		t.Errorf("title %+v", m)
