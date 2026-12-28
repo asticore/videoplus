@@ -26,6 +26,10 @@
     error = ''
     try { await api('DELETE', `/api/users/${id}`); removing = null; await load() } catch (e) { error = message(e) }
   }
+  async function resetCode(id: number) {
+    error = ''
+    try { await api('DELETE', `/api/users/${id}/totp`); await load() } catch (e) { error = message(e) }
+  }
   const sees = (u: User) => u.allLibraries ? 'Sees every library' : u.libraries.length
     ? `Sees ${u.libraries.map((id) => app.libraries.find((l) => l.id === id)?.name).filter(Boolean).join(', ')}` : 'Sees no libraries'
 </script>
@@ -35,12 +39,13 @@
   <ul class="list">
     {#each people as u (u.id)}
       <li>
-        <div><strong>{u.name}</strong><br /><small class="muted">{u.role[0].toUpperCase() + u.role.slice(1)} · {sees(u)}</small></div>
+        <div><strong>{u.name}</strong><br /><small class="muted">{u.role[0].toUpperCase() + u.role.slice(1)} · {sees(u)}{u.twoFactor ? ' · Two-step sign-in' : ''}</small></div>
         <div class="row">
           {#if removing === u.id}
             <button class="danger" onclick={() => remove(u.id)}>Delete {u.name}</button><button class="quiet" onclick={() => (removing = null)}>Keep</button>
           {:else}
             <button onclick={() => (form = { ...u, libraries: [...u.libraries], password: '' })}>Edit</button>
+            {#if u.twoFactor && u.id !== app.user?.id}<button class="quiet" onclick={() => resetCode(u.id)}>Reset two-step</button>{/if}
             {#if u.id !== app.user?.id}<button class="quiet danger" onclick={() => (removing = u.id)}>Delete</button>{/if}
           {/if}
         </div>

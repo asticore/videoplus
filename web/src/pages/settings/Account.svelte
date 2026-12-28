@@ -2,6 +2,7 @@
   import { api, get, message } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { when } from '../../lib/format'
+  import TwoStep from './TwoStep.svelte'
 
   type Session = { id: number; device: string; lastSeenAt: number; current: boolean }
   type Key = { id: number; name: string; createdAt: number; key?: string }
@@ -42,8 +43,10 @@
   <div><button>Change password</button></div>
 </form>
 
+<TwoStep />
+
 <section class="panel">
-  <h2>Signed-in devices</h2>
+  <div class="row spread"><h2>Signed-in devices</h2>{#if sessions.length > 1}<button class="quiet danger" onclick={() => run(() => api('DELETE', '/api/me/sessions'))}>Sign out all others</button>{/if}</div>
   <ul class="list">
     {#each sessions as s (s.id)}
       <li>

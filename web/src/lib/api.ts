@@ -1,7 +1,7 @@
 // Types mirror the Go structs. The full reference is at /api/openapi.json.
 
 export type Role = 'admin' | 'member' | 'child' | 'guest'
-export type User = { id: number; name: string; role: Role; allLibraries: boolean; libraries: number[] }
+export type User = { id: number; name: string; role: Role; allLibraries: boolean; libraries: number[]; twoFactor: boolean }
 export type Status = { version: string; needsSetup: boolean; signedIn: boolean; joined: boolean }
 export type Folder = { nodeId: number; path: string }
 export type Library = {
@@ -28,7 +28,7 @@ export type Home = { continue: Item[]; nextUp: Item[]; recent: Item[] }
 export type ModuleStatus = { id: string; name: string; description: string; enabled: boolean }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message) }
+  constructor(message: string, readonly status: number, readonly code = '') { super(message) }
 }
 
 let onSignedOut = () => {}
@@ -50,7 +50,7 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', p
   const data = await res.json().catch(() => null)
   if (res.ok) return data as T
   if (res.status === 401 && path !== '/api/auth/login') onSignedOut()
-  throw new ApiError(data?.error ?? `The server answered ${res.status}.`, res.status)
+  throw new ApiError(data?.error ?? `The server answered ${res.status}.`, res.status, data?.code)
 }
 
 export const get = <T>(path: string) => api<T>('GET', path)
