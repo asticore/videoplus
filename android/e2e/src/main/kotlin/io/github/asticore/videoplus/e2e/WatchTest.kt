@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -96,9 +97,19 @@ class WatchTest {
         throw failure("the video did not play on, last seen: $last")
     }
 
+    /** Presses the button, bringing the controls back if they have hidden themselves. */
     private fun jump(times: Int) = repeat(times) {
-        if (!device.hasObject(By.desc("Forward 10 seconds"))) device.click(device.displayWidth / 2, device.displayHeight / 2)
-        find(By.desc("Forward 10 seconds")).click()
+        val end = System.currentTimeMillis() + wait
+        while (true) {
+            try {
+                val button = device.wait(Until.findObject(By.desc("Forward 10 seconds")), 3_000)
+                if (button != null) { button.click(); break }
+            } catch (_: StaleObjectException) {
+                // The controls hid just as it was found.
+            }
+            if (System.currentTimeMillis() > end) throw failure("no forward button")
+            device.click(device.displayWidth / 2, device.displayHeight / 2)
+        }
     }
 
     private fun find(what: BySelector): UiObject2 {
