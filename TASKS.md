@@ -46,7 +46,7 @@ Steps that need the owner: real devices, accounts and keys.
 - [x] **I-04 Linux packages:** `.deb`, `.rpm`, a plain archive and a systemd service.
 - [ ] **I-05 Synology package (`.spk`) for DSM 7.** It must run as a non-root package user. DSM 7 warns on any package that is not from Synology, so document that step.
 - [x] **I-06 Docker image** for x64 and ARM64, as the fallback for other NAS brands.
-- [ ] **I-07 In-app updates** with backup before upgrade and a way to roll back.
+- [x] **I-07 In-app updates** with backup before upgrade and a way to roll back.
 - [x] **I-08 First-run wizard:** create the admin, pick folders, choose modules, test playback.
 
 ### Accounts and sign-in

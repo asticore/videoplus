@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ import (
 	"github.com/asticore/videoplus/internal/nodes"
 	"github.com/asticore/videoplus/internal/playback"
 	"github.com/asticore/videoplus/internal/settings"
+	"github.com/asticore/videoplus/internal/update"
 	"github.com/asticore/videoplus/internal/web"
 )
 
@@ -53,8 +55,9 @@ type Server struct {
 	handler http.Handler
 	sources []db.Source
 	joined  chan struct{} // closed when this computer joined another server
-	again   chan struct{} // gets a value when a restore needs a restart
-	tried   time.Time     // the last automatic backup that was started
+	again   chan error    // gets ErrRestart or ErrUpdate when a restart is needed
+	updates updates
+	tried   time.Time // the last automatic backup that was started
 }
 
 // Status is what the web app needs before anyone signs in.
@@ -121,7 +124,13 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn), sources: sources, joined: make(chan struct{}), again: make(chan struct{}, 1)}
+	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn), sources: sources, joined: make(chan struct{}), again: make(chan error, 1)}
+	s.updates.work, s.updates.stop = context.WithCancel(context.Background())
+	s.updates.source = update.Source
+	// For releases that are published somewhere else, such as a mirror.
+	if v := os.Getenv("VIDEOPLUS_UPDATE_SOURCE"); v != "" {
+		s.updates.source = strings.TrimSuffix(v, "/")
+	}
 	s.jobs = jobs.New(conn, log, s.hub)
 	registry := nodes.NewRegistry(s.media)
 	s.library = library.New(conn, log, s.hub, s.jobs, registry)
@@ -227,20 +236,26 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.log.Info("Video Plus is running", "version", Version, "address", ln.Addr().String(), "data", s.cfg.DataDir)
 
-	restart := false
+	// A new version that got this far works.
+	if err := update.Started(s.cfg.DataDir, Version); err != nil {
+		s.log.Error("could not record the update", "error", err)
+	}
+
+	var restart error
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	select {
 	case err = <-served:
 	case <-s.joined:
 		err = shutdown(srv)
-	case <-s.again:
-		restart = true
+	case restart = <-s.again:
 		err = shutdown(srv)
 	case <-ctx.Done():
 		err = shutdown(srv)
 	}
 	cancel()
+	s.updates.stop()
+	s.updates.running.Wait()
 	s.modules.Stop()
 	wg.Wait()
 	select {
@@ -248,8 +263,8 @@ func (s *Server) Run(ctx context.Context) error {
 		return ErrJoined
 	default:
 	}
-	if restart {
-		return ErrRestart
+	if restart != nil {
+		return restart
 	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -308,7 +323,7 @@ func (s *Server) coreRoutes() []httpx.Route {
 		{Method: "PUT", Path: "/api/modules/{id}", Access: httpx.Admin, Summary: "Switch a feature area on or off", Req: ModuleInput{}, Resp: []module.Status{}, Handle: s.handleModule},
 		{Method: "GET", Path: "/api/settings", Access: httpx.Admin, Summary: "Server settings", Resp: ServerSettings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/settings", Access: httpx.Admin, Summary: "Change server settings", Req: ServerSettings{}, Resp: ServerSettings{}, Handle: s.handleSaveSettings},
-	}, append(s.webhookRoutes(), s.backupRoutes()...)...)
+	}, slices.Concat(s.webhookRoutes(), s.backupRoutes(), s.updateRoutes())...)
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
