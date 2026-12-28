@@ -16,6 +16,9 @@
     { path: '/settings/:section', load: () => import('./pages/settings/Settings.svelte') },
   ]
   const active = $derived(webModules.filter((m) => isOn(m.id)))
+  // Pages for visitors without an account. The server refuses them while the module is off.
+  const open = webModules.flatMap((m) => m.routes ?? []).filter((r) => r.public)
+  const visitor = $derived(match(open, location.path))
   const current = $derived(match([...core, ...active.flatMap((m) => m.routes ?? [])], location.path))
 
   let problem = $state('')
@@ -57,6 +60,8 @@
 <div {@attach links}>
   {#if problem}
     <main class="center stack"><p class="error">{problem}</p><button onclick={() => window.location.reload()}>Try again</button></main>
+  {:else if visitor}
+    {#await visitor.route.load() then page}{#key location.path}<page.default params={visitor.params} />{/key}{/await}
   {:else if !app.status}
     <main class="center"><p class="muted">Loading…</p></main>
   {:else if settingUp}
