@@ -55,12 +55,13 @@ class WatchTest {
         find(By.text("Direct")).click()
         plays("offline", 50)
         device.pressBack()
-        find(By.text("Home")).click()
+        // Once for the Home tab, and again for its front page. The back button is no use here: the movie
+        // page reloads after a video, and going back while it loads does nothing.
+        val home = By.res("io.github.asticore.videoplus", "tabHome")
+        find(home).click()
+        find(home).click()
 
         // Has to be converted, and going far ahead starts a new conversion.
-        find(By.text("Home"))
-        device.wait(Until.hasObject(By.textContains("Resume")), 5_000)
-        device.pressBack()
         open("Convert")
         label("Play").click()
         plays("converted", 0)
