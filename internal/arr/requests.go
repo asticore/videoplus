@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/asticore/videoplus/internal/arr/release"
 	"github.com/asticore/videoplus/internal/auth"
@@ -274,6 +275,61 @@ func (s *Service) request(ctx context.Context, id int64) (Request, error) {
 	return l[0], nil
 }
 
+// suits reports whether the account's age limit and hidden genres allow a title.
+func suits(u auth.User, i Info) bool {
+	l := u.Limits
+	for _, g := range i.Genres {
+		if slices.ContainsFunc(l.BlockedGenres, func(b string) bool { return strings.EqualFold(b, g) }) {
+			return false
+		}
+	}
+	if l.MaxAge == 0 {
+		return true
+	}
+	if age := db.Age(i.Rating); age >= 0 {
+		return age <= int64(l.MaxAge)
+	}
+	return !l.HideUnrated
+}
+
+// suitable drops the titles of a list that the account's limits rule out. Lists
+// carry no age ratings, so a limited account costs one TMDB call per title. A
+// title that can't be checked is left out.
+func (s *Service) suitable(ctx context.Context, u auth.User, kind string, found []Info) ([]Info, error) {
+	if !u.Restricted() || kind != "movies" && kind != "tv" {
+		return found, nil
+	}
+	t, err := s.TMDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keep := make([]bool, len(found))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for n, i := range found {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			if id := i.IDs["tmdb"]; t != nil && id != "" {
+				full, err := t.Brief(ctx, kind == "tv", id)
+				if err != nil {
+					return
+				}
+				i = toInfo(full)
+			}
+			keep[n] = suits(u, i)
+		})
+	}
+	wg.Wait()
+	out := []Info{}
+	for n, i := range found {
+		if keep[n] {
+			out = append(out, i)
+		}
+	}
+	return out, nil
+}
+
 // requestTitle stores a request, and starts it when the person needs no approval.
 func (s *Service) requestTitle(ctx context.Context, u auth.User, in RequestInput) (Request, error) {
 	k, err := s.askKind(ctx, u, in.Kind)
@@ -307,6 +363,9 @@ func (s *Service) requestTitle(ctx context.Context, u auth.User, in RequestInput
 	info, units, err := k.Fetch(ctx, s, in.IDs)
 	if err != nil {
 		return Request{}, unavailable(ctx, err)
+	}
+	if !suits(u, info) {
+		return Request{}, httpx.Forbidden("Your account's limits don't allow %s.", info.Title)
 	}
 	slices.Sort(in.Seasons)
 	in.Seasons = list(slices.Compact(in.Seasons))
@@ -436,6 +495,9 @@ func (s *Service) handleDiscover(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return unavailable(ctx, err)
 	}
+	if found, err = s.suitable(ctx, u, k.ID, found); err != nil {
+		return err
+	}
 	if out.Titles, err = s.discovered(ctx, u, k.ID, found); err != nil {
 		return err
 	}
@@ -454,6 +516,9 @@ func (s *Service) handleDiscoverTitle(w http.ResponseWriter, r *http.Request) er
 	info, units, err := k.Fetch(ctx, s, map[string]string{q.Get("source"): q.Get("id")})
 	if err != nil {
 		return unavailable(ctx, err)
+	}
+	if !suits(u, info) {
+		return httpx.NotFound("That title was not found.")
 	}
 	d, err := s.discovered(ctx, u, k.ID, []Info{info})
 	if err != nil {

@@ -305,6 +305,21 @@ func (t *TMDB) full(r tmdbFull, tv bool) Title {
 }
 
 // Movie returns everything about a movie.
+// Brief reads what decides who may see a title, with one call: its age rating
+// and genres.
+func (t *TMDB) Brief(ctx context.Context, tv bool, id string) (Title, error) {
+	var r tmdbFull
+	at, more := "/movie/", "release_dates"
+	if tv {
+		at, more = "/tv/", "content_ratings"
+	}
+	err := t.get(ctx, at+url.PathEscape(id), url.Values{"append_to_response": {more}}, &r)
+	if err != nil {
+		return Title{}, err
+	}
+	return t.full(r, tv), nil
+}
+
 func (t *TMDB) Movie(ctx context.Context, id string) (Title, error) {
 	var r tmdbFull
 	err := t.get(ctx, "/movie/"+url.PathEscape(id), url.Values{"append_to_response": {"external_ids,alternative_titles,release_dates"}}, &r)
