@@ -125,6 +125,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **M-05 Installable web app** with notifications.
 - [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
 - [ ] **M-07 Other open protocols:** Subsonic for music apps and OPDS for reading apps.
+- [ ] **M-08 Try the Jellyfin apps on real devices:** Swiftfin and Infuse on Apple devices, Findroid on Android, and Jellyfin for Android TV. The address to enter is on the "Apps" page. The official Jellyfin phone app is not supported. *Done when:* each app signs in, browses, plays and resumes, and M-01 is ticked.
 
 ## Phase 4: Photos
 
