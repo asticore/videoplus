@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
   import { api, get, message, type ItemDetail } from '../lib/api'
+  import { isOn } from '../lib/app.svelte'
   import { clock, language } from '../lib/format'
   import { attach, explain, requestPlayback, type Choice, type Playback } from '../lib/player'
   import { go, type Params } from '../lib/router.svelte'
+  import WatchingPlayer from '../modules/watching/Player.svelte'
 
   let { params }: { params: Params } = $props()
 
@@ -24,7 +26,9 @@
   let full = $state(false)
   let menu = $state(false)
   let subtitle = $state(-1)
-  let choice = $state<Choice>({})
+  // ?file= asks for one version of the title.
+  let choice = $state<Choice>({ fileId: Number(new URLSearchParams(window.location.search).get('file')) || undefined })
+  let watching = $state<ReturnType<typeof WatchingPlayer>>()
   let idle = $state(false)
 
   let release = () => {}
@@ -131,10 +135,17 @@
     document.title = 'Video Plus'
   })
 
-  function ended() {
+  const inGroup = () => new URLSearchParams(window.location.search).get('together')
+  function playNext() {
+    const code = inGroup()
+    go(`/watch/${next}${code ? `?together=${code}&lead=1` : ''}`, true)
+  }
+  async function ended() {
     at = total
     save()
-    if (next) go(`/watch/${next}`, true)
+    const listed = await watching?.following().catch(() => '')
+    if (listed) go(listed, true)
+    else if (next) playNext()
     else leave()
   }
   const leave = () => go(`/item/${params.id}`, true)
@@ -231,12 +242,16 @@
       <button onclick={() => seek(at + 10)} aria-label="Forward 10 seconds">+10</button>
       <span class="time">{clock(dragging ?? at)} / {clock(total)}</span>
       <span class="gap"></span>
-      {#if next}<button onclick={() => go(`/watch/${next}`, true)}>Next</button>{/if}
+      {#if next}<button onclick={playNext}>Next</button>{/if}
       <label class="volume"><span class="sr">Volume</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} style:--done="{volume * 100}%" /></label>
       <button onclick={() => (menu = !menu)} aria-expanded={menu}>Options</button>
       <button onclick={fullscreen}>{full ? 'Exit full screen' : 'Full screen'}</button>
     </div>
   </div>
+
+  {#if isOn('watching') && el && item && play}
+    <WatchingPlayer bind:this={watching} video={el} itemId={item.id} fileId={play.fileId} {at} {paused} {menu} {seek} next={next ? playNext : null} />
+  {/if}
 
   {#if menu && play}
     <div class="menu stack">

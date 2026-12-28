@@ -1,7 +1,8 @@
 <script lang="ts">
   import Card from '../components/Card.svelte'
   import { get, message, type Home, type Item } from '../lib/api'
-  import { app, onUpdate } from '../lib/app.svelte'
+  import { app, isOn, onUpdate } from '../lib/app.svelte'
+  import Shelves from '../modules/watching/Shelves.svelte'
 
   let home = $state<Home | null>(null)
   let error = $state('')
@@ -27,6 +28,7 @@
     {@render shelf('Continue watching', home.continue, true)}
     {@render shelf('Next up', home.nextUp, true)}
     {@render shelf('Recently added', home.recent, false)}
+    {#if isOn('watching')}<Shelves />{/if}
     {#if !home.recent.length}
       <div class="stack">
         <h2>Nothing to watch yet</h2>

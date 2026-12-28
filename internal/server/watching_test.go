@@ -1,12 +1,16 @@
 package server_test
 
 import (
+	"io"
+	"net/http"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/asticore/videoplus/internal/auth"
+	"github.com/asticore/videoplus/internal/dlna"
 	"github.com/asticore/videoplus/internal/library"
 	"github.com/asticore/videoplus/internal/watching"
 )
@@ -155,4 +159,49 @@ func TestSkipIntroAndOfflineCopy(t *testing.T) {
 		t.Fatalf("download: %d %d", code, len(body))
 	}
 	a.do("DELETE", "/api/watching/copies/1", admin, nil, 204, nil)
+}
+
+func TestDLNA(t *testing.T) {
+	a, admin := start(t)
+	dir := t.TempDir()
+	touch(t, dir, "Heat (1995).mp4")
+	a.addLibrary(admin, "movies", dir)
+	browse := func(id string, extra ...string) (int, string) {
+		t.Helper()
+		body := `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:Browse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1">` +
+			`<ObjectID>` + id + `</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag></u:Browse></s:Body></s:Envelope>`
+		req, _ := http.NewRequest("POST", a.url+"/api/dlna/control", strings.NewReader(body))
+		req.Header.Set("SOAPACTION", `"urn:schemas-upnp-org:service:ContentDirectory:1#Browse"`)
+		if len(extra) > 0 {
+			req.Header.Set("X-Forwarded-For", extra[0])
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		got, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(got)
+	}
+	if code, _ := browse("0"); code != 404 {
+		t.Fatalf("answered while switched off: %d", code)
+	}
+	a.do("PUT", "/api/modules/dlna", admin, map[string]bool{"enabled": true}, 200, nil)
+	// Nothing is shared until a library is chosen.
+	if code, got := browse("L1"); code != 200 || strings.Contains(got, "Heat") {
+		t.Fatalf("before choosing: %d %s", code, got)
+	}
+	if code, _, _ := a.fetch("/api/dlna/file/1", "", ""); code != 404 {
+		t.Fatalf("file before choosing: %d", code)
+	}
+	a.do("PUT", "/api/dlna/settings", admin, dlna.Settings{Libraries: []int64{1}}, 204, nil)
+	if code, got := browse("L1"); code != 200 || !strings.Contains(got, "Heat") || !strings.Contains(got, "/api/dlna/file/1") {
+		t.Fatalf("browse: %d %s", code, got)
+	}
+	if code, _, _ := a.fetch("/api/dlna/file/1", "", ""); code != 200 {
+		t.Fatalf("file: %d", code)
+	}
+	if code, _ := browse("0", "8.8.8.8"); code != 404 {
+		t.Fatalf("answered someone outside: %d", code)
+	}
 }
