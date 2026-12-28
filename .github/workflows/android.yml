@@ -1,5 +1,6 @@
 name: Android
 on:
+  workflow_dispatch:
   pull_request:
     paths: [android/**, .github/workflows/android.yml, web/src/lib/native.ts]
   workflow_call:
@@ -38,7 +39,7 @@ jobs:
         with: { name: android, path: "${{ runner.temp }}/out/*.apk", if-no-files-found: error }
 
   phone:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

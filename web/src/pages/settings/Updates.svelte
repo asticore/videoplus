@@ -98,7 +98,7 @@
       <h2>Where updates come from</h2>
       <label class="row"><input type="checkbox" checked={page.prereleases} disabled={!!busy} onchange={(e) => save({ prereleases: e.currentTarget.checked })} />Include test versions</label>
       <label>GitHub access token<input type="password" bind:value={token} autocomplete="off" placeholder={page.hasToken ? 'Saved. Paste a new one to replace it' : ''} />
-        <small class="muted">Needed while the releases are private. A <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">fine-grained token</a> for the Video Plus repository, with read access to Contents, is enough.</small></label>
+        <small class="muted">Not needed for public releases. Only add one if the releases are private.</small></label>
       <div class="row"><button disabled={!!busy || !token.trim()}>Save</button>{#if page.hasToken}<button type="button" class="quiet danger" disabled={!!busy} onclick={() => save({ token: '' })}>Remove the token</button>{/if}</div>
     </form>
   {/if}

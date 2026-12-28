@@ -45,7 +45,7 @@ Steps that need the owner: real devices, accounts and keys.
 - [ ] **F-05 Pick a licence and check reuse.** Jellyfin is GPL-2.0, Immich and RomM are AGPL-3.0, Whisparr is GPL-3.0 and Tdarr is closed. Decide the licence before copying any code.
 - [x] **F-06 Define the shared library model.** One design for items, files, people, tags, collections and watch or read progress across every media type.
 - [x] **F-07 Publish a documented API.** REST API with keys, webhooks and live updates, used by the web app and the mobile apps.
-- [ ] **F-08 Decide who can download releases.** This repository is private, so other people cannot reach its releases. Make it public, or publish releases somewhere else.
+- [x] **F-08 Decide who can download releases.** Settled on 28 December 2026: the repository is public, so anyone can download releases and in-app updates need no token.
 
 ## Phase 1: Install, accounts and playback
 
