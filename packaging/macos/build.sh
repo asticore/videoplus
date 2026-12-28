@@ -47,7 +47,12 @@ codesign --verify --deep --strict "$work/dmg/Video Plus.app"
 
 ln -s /Applications "$work/dmg/Applications"
 dmg="$out/videoplus-$version-macos.dmg"
-hdiutil create -quiet -ov -volname "Video Plus" -srcfolder "$work/dmg" -format UDZO "$dmg"
+# The runner's indexer sometimes holds the folder, and hdiutil then says "Resource busy".
+for try in 1 2 3 4 5; do
+  hdiutil create -ov -volname "Video Plus" -srcfolder "$work/dmg" -format UDZO "$dmg" && break
+  [[ $try == 5 ]] && exit 1
+  sleep $((try * 5))
+done
 if [[ -n ${NOTARY_KEY:-} ]]; then
   "${sign[@]}" "$dmg"
   xcrun notarytool submit "$dmg" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
