@@ -66,16 +66,30 @@ type Service struct {
 
 	kick chan struct{} // look at the queue now
 
+	adopting sync.Mutex     // two at once would count files twice
+	adding   sync.Mutex     // two at once would follow one title twice
+	notices  sync.WaitGroup // being sent
+
 	mu         sync.Mutex
+	life       context.Context // ends when the server or this feature stops
 	clientDown map[int64]down
 	searches   map[string]*Candidate // what a person was shown, by id
 	searchAge  []string
+	plans      map[string]*SortPlan
+	guide      *guide
+	subs       subsLogin
+	moves      map[string]*move
+	watched    map[string]*watched
 }
 
 // services are the web services used. Tests point them elsewhere.
-type services struct{ tmdbAPI, tvmazeAPI, telegramAPI, pushoverAPI string }
+type services struct {
+	tmdbAPI, tvmazeAPI, telegramAPI, pushoverAPI, traktAPI, anilistAPI, malAPI, guides, subtitlesAPI, plexAPI string
+}
 
-var online = services{"https://api.themoviedb.org/3", "https://api.tvmaze.com", "https://api.telegram.org", "https://api.pushover.net"}
+var online = services{"https://api.themoviedb.org/3", "https://api.tvmaze.com", "https://api.telegram.org", "https://api.pushover.net",
+	"https://api.trakt.tv", "https://graphql.anilist.co", "https://api.myanimelist.net/v2", "https://codeload.github.com/TRaSH-Guides/Guides/tar.gz/refs/heads/master",
+	"https://api.opensubtitles.com/api/v1", "https://plex.tv/api/v2"}
 
 // Shorter in tests.
 var pollEvery, settle = 20 * time.Second, 3 * time.Second
@@ -83,7 +97,7 @@ var pollEvery, settle = 20 * time.Second, 3 * time.Second
 func newService(d module.Deps) *Service {
 	return &Service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, media: d.Media, auth: d.Auth, data: d.Config.DataDir, http: &http.Client{Timeout: 30 * time.Second},
 		services: online,
-		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}}
+		kick:     make(chan struct{}, 1), clientDown: map[int64]down{}, searches: map[string]*Candidate{}, plans: map[string]*SortPlan{}, moves: map[string]*move{}, watched: map[string]*watched{}}
 }
 
 func initModule(d module.Deps) (module.Parts, error) {
@@ -93,6 +107,10 @@ func initModule(d module.Deps) (module.Parts, error) {
 			"arr.search":  {MaxAttempts: 2, Run: s.runSearch},
 			"arr.import":  {MaxAttempts: 1, Run: s.runImport},
 			"arr.refresh": {MaxAttempts: 2, Run: s.runRefresh},
+			"arr.sort":    {MaxAttempts: 1, Run: s.runSort},
+			"arr.subs":    {MaxAttempts: 1, Run: s.runSubtitles},
+			"arr.move":    {MaxAttempts: 1, Run: s.runMove},
+			"arr.watched": {MaxAttempts: 1, Run: s.runWatched},
 		},
 		Routes: s.routes(),
 		Run:    s.run,
@@ -141,12 +159,16 @@ func (s *Service) run(ctx context.Context) error {
 	if err := s.setup(ctx); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	s.life = ctx
+	s.mu.Unlock()
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() { defer wg.Done(); s.watchLibrary(ctx) }()
 	go func() { defer wg.Done(); s.watchQueue(ctx) }()
 	go func() { defer wg.Done(); s.clock(ctx) }()
 	wg.Wait()
+	s.notices.Wait()
 	return nil
 }
 
@@ -232,6 +254,10 @@ func (s *Service) clock(ctx context.Context) {
 			every("refresh titles", time.Hour, s.refreshDue)
 			every("search for what is missing", 6*time.Hour, s.searchMissing)
 			every("tidy up", 24*time.Hour, s.tidy)
+			every("read the lists", 6*time.Hour, s.runLists)
+			every("look for subtitles", time.Hour, s.queueSubtitles)
+			every("clean up", 6*time.Hour, s.runCleanups)
+			every("update the guides", 24*time.Hour, s.syncGuides)
 		}
 		select {
 		case <-ctx.Done():

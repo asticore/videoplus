@@ -198,7 +198,7 @@ func (s *Service) grab(ctx context.Context, t Title, c *Candidate, manual bool) 
 		return g, err
 	}
 	s.changed("arr.queue")
-	s.tell(Notice{Event: "grabbed", Title: "Downloading " + c.Label, Text: c.Title + " from " + c.Indexer, Poster: t.Poster})
+	s.tell(Notice{Event: "grabbed", Title: "Downloading " + c.Label, Text: c.Title + " from " + c.Indexer, Poster: t.Poster, Private: private(t.Kind)})
 	s.wake()
 	return s.grabByID(ctx, g.ID)
 }
@@ -396,7 +396,7 @@ func (s *Service) fail(ctx context.Context, g Grab, why string, retry bool) erro
 		return err
 	}
 	s.changed("arr.queue")
-	s.tell(Notice{Event: "failed", Title: "Download failed: " + t.Label(units), Text: g.Release.Name + ". " + sentenceText(why), Poster: t.Poster})
+	s.tell(Notice{Event: "failed", Title: "Download failed: " + t.Label(units), Text: g.Release.Name + ". " + sentenceText(why), Poster: t.Poster, Private: private(t.Kind)})
 	conf, err := s.Settings(ctx)
 	if err != nil || !retry || !conf.Retry || t.ID == 0 {
 		return err
@@ -435,12 +435,16 @@ func (s *Service) runSearch(ctx context.Context, raw json.RawMessage, report job
 	if err != nil {
 		return err
 	}
-	report(0, "Searching for "+t.Title)
+	name := t.Title
+	if private(t.Kind) { // admins who are not allowed see the job list
+		name = "a title"
+	}
+	report(0, "Searching for "+name)
 	n, err := s.searchAndGrab(ctx, t, p.Units)
 	if err != nil {
 		return err
 	}
-	report(1, fmt.Sprintf("%s: %d downloads started", t.Title, n))
+	report(1, fmt.Sprintf("%s: %d downloads started", name, n))
 	return nil
 }
 

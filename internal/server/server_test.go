@@ -275,6 +275,8 @@ func TestMissingDriveKeepsItems(t *testing.T) {
 	if err := os.Rename(dir, dir+"-away"); err != nil {
 		t.Fatal(err)
 	}
+	// A scan that began before the rename may finish first, so look at the second.
+	rescan()
 	if l := rescan(); l.Items != 2 || l.LastError == "" {
 		t.Fatalf("folder gone: %+v", l)
 	}

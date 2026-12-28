@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/asticore/videoplus/internal/auth"
+	"github.com/asticore/videoplus/internal/backup"
 	"github.com/asticore/videoplus/internal/config"
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/events"
@@ -50,7 +51,10 @@ type Server struct {
 	modules *module.Manager
 	routes  []httpx.Route
 	handler http.Handler
+	sources []db.Source
 	joined  chan struct{} // closed when this computer joined another server
+	again   chan struct{} // gets a value when a restore needs a restart
+	tried   time.Time     // the last automatic backup that was started
 }
 
 // Status is what the web app needs before anyone signs in.
@@ -95,15 +99,27 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	if err := os.MkdirAll(cfg.CacheDir(), 0o750); err != nil {
 		return nil, fmt.Errorf("create cache folder: %w", err)
 	}
+	undo, err := backup.Apply(cfg.DataDir)
+	if err != nil {
+		return nil, fmt.Errorf("restore a backup: %w", err)
+	}
 	conn, err := db.Open(cfg.DBPath(), sources...)
+	if err != nil && undo != nil {
+		log.Error("the backup could not be used, so the old data is back", "error", err)
+		if err := undo(); err != nil {
+			return nil, err
+		}
+		conn, err = db.Open(cfg.DBPath(), sources...)
+	}
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn), joined: make(chan struct{})}
+	s := &Server{cfg: cfg, log: log, db: conn, hub: events.NewHub(), media: media.New(cfg.FFmpeg, cfg.FFprobe), auth: auth.New(conn), sources: sources, joined: make(chan struct{}), again: make(chan struct{}, 1)}
 	s.jobs = jobs.New(conn, log, s.hub)
 	registry := nodes.NewRegistry(s.media)
 	s.library = library.New(conn, log, s.hub, s.jobs, registry)
 	s.jobs.Handle("core.webhook", jobs.Handler{MaxAttempts: 5, Run: s.deliverWebhook})
+	s.jobs.Handle("core.backup", jobs.Handler{Run: s.runBackup})
 	fail := func(err error) (*Server, error) { conn.Close(); return nil, err }
 	if s.modules, err = module.NewManager(ctx, conn, log, modules); err != nil {
 		return fail(err)
@@ -169,6 +185,9 @@ func (s *Server) guard(rt httpx.Route) func(http.ResponseWriter, *http.Request) 
 		if rt.Access == httpx.Admin && !u.Admin() {
 			return httpx.Forbidden("Only an admin can do that.")
 		}
+		if u.Blocked(rt.Module) {
+			return httpx.NotFound("That feature is switched off for your account.")
+		}
 		return rt.Handle(w, r)
 	}
 }
@@ -201,11 +220,15 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.log.Info("Video Plus is running", "version", Version, "address", ln.Addr().String(), "data", s.cfg.DataDir)
 
+	restart := false
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	select {
 	case err = <-served:
 	case <-s.joined:
+		err = shutdown(srv)
+	case <-s.again:
+		restart = true
 		err = shutdown(srv)
 	case <-ctx.Done():
 		err = shutdown(srv)
@@ -217,6 +240,9 @@ func (s *Server) Run(ctx context.Context) error {
 	case <-s.joined:
 		return ErrJoined
 	default:
+	}
+	if restart {
+		return ErrRestart
 	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -237,6 +263,9 @@ func (s *Server) schedule(ctx context.Context) {
 	for {
 		if err := s.library.QueueDue(ctx, scanEvery.Milliseconds()); err != nil && ctx.Err() == nil {
 			s.log.Error("could not schedule scans", "error", err)
+		}
+		if err := s.backupDue(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("could not schedule a backup", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -262,13 +291,17 @@ func (s *Server) coreRoutes() []httpx.Route {
 			}
 			return httpx.JSON(w, list)
 		}},
-		{Method: "GET", Path: "/api/modules", Access: httpx.User, Summary: "Feature areas and whether they are on", Resp: []module.Status{}, Handle: func(w http.ResponseWriter, _ *http.Request) error {
-			return httpx.JSON(w, s.modules.List())
+		{Method: "GET", Path: "/api/modules", Access: httpx.User, Summary: "Feature areas and whether they are on", Resp: []module.Status{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
+			list, u := s.modules.List(), auth.From(r.Context())
+			for i := range list {
+				list[i].Enabled = list[i].Enabled && !u.Blocked(list[i].ID)
+			}
+			return httpx.JSON(w, list)
 		}},
 		{Method: "PUT", Path: "/api/modules/{id}", Access: httpx.Admin, Summary: "Switch a feature area on or off", Req: ModuleInput{}, Resp: []module.Status{}, Handle: s.handleModule},
 		{Method: "GET", Path: "/api/settings", Access: httpx.Admin, Summary: "Server settings", Resp: ServerSettings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/settings", Access: httpx.Admin, Summary: "Change server settings", Req: ServerSettings{}, Resp: ServerSettings{}, Handle: s.handleSaveSettings},
-	}, s.webhookRoutes()...)
+	}, append(s.webhookRoutes(), s.backupRoutes()...)...)
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
@@ -298,6 +331,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	var problem string
+	err = s.db.QueryRowContext(r.Context(), `SELECT error FROM jobs WHERE kind = 'core.backup' AND status IN ('done', 'failed') ORDER BY id DESC LIMIT 1`).Scan(&problem)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if problem != "" {
+		h.Problems = append(h.Problems, Problem{"The last backup failed", problem})
 	}
 	return httpx.JSON(w, h)
 }

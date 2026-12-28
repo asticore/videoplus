@@ -6,6 +6,7 @@
   import Poster from './Poster.svelte'
   import Releases from './Releases.svelte'
   import Tabs from './Tabs.svelte'
+  import TitleSubtitles from './TitleSubtitles.svelte'
   import { code, day, split, words, type HistoryEntry, type Kind, type Overview, type Profile, type TitleDetail, type Unit } from './types'
   import { eventName } from './words'
 
@@ -162,6 +163,8 @@
         </details>
       {/each}
     {/if}
+
+    <TitleSubtitles titleId={t.id} />
 
     {#if past.length}
       <details class="panel">

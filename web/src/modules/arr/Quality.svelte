@@ -1,14 +1,35 @@
 <script lang="ts">
-  import { get } from '../../lib/api'
+  import { api, get, message } from '../../lib/api'
   import { language } from '../../lib/format'
   import Docs from './Docs.svelte'
-  import { split, words, type Condition, type Delay, type Format, type Indexer, type Kind, type Overview, type Profile, type Rule } from './types'
+  import { split, words, type Condition, type Delay, type Format, type GuideProfile, type Indexer, type Kind, type Overview, type Profile, type Rule } from './types'
 
   let kinds = $state<Kind[]>([])
   let formats = $state<Format[]>([])
   let sources = $state<Indexer[]>([])
   get<Overview>('/api/arr/overview').then((o) => (kinds = o.kinds), () => {})
   get<Indexer[]>('/api/arr/indexers').then((l) => (sources = l), () => {})
+
+  // TRaSH Guides profiles. Adding one changes the profile list above, so that list is shown again.
+  let guides = $state<GuideProfile[]>([])
+  let guideError = $state('')
+  let guideBusy = $state<string | null>(null)
+  let guideRound = $state(0)
+  const loadGuides = () => get<GuideProfile[]>('/api/arr/guides').then((g) => (guides = g))
+  loadGuides().catch((e) => (guideError = message(e)))
+  async function addGuide(g: GuideProfile) {
+    guideBusy = g.id
+    guideError = ''
+    try {
+      await api('POST', `/api/arr/guides/${g.id}`)
+      await loadGuides()
+      guideRound++
+    } catch (e) {
+      guideError = message(e)
+    }
+    guideBusy = null
+  }
+  const kindName = (id: string) => kinds.find((k) => k.id === id)?.name ?? id
 
   const newProfile = (k: Kind | undefined): Profile => ({ id: 0, name: '', kind: k?.id ?? '', steps: (k?.qualities ?? []).map((q) => ({ name: q.name, qualities: [q.name], allowed: false })), upgrades: true, cutoff: '', scores: {}, minScore: 0, cutoffScore: 10000, minStep: 1, language: 'any', guide: '' })
   const newCondition = (): Condition => ({ name: '', type: 'title', value: '', negate: false, required: false })
@@ -29,6 +50,7 @@
 <section class="panel stack">
   <h2>Quality profiles</h2>
   <p class="muted">A profile says what is good enough, and when to stop looking for something better.</p>
+  {#key guideRound}
   <Docs path="profiles" one="a profile" empty="No profiles." name={(p: Profile) => p.name} detail={(p) => [kinds.find((k) => k.id === p.kind)?.name, p.upgrades ? `up to ${p.cutoff}` : 'no upgrades'].filter(Boolean).join(' · ')} blank={() => newProfile(kinds[0])}>
     {#snippet start(open)}
       <div class="row">{#each kinds as k (k.id)}<button onclick={() => open(newProfile(k))}>Add a profile for {k.name.toLowerCase()}</button>{/each}</div>
@@ -69,6 +91,7 @@
       {/if}
     {/snippet}
   </Docs>
+  {/key}
 </section>
 
 <section class="panel stack">
@@ -127,7 +150,31 @@
   </Docs>
 </section>
 
+<section class="panel stack">
+  <h2>TRaSH Guides profiles</h2>
+  <p class="muted">Add a ready-made quality profile, with its custom formats and points, from the TRaSH Guides. Adding it again updates it. Your own changes to it stay until the next update.</p>
+  {#if guideError}<p class="error" role="alert">{guideError}</p>{/if}
+  {#if guides.length}
+    <ul class="list">
+      {#each guides as g (g.kind + g.id)}
+        <li>
+          <div class="grow">
+            <strong>{g.name}</strong>
+            <small class="muted">{kindName(g.kind)}{g.about ? ` · ${g.about}` : ''}{g.profileId ? ' · Added' : ''}</small>
+          </div>
+          <button aria-label="{g.profileId ? 'Update' : 'Add'} {g.name}" disabled={guideBusy !== null} onclick={() => addGuide(g)}>
+            {guideBusy === g.id ? 'One moment...' : g.profileId ? 'Update' : 'Add'}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {:else if !guideError}
+    <p class="muted">No TRaSH Guides profiles to show.</p>
+  {/if}
+</section>
+
 <style>
+  .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   legend { padding: 0; margin-bottom: 4px; }
   .steps { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }

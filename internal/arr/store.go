@@ -44,6 +44,9 @@ func scanTitle(row interface{ Scan(...any) error }) (Title, error) {
 // titles returns the titles that match a condition on t.
 func (s *Service) titles(ctx context.Context, u auth.User, where string, args ...any) ([]Title, error) {
 	filter, more := u.LibraryFilter("t.library_id")
+	if u.ID == 0 { // everyone: background work also looks after closed libraries
+		filter = "(" + filter + " OR t.library_id IN (SELECT id FROM libraries WHERE closed = 1))"
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+titleColumns+` FROM arr_titles t WHERE (`+where+`) AND `+filter+` ORDER BY t.sort_title, t.year`, append(args, more...)...)
 	if err != nil {
 		return nil, err
@@ -200,6 +203,9 @@ func (s *Service) Units(ctx context.Context, t Title) ([]Unit, error) {
 			}
 		}
 		out = append(out, u)
+	}
+	if k, _ := kindOf(t.Kind); k.Unit != "episode" { // newest first, and what has no date last
+		slices.SortStableFunc(out, func(a, b Unit) int { return strings.Compare(b.Released, a.Released) })
 	}
 	return out, rows.Err()
 }

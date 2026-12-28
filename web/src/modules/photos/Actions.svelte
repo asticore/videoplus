@@ -6,7 +6,7 @@
 
   /** What can be done with the photos that were chosen. */
   let { photos, album, bin, done }:
-    { photos: Photo[]; album?: { id: number; canAdd: boolean; rule: unknown }; bin: boolean; done: (gone: number[]) => void } = $props()
+    { photos: Photo[]; album?: { id: number; canAdd: boolean; rule: unknown }; bin: boolean; done: (gone: number[], binned?: boolean) => void } = $props()
 
   const ids = $derived(photos.map((p) => p.id))
   let open = $state<'' | 'album' | 'place' | 'date' | 'delete'>('')
@@ -16,10 +16,10 @@
   let error = $state('')
   let busy = $state(false)
 
-  async function run(fn: () => Promise<unknown>, gone: number[] = []) {
+  async function run(fn: () => Promise<unknown>, gone: number[] = [], binned = false) {
     busy = true
     error = ''
-    try { await fn(); open = ''; done(gone) } catch (e) { error = message(e) }
+    try { await fn(); open = ''; done(gone, binned) } catch (e) { error = message(e) }
     busy = false
   }
   async function pickAlbum() {
@@ -44,7 +44,7 @@
       {#if album?.canAdd && !album.rule}<button disabled={busy} onclick={() => run(() => api('POST', `/api/photos/albums/${album!.id}/remove`, { ids }), ids)}>Take out of album</button>{/if}
       <button disabled={busy} onclick={() => (open = 'place')}>Set place</button>
       <button disabled={busy} onclick={() => (open = 'date')}>Fix time</button>
-      <button class="danger" disabled={busy} onclick={() => run(() => toBin(ids), ids)}>Move to bin</button>
+      <button class="danger" disabled={busy} onclick={() => run(() => toBin(ids), ids, true)}>Move to bin</button>
     {/if}
   {/if}
   {#if error && !open}<p class="error" role="alert">{error}</p>{/if}

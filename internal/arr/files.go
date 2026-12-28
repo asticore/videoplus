@@ -19,6 +19,7 @@ import (
 	"github.com/nwaples/rardecode/v2"
 
 	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/disk"
 	"github.com/asticore/videoplus/internal/httpx"
 )
 
@@ -115,7 +116,7 @@ func copyFile(ctx context.Context, src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if free, ok := freeSpace(filepath.Dir(dst)); ok && free < st.Size()+100<<20 {
+	if free, ok := disk.Free(filepath.Dir(dst)); ok && free < st.Size()+100<<20 {
 		return errors.New("there is not enough space on the disk")
 	}
 	out, err := os.Create(dst)
@@ -258,7 +259,7 @@ func (l limited) Read(p []byte) (int, error) {
 	if err := l.ctx.Err(); err != nil {
 		return 0, err
 	}
-	if free, ok := freeSpace(l.dir); ok && free < 500<<20 {
+	if free, ok := disk.Free(l.dir); ok && free < 500<<20 {
 		return 0, errors.New("the disk is almost full")
 	}
 	return l.r.Read(p)

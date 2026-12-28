@@ -56,6 +56,13 @@ type Choice struct {
 	Quality string  `json:"quality"`
 }
 
+// privateTitle reports whether a title is of a private kind. When in doubt it is.
+func (s *Service) privateTitle(ctx context.Context, id int64) bool {
+	var kind string
+	err := s.db.QueryRowContext(context.WithoutCancel(ctx), `SELECT kind FROM arr_titles WHERE id = ?`, id).Scan(&kind)
+	return err != nil || private(kind)
+}
+
 func (s *Service) runImport(ctx context.Context, raw json.RawMessage, report jobs.Report) error {
 	var p importPayload
 	if err := json.Unmarshal(raw, &p); err != nil {
@@ -68,7 +75,11 @@ func (s *Service) runImport(ctx context.Context, raw json.RawMessage, report job
 	if err != nil {
 		return err
 	}
-	report(0, "Importing "+g.Release.Name)
+	if s.privateTitle(ctx, g.TitleID) {
+		report(0, "Importing a download")
+	} else {
+		report(0, "Importing "+g.Release.Name)
+	}
 	err = s.importGrab(ctx, g, nil)
 	if err == nil || ctx.Err() != nil {
 		return ctx.Err()
@@ -81,7 +92,7 @@ func (s *Service) runImport(ctx context.Context, raw json.RawMessage, report job
 		return e
 	}
 	s.changed("arr.queue")
-	s.tell(Notice{Event: "attention", Title: "A download needs you", Text: g.Release.Name + ". " + sentence(err)})
+	s.tell(Notice{Event: "attention", Title: "A download needs you", Text: g.Release.Name + ". " + sentence(err), Private: s.privateTitle(ctx, g.TitleID)})
 	return nil
 }
 
@@ -429,8 +440,11 @@ func (s *Service) importGrab(ctx context.Context, g Grab, choices []Choice) erro
 	slices.SortFunc(done, func(a, b Unit) int { return a.Season*10000 + a.Number - b.Season*10000 - b.Number })
 	s.changed("arr.queue")
 	s.changed("arr.titles")
-	s.tell(Notice{Event: "imported", Title: "Ready to " + k.Verb + ": " + t.Label(done), Text: g.Release.Name, Poster: t.Poster})
+	s.tell(Notice{Event: "imported", Title: "Ready to " + k.Verb + ": " + t.Label(done), Text: g.Release.Name, Poster: t.Poster, Private: k.Private})
 	s.wake()
+	if err := s.queueSubtitles(ctx); err != nil {
+		return err
+	}
 	return s.scan(ctx, t.LibraryID)
 }
 

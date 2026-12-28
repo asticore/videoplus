@@ -27,6 +27,8 @@ type Notice struct {
 	Title  string `json:"title"`
 	Text   string `json:"text"`
 	Poster string `json:"poster"`
+	// Private notices are dropped: they would name a title to every admin.
+	Private bool `json:"-"`
 }
 
 // noticeEvents are the things a notifier can be told about.
@@ -96,9 +98,18 @@ var notifiers = document[Notifier]{kind: "notifier", id: func(n *Notifier) *int6
 
 // tell sends a notice to every notifier that wants it, in the background.
 func (s *Service) tell(n Notice) {
+	if n.Private {
+		return
+	}
 	s.hub.Publish(events.Event{Type: "arr.notice", Data: n, Audience: events.Admins})
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	s.mu.Lock()
+	life := s.life
+	s.mu.Unlock()
+	if life == nil || life.Err() != nil {
+		return
+	}
+	s.notices.Go(func() {
+		ctx, cancel := context.WithTimeout(life, time.Minute)
 		defer cancel()
 		all, err := notifiers.list(ctx, s.db)
 		if err != nil {
@@ -108,11 +119,11 @@ func (s *Service) tell(n Notice) {
 			if !x.Enabled || !slices.Contains(x.Events, n.Event) {
 				continue
 			}
-			if err := s.send(ctx, x, n); err != nil {
+			if err := s.send(ctx, x, n); err != nil && life.Err() == nil {
 				s.log.Warn("could not send a notification", "to", x.Name, "error", err)
 			}
 		}
-	}()
+	})
 }
 
 func clip(s string, n int) string {

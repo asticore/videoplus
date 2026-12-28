@@ -20,6 +20,7 @@ import (
 	"github.com/asticore/videoplus/internal/arr/release"
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/disk"
 	"github.com/asticore/videoplus/internal/httpx"
 )
 
@@ -427,7 +428,7 @@ func (s *Service) routes() []httpx.Route {
 			return httpx.NoContent(w)
 		}},
 	}
-	return slices.Concat(out,
+	return slices.Concat(out, s.sortRoutes(), s.listRoutes(), s.requestRoutes(), s.cleanupRoutes(), s.guideRoutes(), s.subtitleRoutes(), s.moveRoutes(), s.watchedRoutes(), s.compatRoutes(),
 		crud(s, indexers, "indexers", "a source", "sources"),
 		crud(s, clients, "clients", "a download program", "download programs"),
 		crud(s, profiles, "profiles", "a quality profile", "quality profiles"),
@@ -435,16 +436,21 @@ func (s *Service) routes() []httpx.Route {
 		crud(s, delays, "delays", "a delay", "delays"),
 		crud(s, rules, "rules", "a release rule", "release rules"),
 		crud(s, notifiers, "notifiers", "a notification", "notifications"),
+		crud(s, lists, "lists", "a list", "lists"),
+		crud(s, cleanups, "cleanups", "a cleanup rule", "cleanup rules"),
 	)
 }
 
 func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	o := Overview{Kinds: []KindInfo{}, Clients: download.Kinds, Events: noticeEvents, Tags: []string{}}
+	var err error
 	for _, k := range kinds {
+		if !s.shows(ctx, k) {
+			continue
+		}
 		o.Kinds = append(o.Kinds, KindInfo{k.ID, k.Name, k.One, k.Unit, k.Single, k.Qualities})
 	}
-	var err error
 	if o.Targets, err = s.targets(ctx, auth.From(ctx)); err != nil {
 		return err
 	}
@@ -470,6 +476,17 @@ func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.JSON(w, o)
+}
+
+// shows reports whether the signed-in user may know about a kind.
+func (s *Service) shows(ctx context.Context, k Kind) bool {
+	if !k.Private {
+		return true
+	}
+	filter, args := auth.From(ctx).LibraryFilter("id")
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM libraries WHERE kind = ? AND `+filter, append([]any{k.ID}, args...)...).Scan(&n)
+	return err == nil && n > 0
 }
 
 // health lists what keeps the engine from working well.
@@ -548,7 +565,7 @@ func (s *Service) health(ctx context.Context) ([]Problem, bool, error) {
 			if err := errors.Join(f.Close(), os.Remove(f.Name())); err != nil {
 				return nil, false, err
 			}
-			if free, ok := freeSpace(root); ok && free < int64(conf.MinFreeGB)<<30 {
+			if free, ok := disk.Free(root); ok && free < int64(conf.MinFreeGB)<<30 {
 				out = append(out, Problem{fmt.Sprintf("The disk of %s is almost full.", root), "libraries"})
 			}
 		}
@@ -761,7 +778,7 @@ type Lookup struct {
 func (s *Service) handleLookup(w http.ResponseWriter, r *http.Request) error {
 	k, ok := kindOf(r.URL.Query().Get("kind"))
 	term := strings.TrimSpace(r.URL.Query().Get("term"))
-	if !ok || term == "" {
+	if !ok || term == "" || !s.shows(r.Context(), k) {
 		return httpx.BadRequest("Say what to look for.")
 	}
 	found, err := k.Lookup(r.Context(), s, term)
@@ -1209,7 +1226,8 @@ func (s *Service) handleHistory(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) handleBlocklist(w http.ResponseWriter, r *http.Request) error {
-	rows, err := s.db.QueryContext(r.Context(), `SELECT b.id, b.title_id, coalesce(t.title, ''), b.name, b.indexer, b.reason, b.at FROM arr_blocklist b LEFT JOIN arr_titles t ON t.id = b.title_id ORDER BY b.id DESC LIMIT 500`)
+	filter, args := auth.From(r.Context()).LibraryFilter("t.library_id")
+	rows, err := s.db.QueryContext(r.Context(), `SELECT b.id, b.title_id, coalesce(t.title, ''), b.name, b.indexer, b.reason, b.at FROM arr_blocklist b LEFT JOIN arr_titles t ON t.id = b.title_id WHERE b.title_id IS NULL OR `+filter+` ORDER BY b.id DESC LIMIT 500`, args...)
 	if err != nil {
 		return err
 	}

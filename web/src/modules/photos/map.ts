@@ -22,15 +22,30 @@ async function world(): Promise<FeatureCollection> {
     let x = 0, y = 0
     return arc.map(([dx, dy]) => [(x += dx) * t.transform.scale[0] + t.transform.translate[0], (y += dy) * t.transform.scale[1] + t.transform.translate[1]])
   })
-  const ring = (list: number[]) => list.flatMap((n, i) => {
-    const line = n < 0 ? arcs[~n].slice().reverse() : arcs[n]
-    return i ? line.slice(1) : line
-  })
+  const ring = (list: number[]) => {
+    const line = list.flatMap((n, i) => {
+      const part = n < 0 ? arcs[~n].slice().reverse() : arcs[n]
+      return i ? part.slice(1) : part
+    }).map(([x, y]) => [x, y])
+    // The file joins land across the date line, where a flat map would draw it right through the world.
+    for (let i = 1; i < line.length; i++) line[i][0] += Math.round((line[i - 1][0] - line[i][0]) / 360) * 360
+    const last = line[line.length - 1]
+    if (Math.abs(last[0] - line[0][0]) > 180) line.push([last[0], -90], [line[0][0], -90], line[0].slice()) // Antarctica goes all the way around
+    return line
+  }
+  const shape = (list: number[][]) => {
+    const [outer, ...holes] = list.map(ring)
+    const west = Math.min(...outer.map((p) => p[0]))
+    return [outer, ...holes.map((h) => {
+      const turn = h[0][0] < west ? 360 : h[0][0] >= west + 360 ? -360 : 0
+      return h.map(([x, y]) => [x + turn, y])
+    })]
+  }
   return {
     type: 'FeatureCollection',
     features: t.objects.countries.geometries.filter((g) => g.arcs).map((g) => ({
       type: 'Feature', properties: {},
-      geometry: g.type === 'Polygon' ? { type: 'Polygon', coordinates: g.arcs.map(ring) } : { type: 'MultiPolygon', coordinates: g.arcs.map((p: number[][]) => p.map(ring)) },
+      geometry: g.type === 'Polygon' ? { type: 'Polygon', coordinates: shape(g.arcs) } : { type: 'MultiPolygon', coordinates: g.arcs.map(shape) },
     })),
   }
 }

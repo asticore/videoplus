@@ -283,7 +283,7 @@ type subscriber struct {
 
 // subscribers lists signed-in devices that have the given option on.
 func (s *service) subscribers(ctx context.Context, option string) ([]subscriber, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT p.session_id, p.created_at, u.id, u.role, u.all_libraries FROM push_subscriptions p
+	rows, err := s.db.QueryContext(ctx, `SELECT p.session_id, p.created_at, u.id FROM push_subscriptions p
 		JOIN sessions se ON se.id = p.session_id JOIN users u ON u.id = se.user_id
 		WHERE se.expires_at > ? AND p.`+option+` = 1`, db.Now())
 	if err != nil {
@@ -293,10 +293,18 @@ func (s *service) subscribers(ctx context.Context, option string) ([]subscriber,
 	var out []subscriber
 	for rows.Next() {
 		var b subscriber
-		if err := rows.Scan(&b.session, &b.since, &b.user.ID, &b.user.Role, &b.user.AllLibraries); err != nil {
+		if err := rows.Scan(&b.session, &b.since, &b.user.ID); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].user, err = auth.Load(ctx, s.db, out[i].user.ID); err != nil {
+			return nil, err
+		}
 	}
 	return out, rows.Err()
 }
@@ -309,7 +317,7 @@ func (s *service) newTitles(ctx context.Context, library int64) error {
 	err := s.db.QueryRowContext(ctx, `SELECT l.name,
 		coalesce((SELECT item_id FROM push_seen WHERE library_id = l.id), 0),
 		coalesce((SELECT max(id) FROM items WHERE library_id = l.id), 0)
-		FROM libraries l WHERE l.id = ?`, library).Scan(&name, &seen, &newest)
+		FROM libraries l WHERE l.id = ? AND l.closed = 0`, library).Scan(&name, &seen, &newest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

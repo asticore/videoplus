@@ -39,13 +39,15 @@ type world struct {
 	web    *httptest.Server
 	movies string
 	tv     string
+	data   string
 	dl     string // where the download program saves
 
 	mu       sync.Mutex
 	releases []string // offered by the indexer, as name|gigabytes
 	torrents map[string]*torrent
 	notices  []arr.Notice
-	asked    []string // indexer queries
+	asked    []string                                      // indexer queries
+	extra    func(http.ResponseWriter, *http.Request) bool // more stand-ins
 }
 
 type torrent struct {
@@ -60,10 +62,10 @@ type torrent struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, torrents: map[string]*torrent{}, movies: t.TempDir(), tv: t.TempDir(), dl: t.TempDir()}
+	w := &world{t: t, torrents: map[string]*torrent{}, movies: t.TempDir(), tv: t.TempDir(), dl: t.TempDir(), data: t.TempDir()}
 	w.web = httptest.NewServer(http.HandlerFunc(w.serve))
 	arr.Point(w.web.URL)
-	s, err := server.New(t.Context(), config.Config{DataDir: t.TempDir(), Addr: "127.0.0.1:0"}, slog.New(slog.NewTextHandler(testLog{t}, &slog.HandlerOptions{Level: slog.LevelWarn})), module.All())
+	s, err := server.New(t.Context(), config.Config{DataDir: w.data, Addr: "127.0.0.1:0"}, slog.New(slog.NewTextHandler(testLog{t}, &slog.HandlerOptions{Level: slog.LevelWarn})), module.All())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,6 +185,7 @@ func (w *world) serve(rw http.ResponseWriter, r *http.Request) {
 		json.NewDecoder(r.Body).Decode(&n)
 		w.notices = append(w.notices, n)
 		fmt.Fprint(rw, "{}")
+	case w.extra != nil && w.extra(rw, r):
 	default:
 		w.t.Log("not expected:", p)
 		rw.WriteHeader(404)

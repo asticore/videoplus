@@ -73,6 +73,10 @@ func (s *Service) Add(ctx context.Context, u auth.User, in NewTitle) (Title, err
 	if err != nil {
 		return Title{}, err
 	}
+	// Two adds at once, such as a list and a person, must not both get past
+	// the check, so it and the save are done one at a time.
+	s.adding.Lock()
+	defer s.adding.Unlock()
 	if t, err := s.byID(ctx, k.ID, info.IDs); err == nil {
 		return t, httpx.Conflict("%s is already on the list.", t.Title)
 	} else if !errors.Is(err, sql.ErrNoRows) {
@@ -266,6 +270,8 @@ func (s *Service) refreshDue(ctx context.Context) error {
 // adopt links files that the library scan found to the titles they belong to.
 // title 0 means every title of the library.
 func (s *Service) adopt(ctx context.Context, lib, title int64) error {
+	s.adopting.Lock()
+	defer s.adopting.Unlock()
 	var kind string
 	err := s.db.QueryRowContext(ctx, `SELECT kind FROM arr_titles WHERE library_id = ? LIMIT 1`, lib).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -511,6 +517,12 @@ func (s *Service) lost(ctx context.Context, lib int64) error {
 			return err
 		}
 		if err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+			// An import or a restore may have dealt with this file meanwhile,
+			// and the database then gives its number to the next one.
+			var same int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM arr_files WHERE id = ? AND rel = ?`, f.ID, f.Rel).Scan(&same); err != nil || same == 0 {
+				return err
+			}
 			if conf.Unmonitor && again == 0 {
 				if _, err := tx.ExecContext(ctx, `UPDATE arr_units SET monitored = 0 WHERE file_id = ?`, f.ID); err != nil {
 					return err
@@ -560,6 +572,9 @@ func (s *Service) deleteTitle(ctx context.Context, t Title, files bool, why stri
 		if err := s.note(ctx, s.db, "deleted", t, nil, t.Title, map[string]any{"reason": why, "files": len(all)}); err != nil {
 			return err
 		}
+	}
+	if err := s.exclude(ctx, t); err != nil {
+		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM arr_titles WHERE id = ?`, t.ID); err != nil {
 		return err

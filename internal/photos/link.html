@@ -100,7 +100,7 @@ $('files').onchange = async e => {
     $('send').hidden = !page.upload
     $('grid').append(...items.map((p, i) => {
       const b = document.createElement('button'), ratio = Math.min(3, Math.max(.5, (p.width || 4) / (p.height || 3)))
-      b.style.cssText = `flex:${ratio};aspect-ratio:${ratio};background:${p.color}`
+      b.style.cssText = `flex:${ratio} 1 ${ratio * (innerWidth < 640 ? 120 : 200)}px;background:${p.color}`
       b.onclick = () => show(i)
       const img = document.createElement('img')
       img.loading = 'lazy'; img.src = thumb(p, 'small'); img.alt = `${p.video ? 'Video' : 'Photo'} from ${when(p)}`

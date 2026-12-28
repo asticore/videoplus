@@ -32,7 +32,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 ### Installers and releases
 
-- [ ] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
+- [x] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
 - [x] **I-02 Windows installer** that runs as a service, with a tray icon.
 - [ ] **I-03 macOS app**, signed and notarised, for Apple silicon and Intel.
 - [x] **I-04 Linux packages:** `.deb`, `.rpm`, a plain archive and a systemd service.
@@ -44,12 +44,12 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 ### Accounts and sign-in
 
 - [x] **A-01 Local accounts** with admin, member, child and guest roles.
-- [ ] **A-02 Easy sign-in:** passkeys, QR or short-code sign-in for TVs, and PIN switching between profiles.
-- [ ] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
-- [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
-- [ ] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
+- [x] **A-02 Easy sign-in:** passkeys, QR or short-code sign-in for TVs, and PIN switching between profiles.
+- [x] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
+- [x] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
+- [x] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
 - [x] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
-- [ ] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
+- [x] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
 
 ### Library and playback (Plex features)
 
@@ -58,15 +58,15 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [x] **P-03 Streaming engine:** direct play first, then remux, then transcode with FFmpeg.
 - [ ] **P-04 Hardware transcoding:** Intel, NVIDIA, AMD, Apple and Synology models that support it, with HDR to SDR tone mapping.
 - [x] **P-05 Web player:** subtitles, audio tracks, chapters, quality, speed, resume and preview thumbnails.
-- [ ] **P-06 Home screen:** continue watching, next up, recently added, recommendations and search across all media.
-- [ ] **P-07 Collections, playlists, watchlist, ratings and multiple versions** of a title.
-- [ ] **P-08 Skip intro and credits.**
-- [ ] **P-09 Offline downloads** to phones and tablets, with optional smaller copies.
+- [x] **P-06 Home screen:** continue watching, next up, recently added, recommendations and search across all media.
+- [x] **P-07 Collections, playlists, watchlist, ratings and multiple versions** of a title.
+- [x] **P-08 Skip intro and credits.**
+- [x] **P-09 Offline downloads** to phones and tablets, with optional smaller copies.
 - [ ] **P-10 Watch together, casting (Chromecast, AirPlay) and DLNA.**
-- [ ] **P-11 Trailers, extras and theme music.**
-- [ ] **P-12 Parental controls** using age ratings and labels.
-- [ ] **P-13 Statistics:** who is watching, history and bandwidth, like Tautulli.
-- [ ] **P-14 Plex parity checklist.** List every feature on the Plex plans page and mark it done, planned or not wanted. The page's comparison table could not be read automatically, so check it by hand.
+- [x] **P-11 Trailers, extras and theme music.**
+- [x] **P-12 Parental controls** using age ratings and labels.
+- [x] **P-13 Statistics:** who is watching, history and bandwidth, like Tautulli.
+- [x] **P-14 Plex parity checklist.** List every feature on the Plex plans page and mark it done, planned or not wanted. The page's comparison table could not be read automatically, so check it by hand.
 
 ### Domain and connected computers
 
@@ -91,9 +91,9 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
 - [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
 - [x] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
-- [ ] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
+- [x] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
 - [x] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
-- [ ] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
+- [x] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
 - [x] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
 
 ### Each app covered
@@ -103,18 +103,18 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
 - [x] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
-- [ ] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
-- [ ] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
-- [ ] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
-- [ ] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
-- [ ] **S-20 Cleanup (replaces Maintainerr and Decluttarr):** rules for watched or stale items and stuck downloads. Always preview before deleting.
+- [x] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
+- [x] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
+- [x] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
+- [x] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
+- [x] **S-20 Cleanup (replaces Maintainerr and Decluttarr):** rules for watched or stale items and stuck downloads. Always preview before deleting.
 
 ### Moving over and connecting
 
-- [ ] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
-- [ ] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
-- [ ] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
-- [ ] **S-24 Links to other platforms:** Trakt, Last.fm, Discord, Home Assistant, and keeping an existing Plex, Jellyfin or Emby server updated.
+- [x] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
+- [x] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
+- [x] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
+- [x] **S-24 Links to other platforms:** Trakt, Last.fm, Discord, Home Assistant, and keeping an existing Plex, Jellyfin or Emby server updated.
 
 ## Phase 3: Mobile and TV apps
 
@@ -128,17 +128,17 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 ## Phase 4: Photos
 
-- [ ] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
-- [ ] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
-- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone.
-- [ ] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
-- [ ] **H-05 Plain-language search**, such as "dog on a beach".
-- [ ] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.
-- [ ] **H-07 Personal and shared spaces per account**, with partner sharing and shared albums.
-- [ ] **H-08 Albums:** manual, automatic by rule, memories, and upload request links.
-- [ ] **H-09 Find duplicates and similar shots,** with review before deleting.
-- [ ] **H-10 Import** from Synology Photos, Google Takeout, iCloud exports and Immich.
-- [ ] **H-11 Private map tiles.** Choose a map source that allows this use, and offer an offline option so photo locations are not sent to a third party.
+- [x] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
+- [x] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
+- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone. Done so far: backup over WebDAV with apps such as PhotoSync, and backup in the web page, which says what is safe to delete. Still to do: background backup and freeing up space inside our own phone app.
+- [x] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
+- [x] **H-05 Plain-language search**, such as "dog on a beach".
+- [x] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.
+- [x] **H-07 Personal and shared spaces per account**, with partner sharing and shared albums.
+- [x] **H-08 Albums:** manual, automatic by rule, memories, and upload request links.
+- [x] **H-09 Find duplicates and similar shots,** with review before deleting.
+- [x] **H-10 Import** from Synology Photos, Google Takeout, iCloud exports and Immich.
+- [x] **H-11 Private map tiles.** Choose a map source that allows this use, and offer an offline option so photo locations are not sent to a third party.
 
 ## Phase 5: Conversion and compression (Tdarr features)
 
@@ -160,7 +160,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **L-03 Channel editor:** groups, order, logos, numbers, hiding and merging duplicates with fallback.
 - [x] **L-04 Share lists.** Share a curated channel list with other users by link or subscription. Remove private logins from shared lists by default.
 - [x] **L-05 Live player** with fast channel changes, pause, rewind and catch-up.
-- [ ] **L-06 Recording:** one-off and series, with optional ad skipping.
+- [x] **L-06 Recording:** one-off and series, with optional ad skipping.
 - [x] **L-07 Connection limits** per source and a dead channel check.
 - [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players.
 - [ ] **L-09 Aerial tuners** through HDHomeRun.
@@ -192,14 +192,14 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ### Adult
 
-- [ ] **X-01 Off by default,** enabled by an admin and allowed per account, behind a separate PIN.
-- [ ] **X-02 Fully separate** from home screens, search, history, notifications and recommendations for everyone else.
-- [ ] **X-03 Scenes, performers and studios,** matched through StashDB and similar databases. TMDB's terms do not allow its data to be used with pornographic content.
-- [ ] **X-04 Monitor and organise** scenes and studios, as Whisparr does.
+- [x] **X-01 Off by default,** enabled by an admin and allowed per account, behind a separate PIN.
+- [x] **X-02 Fully separate** from home screens, search, history, notifications and recommendations for everyone else.
+- [x] **X-03 Scenes, performers and studios,** matched through StashDB and similar databases. TMDB's terms do not allow its data to be used with pornographic content.
+- [x] **X-04 Monitor and organise** scenes and studios, as Whisparr does.
 
 ## Phase 8: Polish and launch
 
-- [ ] **Z-01 Backup and restore** of the whole app in one file.
+- [x] **Z-01 Backup and restore** of the whole app in one file.
 - [ ] **Z-02 Health page** that explains each problem and offers a fix.
 - [ ] **Z-03 Plugins** for extra metadata sources, indexers and notifications.
 - [ ] **Z-04 Accessibility and translations.**
