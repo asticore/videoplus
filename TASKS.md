@@ -124,7 +124,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [ ] **M-04 TV apps:** Android TV and Google TV first, then Apple TV, then Samsung, LG and Roku.
 - [x] **M-05 Installable web app** with notifications.
 - [ ] **M-06 App store plan.** Apple bans pornographic apps (1.1.4) and unauthorised saving of media from services such as YouTube (5.2.3). Keep adult media and YouTube downloads out of the iOS app and available in the web app.
-- [ ] **M-07 Other open protocols:** Subsonic for music apps and OPDS for reading apps.
+- [ ] **M-07 Other open protocols:** Subsonic for music apps and OPDS for reading apps. *So far:* both work in tests, not yet tried with real apps. Subsonic has no playlists, stars or ratings.
 
 ## Phase 4: Photos
 
@@ -162,8 +162,8 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **L-05 Live player** with fast channel changes, pause, rewind and catch-up.
 - [x] **L-06 Recording:** one-off and series, with optional ad skipping.
 - [x] **L-07 Connection limits** per source and a dead channel check.
-- [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players.
-- [ ] **L-09 Aerial tuners** through HDHomeRun.
+- [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players. *So far:* built as shared lists, not yet tried with Plex, Jellyfin or Emby.
+- [ ] **L-09 Aerial tuners** through HDHomeRun. *So far:* found on the network and added as a source, not yet tried with a real tuner.
 
 ## Phase 7: Books, games, YouTube and adult
 

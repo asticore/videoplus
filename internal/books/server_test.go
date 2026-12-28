@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"image"
 	"image/png"
 	"io"
@@ -212,5 +214,47 @@ func TestBooks(t *testing.T) {
 	call("GET", "/api/books/list", nil, nil, 200, &list)
 	if list.Total != 0 {
 		t.Fatalf("guest sees %+v", list)
+	}
+
+	// Reading apps use OPDS with the e-reader password.
+	call("GET", "/api/books/list", nil, nil, 200, &list)
+	var theirs books.Devices
+	call("POST", "/api/books/devices/koreader", nil, nil, 200, &theirs)
+	token = ""
+	basic := func(name, password string) map[string]string {
+		return map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(name+":"+password))}
+	}
+	admin := basic("Admin", devices.Password)
+	if res, _ := call("GET", "/api/books/opds", nil, nil, 401, nil); !strings.HasPrefix(res.Header.Get("WWW-Authenticate"), "Basic ") {
+		t.Fatalf("no sign-in asked for: %v", res.Header)
+	}
+	call("GET", "/api/books/opds", basic("Admin", "wrong"), nil, 401, nil)
+	call("GET", "/api/books/opds", admin, nil, 200, nil)
+	call("GET", "/api/books/opds/search.xml", admin, nil, 200, nil)
+	_, feed := call("GET", "/api/books/opds/books/all?q=Real", admin, nil, 200, nil)
+	var catalog struct {
+		Entries []struct {
+			Title string `xml:"title"`
+			Links []struct {
+				Rel  string `xml:"rel,attr"`
+				Href string `xml:"href,attr"`
+			} `xml:"link"`
+		} `xml:"entry"`
+	}
+	if err := xml.Unmarshal(feed, &catalog); err != nil || len(catalog.Entries) != 1 || catalog.Entries[0].Title != "Real Title" {
+		t.Fatalf("%v %s", err, feed)
+	}
+	links := catalog.Entries[0].Links
+	for _, l := range links {
+		if _, got := call("GET", l.Href, admin, nil, 200, nil); len(got) == 0 {
+			t.Fatalf("%s is empty", l.Href)
+		}
+		call("GET", l.Href, basic("Guest", theirs.Password), nil, 404, nil)
+	}
+	if len(links) != 3 {
+		t.Fatalf("links = %+v", links)
+	}
+	if _, got := call("GET", "/api/books/opds/books/all", basic("Guest", theirs.Password), nil, 200, nil); bytes.Contains(got, []byte("<entry>")) {
+		t.Fatalf("guest sees %s", got)
 	}
 }

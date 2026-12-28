@@ -22,3 +22,4 @@ const names: Record<string, string> = {
 }
 export const kinds = Object.keys(names)
 export const kindName = (k: string) => names[k] ?? (k ? k[0].toUpperCase() + k.slice(1) : 'Album')
+export type Apps = { set: boolean; password: string }

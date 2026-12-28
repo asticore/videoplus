@@ -59,7 +59,7 @@ Done means code exists under internal or web/src. Planned ids are task ids from 
 | Feature | Video Plus | Note |
 |---|---|---|
 | Plex mobile apps | Partly | Android APK exists, photo backup pending (M-03). iPhone and iPad app is M-02. Plex Pass unlocks the mobile apps per support article. |
-| Music streaming to a music app | Planned (S-14) | Subsonic for music apps is M-07. Basic Plexamp use is free on Plex per support article. |
+| Music streaming to a music app | Done | Subsonic apps (M-07), internal/music/subsonic.go. Not tried with real apps. Basic Plexamp use is free on Plex per support article. |
 | Lyrics | Planned (S-14) | Plex uses LyricFind, Plex Pass per support article. |
 | Sonic analysis and radio | Not planned | Not in TASKS.md. Plex Pass per support article. |
 | Live TV | Planned (L-05) | Sources are L-01 and the guide is L-02. |
