@@ -442,6 +442,9 @@ func (s *Service) importGrab(ctx context.Context, g Grab, choices []Choice) erro
 	s.changed("arr.titles")
 	s.tell(Notice{Event: "imported", Title: "Ready to " + k.Verb + ": " + t.Label(done), Text: g.Release.Name, Poster: t.Poster, Private: k.Private})
 	s.wake()
+	if err := s.queueSubtitles(ctx); err != nil {
+		return err
+	}
 	return s.scan(ctx, t.LibraryID)
 }
 

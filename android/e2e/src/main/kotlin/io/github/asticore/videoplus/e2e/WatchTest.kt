@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -39,14 +40,14 @@ class WatchTest {
         // Plays as it is.
         open("Direct")
         shot("home-item")
-        find(By.textContains("Play").clickable(true)).click()
+        label("Play").click()
         plays("direct", 0)
         jump(5) // forward 50 seconds
         plays("direct-later", 50)
         device.pressBack()
 
         // Goes on from there.
-        find(By.textContains("Resume"))
+        label("Resume")
         find(By.text("Download")).click()
         find(By.text("Downloads")).click()
         find(By.textContains("Ready to watch"))
@@ -61,12 +62,12 @@ class WatchTest {
         device.wait(Until.hasObject(By.textContains("Resume")), 5_000)
         device.pressBack()
         open("Convert")
-        find(By.textContains("Play").clickable(true)).click()
+        label("Play").click()
         plays("converted", 0)
         jump(30)
         plays("converted-later", 300)
         device.pressBack()
-        find(By.textContains("Resume"))
+        label("Resume")
     }
 
     private fun open(title: String) {
@@ -96,14 +97,37 @@ class WatchTest {
         throw failure("the video did not play on, last seen: $last")
     }
 
+    /** Presses the button, bringing the controls back if they have hidden themselves. */
     private fun jump(times: Int) = repeat(times) {
-        if (!device.hasObject(By.desc("Forward 10 seconds"))) device.click(device.displayWidth / 2, device.displayHeight / 2)
-        find(By.desc("Forward 10 seconds")).click()
+        val end = System.currentTimeMillis() + wait
+        while (true) {
+            try {
+                val button = device.wait(Until.findObject(By.desc("Forward 10 seconds")), 3_000)
+                if (button != null) { button.click(); break }
+            } catch (_: StaleObjectException) {
+                // The controls hid just as it was found.
+            }
+            if (System.currentTimeMillis() > end) throw failure("no forward button")
+            device.click(device.displayWidth / 2, device.displayHeight / 2)
+        }
     }
 
     private fun find(what: BySelector): UiObject2 {
         val found = device.wait(Until.findObject(what), wait)
         return found ?: throw failure("not on screen: $what")
+    }
+
+    /**
+     * A link in the web app. Whether it reports as clickable, and whether its words are its text or
+     * its description, depends on the phone's WebView. A tap on the words works either way.
+     */
+    private fun label(words: String): UiObject2 {
+        val end = System.currentTimeMillis() + wait
+        while (System.currentTimeMillis() < end) {
+            (device.findObject(By.text(words)) ?: device.findObject(By.desc(words)))?.let { return it }
+            Thread.sleep(300)
+        }
+        throw failure("not on screen: $words")
     }
 
     private fun shot(name: String) {

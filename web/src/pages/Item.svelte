@@ -36,6 +36,7 @@
         {#if item.playable}<a class="button primary" href="/watch/{item.id}">{item.position ? 'Resume' : 'Play'}</a>{/if}
         {#if item.playable && inApp && !app.user?.limits.noDownloads}<button onclick={() => download(item!.id)}>Download</button>{/if}
         <button onclick={() => mark(!watched)}>{watched ? 'Mark as not watched' : 'Mark as watched'}</button>
+        {#if item.playable && isOn('sharing') && (app.user?.role === 'admin' || app.user?.role === 'member')}<a class="button" href="/sharing?item={item.id}">Share</a>{/if}
       </div>
       {#if isOn('watching')}{#key item.id}<Actions {item} />{/key}{/if}
       {#if item.overview}<p class="overview">{item.overview}</p>{/if}

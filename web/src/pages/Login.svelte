@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, ApiError, message } from '../lib/api'
   import { loadUser } from '../lib/app.svelte'
+  import Options from '../modules/signin/Options.svelte'
 
   let name = $state('')
   let password = $state('')
@@ -31,6 +32,7 @@
     {#if needCode}<label>Code from your authenticator app, or a recovery code<input bind:value={code} autocomplete="one-time-code" required /></label>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>Sign in</button>
+    <Options />
   </form>
 </main>
 

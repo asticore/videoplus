@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, get, message } from '../../lib/api'
-  import { onUpdate } from '../../lib/app.svelte'
+  import { app, onUpdate } from '../../lib/app.svelte'
+  import { go } from '../../lib/router.svelte'
   import Poster from './Poster.svelte'
   import Problems from './Problems.svelte'
   import Tabs from './Tabs.svelte'
@@ -22,8 +23,14 @@
       ;[overview, titles, profiles] = await Promise.all([get<Overview>('/api/arr/overview'), get<Title[]>('/api/arr/titles'), get<Profile[]>('/api/arr/profiles')])
     } catch (e) { error = message(e) }
   }
-  void load()
-  $effect(() => onUpdate((u) => { if (u.type === 'arr.titles') void load() }))
+  // Only admins follow titles. Everyone else goes to their requests.
+  const admin = $derived(app.user?.role === 'admin')
+  $effect(() => {
+    if (!app.user) return
+    if (admin) void load()
+    else go('/arr/requests', true)
+  })
+  $effect(() => onUpdate((u) => { if (admin && u.type === 'arr.titles') void load() }))
 
   const used = $derived(overview?.kinds.filter((k) => titles.some((t) => t.kind === k.id)) ?? [])
   const shown = $derived(titles.filter((t) =>

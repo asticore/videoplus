@@ -201,6 +201,9 @@ func (s *Service) Units(ctx context.Context, t Title) ([]Unit, error) {
 		}
 		out = append(out, u)
 	}
+	if k, _ := kindOf(t.Kind); k.Unit != "episode" { // newest first, and what has no date last
+		slices.SortStableFunc(out, func(a, b Unit) int { return strings.Compare(b.Released, a.Released) })
+	}
 	return out, rows.Err()
 }
 

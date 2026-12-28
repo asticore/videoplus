@@ -428,7 +428,7 @@ func (s *Service) routes() []httpx.Route {
 			return httpx.NoContent(w)
 		}},
 	}
-	return slices.Concat(out,
+	return slices.Concat(out, s.sortRoutes(), s.listRoutes(), s.requestRoutes(), s.cleanupRoutes(), s.guideRoutes(), s.subtitleRoutes(), s.moveRoutes(), s.watchedRoutes(), s.compatRoutes(),
 		crud(s, indexers, "indexers", "a source", "sources"),
 		crud(s, clients, "clients", "a download program", "download programs"),
 		crud(s, profiles, "profiles", "a quality profile", "quality profiles"),
@@ -436,6 +436,8 @@ func (s *Service) routes() []httpx.Route {
 		crud(s, delays, "delays", "a delay", "delays"),
 		crud(s, rules, "rules", "a release rule", "release rules"),
 		crud(s, notifiers, "notifiers", "a notification", "notifications"),
+		crud(s, lists, "lists", "a list", "lists"),
+		crud(s, cleanups, "cleanups", "a cleanup rule", "cleanup rules"),
 	)
 }
 

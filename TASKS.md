@@ -32,7 +32,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 
 ### Installers and releases
 
-- [ ] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
+- [x] **I-01 Release pipeline.** A version tag builds every installer below, with checksums, and attaches them to a GitHub release.
 - [x] **I-02 Windows installer** that runs as a service, with a tray icon.
 - [ ] **I-03 macOS app**, signed and notarised, for Apple silicon and Intel.
 - [x] **I-04 Linux packages:** `.deb`, `.rpm`, a plain archive and a systemd service.
@@ -44,10 +44,10 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 ### Accounts and sign-in
 
 - [x] **A-01 Local accounts** with admin, member, child and guest roles.
-- [ ] **A-02 Easy sign-in:** passkeys, QR or short-code sign-in for TVs, and PIN switching between profiles.
-- [ ] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
+- [x] **A-02 Easy sign-in:** passkeys, QR or short-code sign-in for TVs, and PIN switching between profiles.
+- [x] **A-03 External sign-in** through OpenID Connect, plus optional "Sign in with Plex" to bring existing users over.
 - [ ] **A-04 Permissions per user:** libraries, modules, age ratings, requests, downloads and bandwidth.
-- [ ] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
+- [x] **A-05 Sharing:** invite links, library sharing and share links with a password and expiry date.
 - [x] **A-06 Remote access** that needs no networking knowledge. See N-01 and N-02.
 - [x] **A-07 Security basics:** rate limits, two-factor sign-in, session list with sign-out, and an audit log.
 
@@ -91,9 +91,9 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
 - [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
 - [x] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
-- [ ] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
+- [x] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
 - [x] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
-- [ ] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
+- [x] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
 - [x] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
 
 ### Each app covered
@@ -104,16 +104,16 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
 - [x] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
-- [ ] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
-- [ ] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
-- [ ] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
-- [ ] **S-20 Cleanup (replaces Maintainerr and Decluttarr):** rules for watched or stale items and stuck downloads. Always preview before deleting.
+- [x] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
+- [x] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
+- [x] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
+- [x] **S-20 Cleanup (replaces Maintainerr and Decluttarr):** rules for watched or stale items and stuck downloads. Always preview before deleting.
 
 ### Moving over and connecting
 
-- [ ] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
-- [ ] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
-- [ ] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
+- [x] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
+- [x] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
+- [x] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
 - [ ] **S-24 Links to other platforms:** Trakt, Last.fm, Discord, Home Assistant, and keeping an existing Plex, Jellyfin or Emby server updated.
 
 ## Phase 3: Mobile and TV apps

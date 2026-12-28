@@ -215,6 +215,12 @@ class PlayerActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    // Pressing a button keeps the controls up. A button keeps the touch to itself, so it is noted here.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        hideAt = System.currentTimeMillis() + 4000
+        return super.dispatchTouchEvent(event)
+    }
+
     private fun begin(intent: Intent) {
         opening?.cancel()
         exo.stop()
