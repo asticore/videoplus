@@ -163,6 +163,9 @@ func (s *Service) handlePlayback(w http.ResponseWriter, r *http.Request) error {
 	if len(files) == 0 {
 		return httpx.NotFound("There is no file to play for %s.", item.Title)
 	}
+	if limit := u.Limits.MaxHeight; limit > 0 && (in.MaxHeight == 0 || in.MaxHeight > limit) {
+		in.MaxHeight = limit
+	}
 	f := best(files, in)
 	node, err := s.nodes.Get(f.Location.Node)
 	if err != nil {
@@ -240,6 +243,10 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) error {
 	f, err := s.lib.File(r.Context(), auth.From(r.Context()), id)
 	if err != nil {
 		return err
+	}
+	// The original must not be a way around the account's quality limit.
+	if limit := auth.From(r.Context()).Limits.MaxHeight; limit > 0 && f.Probe.Video != nil && f.Probe.Video.Height > limit {
+		return httpx.Forbidden("Your account plays video up to %dp.", limit)
 	}
 	body, info, err := s.nodes.Open(r.Context(), *f.Location)
 	if err != nil {

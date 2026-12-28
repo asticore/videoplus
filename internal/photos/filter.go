@@ -253,9 +253,7 @@ func countriesLike(w string) []string {
 
 // user loads an account for work done on its behalf.
 func (s *service) user(ctx context.Context, id int64) (auth.User, error) {
-	u := auth.User{ID: id, Libraries: []int64{}}
-	err := s.db.QueryRowContext(ctx, `SELECT name, role, all_libraries FROM users WHERE id = ?`, id).Scan(&u.Name, &u.Role, &u.AllLibraries)
-	return u, err
+	return auth.Load(ctx, s.db, id)
 }
 
 func parseRule(raw string) (*Filter, error) {

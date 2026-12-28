@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -53,6 +54,8 @@ type UserInput struct {
 	Role         Role    `json:"role"`
 	AllLibraries bool    `json:"allLibraries"`
 	Libraries    []int64 `json:"libraries"`
+	// Limits left out keeps the current ones.
+	Limits *Limits `json:"limits,omitempty"`
 }
 
 type PasswordChange struct {
@@ -394,6 +397,9 @@ func (s *Service) Create(ctx context.Context, in UserInput) (User, error) {
 			in.Name, hash, in.Role, in.AllLibraries, db.Now()).Scan(&id); err != nil {
 			return err
 		}
+		if err := setLimits(ctx, tx, id, in.Limits); err != nil {
+			return err
+		}
 		return setLibraries(ctx, tx, id, in.Libraries)
 	})
 	if err != nil {
@@ -440,6 +446,9 @@ func (s *Service) handleUpdateUser(w http.ResponseWriter, r *http.Request) error
 			}
 		}
 		if err := needAdmin(ctx, tx); err != nil {
+			return err
+		}
+		if err := setLimits(ctx, tx, id, in.Limits); err != nil {
 			return err
 		}
 		return setLibraries(ctx, tx, id, in.Libraries)
@@ -492,6 +501,11 @@ func (s *Service) checkUser(ctx context.Context, id int64, in *UserInput) error 
 	if !in.Role.valid() {
 		return httpx.BadRequest("Choose admin, member, child or guest.")
 	}
+	if in.Limits != nil {
+		if err := checkLimits(in.Limits); err != nil {
+			return err
+		}
+	}
 	var taken int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE name = ? AND id <> ?`, in.Name, id).Scan(&taken); err != nil {
 		return err
@@ -521,6 +535,18 @@ func needAdmin(ctx context.Context, tx *sql.Tx) error {
 		return httpx.Conflict("There has to be at least one admin.")
 	}
 	return nil
+}
+
+func setLimits(ctx context.Context, tx *sql.Tx, user int64, l *Limits) error {
+	if l == nil {
+		return nil
+	}
+	raw, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE users SET limits = ? WHERE id = ?`, string(raw), user)
+	return err
 }
 
 // setLibraries leaves private libraries alone, because only their owner may

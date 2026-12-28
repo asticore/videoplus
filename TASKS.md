@@ -64,7 +64,7 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 - [x] **P-09 Offline downloads** to phones and tablets, with optional smaller copies.
 - [ ] **P-10 Watch together, casting (Chromecast, AirPlay) and DLNA.**
 - [x] **P-11 Trailers, extras and theme music.**
-- [ ] **P-12 Parental controls** using age ratings and labels.
+- [x] **P-12 Parental controls** using age ratings and labels.
 - [x] **P-13 Statistics:** who is watching, history and bandwidth, like Tautulli.
 - [x] **P-14 Plex parity checklist.** List every feature on the Plex plans page and mark it done, planned or not wanted. The page's comparison table could not be read automatically, so check it by hand.
 

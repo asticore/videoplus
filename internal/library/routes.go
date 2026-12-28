@@ -74,10 +74,10 @@ func (s *Service) handleKinds(w http.ResponseWriter, r *http.Request) error {
 }
 
 // enabledKinds returns SQL that hides libraries of modules that are off.
-func (s *Service) enabledKinds(column string) (string, []any) {
+func (s *Service) enabledKinds(u auth.User, column string) (string, []any) {
 	args := []any{}
 	for id := range s.kinds {
-		if s.kindEnabled(id) {
+		if s.kindEnabled(id) && !u.Blocked(s.kinds[id].Module) {
 			args = append(args, id)
 		}
 	}
@@ -88,7 +88,7 @@ func (s *Service) enabledKinds(column string) (string, []any) {
 // items table i and the libraries table l.
 func (s *Service) visible(u auth.User) (string, []any) {
 	a, aArgs := u.LibraryFilter("i.library_id")
-	b, bArgs := s.enabledKinds("l.kind")
+	b, bArgs := s.enabledKinds(u, "l.kind")
 	return "i.available = 1 AND " + a + " AND " + b, append(aArgs, bArgs...)
 }
 
@@ -143,7 +143,7 @@ func (s *Service) library(ctx context.Context, id int64) (Library, error) {
 func (s *Service) handleLibraries(w http.ResponseWriter, r *http.Request) error {
 	u := auth.From(r.Context())
 	a, args := u.LibraryFilter("id")
-	b, bArgs := s.enabledKinds("kind")
+	b, bArgs := s.enabledKinds(u, "kind")
 	ids, err := queryIDs(r.Context(), s.db, `SELECT id FROM libraries WHERE `+a+` AND `+b+` ORDER BY name`, append(args, bArgs...)...)
 	if err != nil {
 		return err

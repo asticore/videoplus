@@ -54,7 +54,8 @@ type User struct {
 	AllLibraries bool    `json:"allLibraries"`
 	Libraries    []int64 `json:"libraries"`
 	// TwoFactor means that signing in also needs a code.
-	TwoFactor bool `json:"twoFactor"`
+	TwoFactor bool   `json:"twoFactor"`
+	Limits    Limits `json:"limits"`
 
 	sessionID int64
 }
@@ -75,7 +76,20 @@ func (u User) LibraryFilter(column string) (string, []any) {
 	if u.Admin() || u.AllLibraries {
 		open = "owner_id IS NULL OR "
 	}
-	return column + " IN (SELECT id FROM libraries WHERE " + open + "owner_id = ? OR id IN (SELECT library_id FROM user_libraries WHERE user_id = ?))", []any{u.ID, u.ID}
+	where, args := column+" IN (SELECT id FROM libraries WHERE "+open+"owner_id = ? OR id IN (SELECT library_id FROM user_libraries WHERE user_id = ?))", []any{u.ID, u.ID}
+	if !u.Restricted() {
+		return where, args
+	}
+	// "i" is the items table and "f" the files table in every query.
+	switch column {
+	case "i.library_id":
+		items, more := u.ItemFilter("i")
+		return where + " AND " + items, append(args, more...)
+	case "f.library_id":
+		items, more := u.ItemFilter("i")
+		return where + " AND EXISTS (SELECT 1 FROM item_files x JOIN items i ON i.id = x.item_id WHERE x.file_id = f.id AND " + items + ")", append(args, more...)
+	}
+	return where, args
 }
 
 type ctxKey struct{}
@@ -166,30 +180,12 @@ func (s *Service) Authenticate(r *http.Request) (User, bool, error) {
 }
 
 func (s *Service) user(ctx context.Context, id int64) (User, error) {
-	u := User{ID: id, Libraries: []int64{}}
-	err := s.db.QueryRowContext(ctx, `SELECT name, role, all_libraries FROM users WHERE id = ?`, id).Scan(&u.Name, &u.Role, &u.AllLibraries)
+	u, err := Load(ctx, s.db, id)
 	if err != nil {
 		return u, err
 	}
-	if u.Admin() {
-		u.AllLibraries = true
-	}
-	if u.TwoFactor, err = s.hasTOTP(ctx, id); err != nil {
-		return u, err
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT library_id FROM user_libraries WHERE user_id = ? ORDER BY library_id`, id)
-	if err != nil {
-		return u, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var lib int64
-		if err := rows.Scan(&lib); err != nil {
-			return u, err
-		}
-		u.Libraries = append(u.Libraries, lib)
-	}
-	return u, rows.Err()
+	u.TwoFactor, err = s.hasTOTP(ctx, id)
+	return u, err
 }
 
 func (s *Service) login(ctx context.Context, name, password string) (User, error) {
