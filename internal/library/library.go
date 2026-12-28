@@ -182,7 +182,7 @@ func (s *Service) File(ctx context.Context, u auth.User, fileID int64) (MediaFil
 	if err != nil {
 		return f, err
 	}
-	if !s.kindEnabled(kind) {
+	if !s.kindEnabled(kind) || u.Blocked(s.kinds[kind].Module) {
 		return f, sql.ErrNoRows
 	}
 	f.Name = path.Base(f.Location.Rel)

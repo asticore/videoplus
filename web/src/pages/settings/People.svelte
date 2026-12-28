@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { api, get, message, type Role, type User } from '../../lib/api'
+  import { api, get, message, type Limits, type Role, type User } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
 
   const roles: { id: Role; label: string }[] = [
     { id: 'member', label: 'Member' }, { id: 'child', label: 'Child' }, { id: 'guest', label: 'Guest' }, { id: 'admin', label: 'Admin, can change everything' },
   ]
-  type Form = { id: number; name: string; password: string; role: Role; allLibraries: boolean; libraries: number[] }
+  type Form = { id: number; name: string; password: string; role: Role; allLibraries: boolean; libraries: number[]; limits: Flat }
+  type Flat = { maxAge: number; hideUnrated: boolean; genres: string; blockedModules: string[]; noDownloads: boolean; maxHeight: number }
   let people = $state<User[]>([])
   let form = $state<Form | null>(null)
   let removing = $state<number | null>(null)
@@ -14,12 +15,14 @@
   const load = () => get<User[]>('/api/users').then((p) => { people = p }, (e) => { error = message(e) })
   void load()
 
-  const blank = (): Form => ({ id: 0, name: '', password: '', role: 'member', allLibraries: true, libraries: [] })
+  const blank = (): Form => ({ id: 0, name: '', password: '', role: 'member', allLibraries: true, libraries: [], limits: flat() })
+  const flat = (l?: Limits): Flat => ({ maxAge: l?.maxAge ?? 0, hideUnrated: l?.hideUnrated ?? false, genres: (l?.blockedGenres ?? []).join(', '), blockedModules: [...(l?.blockedModules ?? [])], noDownloads: l?.noDownloads ?? false, maxHeight: l?.maxHeight ?? 0 })
   async function save(e: Event) {
     e.preventDefault()
     if (!form) return
     error = ''
-    const { id, ...body } = $state.snapshot(form)
+    const { id, limits: { genres, ...limits }, ...rest } = $state.snapshot(form)
+    const body = { ...rest, limits: { ...limits, blockedGenres: genres.split(',') } }
     try { await (id ? api('PUT', `/api/users/${id}`, body) : api('POST', '/api/users', body)); form = null; await load() } catch (e) { error = message(e) }
   }
   async function remove(id: number) {
@@ -44,7 +47,7 @@
           {#if removing === u.id}
             <button class="danger" onclick={() => remove(u.id)}>Delete {u.name}</button><button class="quiet" onclick={() => (removing = null)}>Keep</button>
           {:else}
-            <button onclick={() => (form = { ...u, libraries: [...u.libraries], password: '' })}>Edit</button>
+            <button onclick={() => (form = { id: u.id, name: u.name, role: u.role, allLibraries: u.allLibraries, libraries: [...u.libraries], password: '', limits: flat(u.limits) })}>Edit</button>
             {#if u.twoFactor && u.id !== app.user?.id}<button class="quiet" onclick={() => resetCode(u.id)}>Reset two-step</button>{/if}
             {#if u.id !== app.user?.id}<button class="quiet danger" onclick={() => (removing = u.id)}>Delete</button>{/if}
           {/if}
@@ -65,6 +68,17 @@
         <label class="check"><input type="checkbox" bind:checked={form.allLibraries} />Every library, including new ones</label>
         {#if !form.allLibraries}{#each app.libraries as l (l.id)}<label class="check"><input type="checkbox" value={l.id} bind:group={form.libraries} />{l.name}</label>{/each}{/if}
       </div>
+    {/if}
+    {#if form.role !== 'admin'}
+      <label>Age limit<select bind:value={form.limits.maxAge}><option value={0}>No limit</option>{#each [6, 7, 10, 12, 13, 14, 15, 16, 17] as a (a)}<option value={a}>Up to {a}</option>{/each}</select></label>
+      {#if form.limits.maxAge}<label class="check"><input type="checkbox" bind:checked={form.limits.hideUnrated} />Also hide movies and shows that have no age rating</label>{/if}
+      <label>Hidden genres and tags<input bind:value={form.limits.genres} placeholder="Horror, War" /></label>
+      <label>Best video quality<select bind:value={form.limits.maxHeight}><option value={0}>Original</option>{#each [1080, 720, 480] as h (h)}<option value={h}>{h}p</option>{/each}</select></label>
+      <label class="check"><input type="checkbox" bind:checked={form.limits.noDownloads} />No downloads or offline copies</label>
+      <fieldset>
+        <legend>Hide these areas</legend>
+        {#each app.modules.filter((m) => m.enabled) as m (m.id)}<label class="check"><input type="checkbox" value={m.id} bind:group={form.limits.blockedModules} />{m.name}</label>{/each}
+      </fieldset>
     {/if}
     <div class="row"><button class="primary">Save</button><button type="button" class="quiet" onclick={() => (form = null)}>Cancel</button></div>
   </form>

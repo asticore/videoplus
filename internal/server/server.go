@@ -185,6 +185,9 @@ func (s *Server) guard(rt httpx.Route) func(http.ResponseWriter, *http.Request) 
 		if rt.Access == httpx.Admin && !u.Admin() {
 			return httpx.Forbidden("Only an admin can do that.")
 		}
+		if u.Blocked(rt.Module) {
+			return httpx.NotFound("That feature is switched off for your account.")
+		}
 		return rt.Handle(w, r)
 	}
 }
@@ -288,8 +291,12 @@ func (s *Server) coreRoutes() []httpx.Route {
 			}
 			return httpx.JSON(w, list)
 		}},
-		{Method: "GET", Path: "/api/modules", Access: httpx.User, Summary: "Feature areas and whether they are on", Resp: []module.Status{}, Handle: func(w http.ResponseWriter, _ *http.Request) error {
-			return httpx.JSON(w, s.modules.List())
+		{Method: "GET", Path: "/api/modules", Access: httpx.User, Summary: "Feature areas and whether they are on", Resp: []module.Status{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
+			list, u := s.modules.List(), auth.From(r.Context())
+			for i := range list {
+				list[i].Enabled = list[i].Enabled && !u.Blocked(list[i].ID)
+			}
+			return httpx.JSON(w, list)
 		}},
 		{Method: "PUT", Path: "/api/modules/{id}", Access: httpx.Admin, Summary: "Switch a feature area on or off", Req: ModuleInput{}, Resp: []module.Status{}, Handle: s.handleModule},
 		{Method: "GET", Path: "/api/settings", Access: httpx.Admin, Summary: "Server settings", Resp: ServerSettings{}, Handle: s.handleSettings},

@@ -108,6 +108,12 @@ func (s *service) handleNewCopy(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, u := r.Context(), auth.From(r.Context())
+	if u.Limits.NoDownloads {
+		return httpx.Forbidden("Downloads are off for your account.")
+	}
+	if u.Limits.MaxHeight > 0 && in.Height > u.Limits.MaxHeight {
+		return httpx.Forbidden("Your account plays video up to %dp.", u.Limits.MaxHeight)
+	}
 	if copyRates[in.Height] == "" {
 		return httpx.BadRequest("Choose 1080, 720 or 480.")
 	}
