@@ -33,7 +33,7 @@ Name: "{commonappdata}\VideoPlus"
 Name: "{autoprograms}\Video Plus"; Filename: "{app}\videoplus-tray.exe"
 
 [Registry]
-Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VideoPlus"; ValueData: """{app}\videoplus-tray.exe"""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VideoPlus"; ValueData: """{app}\videoplus-tray.exe"" -background"; Flags: uninsdeletevalue
 
 [Run]
 ; The service has its own account, so a fault in the server cannot reach the rest of the computer.

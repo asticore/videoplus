@@ -34,6 +34,8 @@ cat >"$app/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>${version%%-*}</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSLocalNetworkUsageDescription</key><string>Video Plus connects to your media server on your network.</string>
 </dict></plist>
 PLIST
 

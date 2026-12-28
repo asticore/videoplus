@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, get, message } from '../../lib/api'
 
-  type Settings = { tmdb: boolean; tvdb: boolean; tvFirst: string; language: string }
+  type Settings = { tmdb: boolean; tvdb: boolean; tvFirst: string; language: string; folders: boolean }
   type Title = { id: number; type: string; title: string; year: number; status: string; provider: string }
   type Candidate = { provider: string; id: string; title: string; year: number; overview: string; poster: string }
 
@@ -34,7 +34,7 @@
     await list()
   })
 
-  const save = (body: Record<string, string>) => run(async () => {
+  const save = (body: Record<string, string | boolean>) => run(async () => {
     settings = await api<Settings>('PUT', '/api/metadata/settings', body)
     tmdbKey = tvdbKey = tvdbPin = ''
     note = 'Saved. Titles are being looked up.'
@@ -42,7 +42,7 @@
 
   function saveKeys(e: SubmitEvent) {
     e.preventDefault()
-    const body: Record<string, string> = { language: settings!.language, tvFirst: settings!.tvFirst }
+    const body: Record<string, string | boolean> = { language: settings!.language, tvFirst: settings!.tvFirst, folders: settings!.folders }
     if (tmdbKey) body.tmdbKey = tmdbKey
     if (tvdbKey) body.tvdbKey = tvdbKey
     if (tvdbPin) body.tvdbPin = tvdbPin
@@ -88,6 +88,7 @@
       <select bind:value={settings.tvFirst}><option value="tmdb">TMDB</option><option value="tvdb">TheTVDB</option></select>
     </label>
     <label>Language, such as en-US or de-DE<input bind:value={settings.language} /></label>
+    <label class="check"><input type="checkbox" bind:checked={settings.folders} />Save pictures and details in the media folders</label>
     <div class="row">
       <button class="primary" disabled={busy}>Save</button>
       {#if settings.tmdb}<button type="button" class="quiet danger" onclick={() => save({ tmdbKey: '' })}>Remove TMDB key</button>{/if}
@@ -145,7 +146,7 @@
 {/if}
 
 <style>
-  input { flex: 1; }
+  input:not([type=checkbox]) { flex: 1; }
   img { width: 56px; border-radius: 6px; flex: none; }
   .about { flex: 1; }
   .overview { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

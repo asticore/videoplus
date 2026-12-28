@@ -24,6 +24,10 @@ Steps that need the owner: real devices, accounts and keys.
 - [ ] **M-08 Try the Jellyfin apps on real devices:** Swiftfin and Infuse on Apple devices, Findroid on Android, and Jellyfin for Android TV. The address to enter is on the "Apps" page. The official Jellyfin phone app is not supported. *Done when:* each app signs in, browses, plays and resumes, and M-01 is ticked.
 - [ ] **Android signing key** (once, before the next release): run `brew install gh openssl`, `gh auth login`, then `android/make-key.sh`; back up `~/videoplus-android-key`. Uninstall the test-key app once before installing the next release.
 - [ ] **Try the Android app on a real phone:** install the APK from a release, then sign in, play, download and play offline.
+- [ ] **Try real movie and show lookups:** add your TMDB and TheTVDB keys, scan a folder, and check the matches, names, and the poster.jpg, fanart.jpg and .nfo files written next to them.
+- [ ] **Try the desktop apps:** install on a real Mac and a real Windows PC; check the window opens, video plays full screen, and on the Mac that Use another server connects.
+- [ ] **Try search and downloads live:** add a real indexer and download client, grab one movie and one episode, and check they are renamed and moved into the right folders.
+- [ ] **iPhone and iPad:** install from Safari with Add to Home Screen and try offline playback. A native app needs an Apple developer account (M-02).
 
 ## Phase 0: Decisions and foundations
 
@@ -44,6 +48,7 @@ Steps that need the owner: real devices, accounts and keys.
 - [x] **I-02 Windows installer** that runs as a service, with a tray icon.
 - [ ] **I-03 macOS app**, signed and notarised, for Apple silicon and Intel.
 - [x] **I-04 Linux packages:** `.deb`, `.rpm`, a plain archive and a systemd service.
+- [ ] **I-08 Desktop app for Mac and Windows** that opens in its own window. *Done when:* the live test under "To do by hand" passes.
 - [ ] **I-05 Synology package (`.spk`) for DSM 7.** It must run as a non-root package user. DSM 7 warns on any package that is not from Synology, so document that step.
 - [x] **I-06 Docker image** for x64 and ARM64, as the fallback for other NAS brands.
 - [ ] **I-07 In-app updates** with backup before upgrade and a way to roll back.
