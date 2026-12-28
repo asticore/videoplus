@@ -111,13 +111,9 @@ func key(n name) string { return fmt.Sprintf("%s (%d)", library.SortTitle(n.Titl
 
 // pick finds an image next to the media, ignoring case.
 func pick(f library.File, dir string, names ...string) string {
-	have := map[string]string{}
-	for _, s := range f.Siblings(dir) {
-		have[strings.ToLower(s)] = s
-	}
 	for _, n := range names {
 		for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
-			if real, ok := have[strings.ToLower(n)+ext]; ok {
+			if real, ok := f.Find(dir, n+ext); ok {
 				return path.Join(dir, real)
 			}
 		}
@@ -166,11 +162,7 @@ type nfo struct {
 func readNFO(f library.File, sp *library.Spec, files ...string) {
 	for _, rel := range files {
 		dir, file := path.Split(rel)
-		found := false
-		for _, s := range f.Siblings(strings.TrimSuffix(dir, "/")) {
-			found = found || s == file
-		}
-		if !found {
+		if real, ok := f.Find(strings.TrimSuffix(dir, "/"), file); !ok || real != file {
 			continue
 		}
 		raw, err := f.Read(rel)

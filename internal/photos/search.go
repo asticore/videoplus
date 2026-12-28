@@ -32,11 +32,16 @@ func (s *service) handleSearch(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("Write what to search for.")
 	}
 	out := Found{Items: []Photo{}}
-	page, err := s.list(ctx, u, f, 0, searchLimit)
+	// Not list: counting every match would read all the photos a second time.
+	where, args, err := s.where(ctx, u, f)
 	if err != nil {
 		return err
 	}
-	out.Items = page.Items
+	first, err := s.newest(ctx, u, where, args, 0, searchLimit)
+	if err != nil {
+		return err
+	}
+	out.Items = public(first)
 	ready, err := s.ai.ready(ctx)
 	if err != nil {
 		return err

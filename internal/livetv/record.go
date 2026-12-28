@@ -378,11 +378,9 @@ func identify(f library.File) (library.Placement, bool) {
 	dir = strings.TrimSuffix(dir, "/")
 	stem := strings.TrimSuffix(file, path.Ext(file))
 	n := nfo{Title: stem, Show: stem}
-	for _, name := range f.Siblings(dir) {
-		if name == stem+".nfo" {
-			if raw, err := f.Read(path.Join(dir, name)); err == nil {
-				_ = xml.Unmarshal(raw, &n) // the file name is good enough without it
-			}
+	if name, ok := f.Find(dir, stem+".nfo"); ok {
+		if raw, err := f.Read(path.Join(dir, name)); err == nil {
+			_ = xml.Unmarshal(raw, &n) // the file name is good enough without it
 		}
 	}
 	sp := library.Spec{Type: "movie", Key: f.Rel, Title: n.Show, Overview: n.Plot, Released: n.Aired}

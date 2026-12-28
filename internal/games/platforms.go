@@ -154,9 +154,8 @@ func identify(f library.File) (library.Placement, bool) {
 	if dir == "." {
 		dir = ""
 	}
-	for _, s := range f.Siblings(dir) {
-		e := strings.ToLower(path.Ext(s))
-		if (e == ".jpg" || e == ".png") && strings.EqualFold(strings.TrimSuffix(s, path.Ext(s)), stem) {
+	for _, e := range []string{".jpg", ".png"} {
+		if s, ok := f.Find(dir, stem+e); ok {
 			sp.Images = map[string]string{"poster": path.Join(dir, s)}
 		}
 	}

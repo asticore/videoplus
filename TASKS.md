@@ -216,7 +216,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **Z-02 Health page** that explains each problem and offers a fix.
 - [ ] **Z-03 Plugins** for extra metadata sources, indexers and notifications.
 - [ ] **Z-04 Accessibility and translations.**
-- [ ] **Z-05 Large library test:** 100,000 items and 500,000 photos within the F-02 limits.
+- [x] **Z-05 Large library test:** 100,000 items and 500,000 photos within the F-02 limits. Run `scripts/large-test.py`.
 - [x] **Z-06 Security review** before the first public release.
 - [x] **Z-07 User guide** with an install page for each platform and "coming from Plex or Sonarr" guides.
 - [ ] **Z-08 Harden sign-in behind a proxy.** A reverse proxy on the same computer that sends no X-Forwarded-For makes internet visitors count as local. Also consider a per-account limit on wrong codes.

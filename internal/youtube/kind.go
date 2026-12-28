@@ -27,10 +27,8 @@ func identify(f library.File) (library.Placement, bool) {
 	if dir != "" {
 		sp.Genres = []string{path.Base(dir)}
 	}
-	for _, s := range f.Siblings(dir) {
-		if s == stem+".jpg" {
-			sp.Images = map[string]string{"poster": path.Join(dir, s)}
-		}
+	if s, ok := f.Find(dir, stem+".jpg"); ok {
+		sp.Images = map[string]string{"poster": path.Join(dir, s)}
 	}
 	return library.Placement{Items: []library.Spec{sp}}, sp.Title != ""
 }

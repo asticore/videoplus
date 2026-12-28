@@ -47,6 +47,7 @@ A library with `closed` set is seen only by the accounts in `user_libraries`, ad
 - **Library access.** Every query that returns library content uses `User.LibraryFilter`, `library.Service.Item` or `library.Service.File`.
 - **Files.** Read library files only through `internal/nodes`. A file may be on another computer, so never join its `Root` with a path or pass it to `os.Open`. Give FFmpeg the value from `Registry.Input`.
 - **Items.** Use the shared `items`, `files` and `progress` tables. Put fields only one module needs in `items.extra` or in the module's own table.
+- **Large libraries.** A library can hold 500,000 items. Look up neighbouring files with `library.File.Find`, not by looping over `Siblings`, and page long lists without reading every row in full. `scripts/large-test.py` times the server with a library that size.
 - **Routes.** Give every route a summary, request and response type. The API reference at `/api/openapi.json` is made from them.
 - **Errors.** Return `httpx` errors with a sentence a person can act on. Anything else is logged and shown as a general message.
 - **Memory.** Nothing runs while a module is off. Stream large data. Large optional parts, such as AI models, are downloaded when needed.

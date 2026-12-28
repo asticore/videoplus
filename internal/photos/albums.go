@@ -106,9 +106,19 @@ func (s *service) fill(ctx context.Context, u auth.User, a *Album) error {
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*)`+from+`WHERE `+where, args...).Scan(&a.Count); err != nil {
 		return err
 	}
-	cover, err := s.query(ctx, u, `WHERE `+where+` ORDER BY p.item_id IS NOT ?, p.state = 1 DESC, p.taken_at DESC LIMIT 1`, append(args, a.coverID)...)
-	if err != nil {
-		return err
+	// The chosen cover, else the newest photo that has a picture, else any.
+	var cover []photo
+	if a.coverID != nil {
+		if cover, err = s.query(ctx, u, `WHERE p.item_id = ? AND `+where, append([]any{*a.coverID}, args...)...); err != nil {
+			return err
+		}
+	}
+	for _, more := range []string{" AND p.state = 1", ""} {
+		if len(cover) == 0 && a.Count > 0 {
+			if cover, err = s.newest(ctx, u, where+more, args, 0, 1); err != nil {
+				return err
+			}
+		}
 	}
 	if len(cover) > 0 {
 		a.Cover = &cover[0].Photo
