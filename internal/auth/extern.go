@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"net/http"
+	"time"
 )
 
 // These let a module guard a password of its own the way sign-in is guarded.
@@ -24,4 +25,29 @@ func (s *Service) HashPassword(ctx context.Context, password string) (string, er
 // CheckPassword reports whether password matches a stored hash.
 func (s *Service) CheckPassword(ctx context.Context, hash, password string) (bool, error) {
 	return s.verify(ctx, hash, password)
+}
+
+// StartSession signs a user in after a module has checked who they are, and sets
+// the cookie. device names what is signing in.
+func (s *Service) StartSession(w http.ResponseWriter, r *http.Request, id int64, device string) (Login, error) {
+	u, err := s.user(r.Context(), id)
+	if err != nil {
+		return Login{}, err
+	}
+	if device == "" {
+		device = r.UserAgent()
+	}
+	token, err := s.newSession(r.Context(), id, device)
+	if err != nil {
+		return Login{}, err
+	}
+	http.SetCookie(w, s.cookie(r, token, int(sessionLength/time.Second)))
+	s.Audit(r, u.Name, "Signed in", device)
+	return Login{Token: token, User: u}, nil
+}
+
+// EndSession signs out the session behind the request.
+func (s *Service) EndSession(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, From(ctx).sessionID)
+	return err
 }
