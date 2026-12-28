@@ -39,14 +39,14 @@ class WatchTest {
         // Plays as it is.
         open("Direct")
         shot("home-item")
-        find(By.textContains("Play").clickable(true)).click()
+        label("Play").click()
         plays("direct", 0)
         jump(5) // forward 50 seconds
         plays("direct-later", 50)
         device.pressBack()
 
         // Goes on from there.
-        find(By.textContains("Resume"))
+        label("Resume")
         find(By.text("Download")).click()
         find(By.text("Downloads")).click()
         find(By.textContains("Ready to watch"))
@@ -61,12 +61,12 @@ class WatchTest {
         device.wait(Until.hasObject(By.textContains("Resume")), 5_000)
         device.pressBack()
         open("Convert")
-        find(By.textContains("Play").clickable(true)).click()
+        label("Play").click()
         plays("converted", 0)
         jump(30)
         plays("converted-later", 300)
         device.pressBack()
-        find(By.textContains("Resume"))
+        label("Resume")
     }
 
     private fun open(title: String) {
@@ -104,6 +104,19 @@ class WatchTest {
     private fun find(what: BySelector): UiObject2 {
         val found = device.wait(Until.findObject(what), wait)
         return found ?: throw failure("not on screen: $what")
+    }
+
+    /**
+     * A link in the web app. Whether it reports as clickable, and whether its words are its text or
+     * its description, depends on the phone's WebView. A tap on the words works either way.
+     */
+    private fun label(words: String): UiObject2 {
+        val end = System.currentTimeMillis() + wait
+        while (System.currentTimeMillis() < end) {
+            (device.findObject(By.text(words)) ?: device.findObject(By.desc(words)))?.let { return it }
+            Thread.sleep(300)
+        }
+        throw failure("not on screen: $words")
     }
 
     private fun shot(name: String) {
