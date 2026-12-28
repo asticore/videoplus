@@ -75,9 +75,16 @@ type Health struct {
 	Problems []Problem `json:"problems"`
 }
 
+// Problem is something to fix. Explain says what it means and what to do, in plain words.
 type Problem struct {
-	Title string `json:"title"`
-	Fix   string `json:"fix"`
+	Title   string `json:"title"`
+	Explain string `json:"explain"`
+	// Button, when set, labels a button that fixes the problem by calling Method and Route.
+	Button string `json:"button,omitempty"`
+	Method string `json:"method,omitempty"`
+	Route  string `json:"route,omitempty"`
+	// Detail is the error as the server recorded it.
+	Detail string `json:"detail,omitempty"`
 }
 
 type ModuleInput struct {
@@ -315,19 +322,20 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	h := Health{Version: Version, FFmpeg: s.media.Version(r.Context()), Converts: s.media.Encoder(r.Context()).Label, DataDir: s.cfg.DataDir, Problems: []Problem{}}
 	if h.FFmpeg == "" {
-		h.Problems = append(h.Problems, Problem{"FFmpeg is not installed", "Without it, only files your browser already understands will play. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
+		h.Problems = append(h.Problems, Problem{Title: "FFmpeg is not installed", Explain: "Video Plus uses FFmpeg to change video into a form your browser can play. Without it, only files your browser already plays will work. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
 	}
-	rows, err := s.db.QueryContext(r.Context(), `SELECT name, last_error FROM libraries WHERE last_error <> '' AND owner_id IS NULL ORDER BY name`)
+	rows, err := s.db.QueryContext(r.Context(), `SELECT id, name, last_error FROM libraries WHERE last_error <> '' AND owner_id IS NULL ORDER BY name`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var id int64
 		var name, problem string
-		if err := rows.Scan(&name, &problem); err != nil {
+		if err := rows.Scan(&id, &name, &problem); err != nil {
 			return err
 		}
-		h.Problems = append(h.Problems, Problem{"The last scan of " + name + " had problems", problem})
+		h.Problems = append(h.Problems, Problem{Title: "The last scan of " + name + " had problems", Explain: "Video Plus could not read everything in this library, so some titles may be missing or out of date. The message below says what went wrong. Fix that first, for example by reconnecting the drive or the folder's permissions, then scan again.", Button: "Scan again", Method: "POST", Route: fmt.Sprintf("/api/libraries/%d/scan", id), Detail: problem})
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -338,7 +346,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if problem != "" {
-		h.Problems = append(h.Problems, Problem{"The last backup failed", problem})
+		h.Problems = append(h.Problems, Problem{Title: "The last backup failed", Explain: "A backup is a copy of your server data. Until a new one works, a lost or broken disk could lose recent changes. The message below says what went wrong. Make sure the backup folder exists and has free space, then back up again.", Button: "Back up now", Method: "POST", Route: "/api/backups", Detail: problem})
 	}
 	return httpx.JSON(w, h)
 }
