@@ -1,9 +1,9 @@
-package arr
+package disk
 
 import "golang.org/x/sys/windows"
 
-// freeSpace returns the bytes free for us on the disk that holds dir.
-func freeSpace(dir string) (int64, bool) {
+// Free returns the bytes free for us on the disk that holds dir.
+func Free(dir string) (int64, bool) {
 	p, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
 		return 0, false

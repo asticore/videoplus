@@ -19,7 +19,7 @@
     if (i >= 0) jobs[i] = data
     if (i < 0 || data.status !== 'running') void load()
   }))
-  const label = (kind: string) => ({ 'library.scan': 'Library scan', 'core.webhook': 'Webhook' })[kind] ?? kind
+  const label = (kind: string) => ({ 'library.scan': 'Library scan', 'core.backup': 'Backup', 'core.webhook': 'Webhook' })[kind] ?? kind
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
