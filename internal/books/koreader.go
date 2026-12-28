@@ -77,7 +77,7 @@ func (s *service) koUser(r *http.Request) (int64, error) {
 // match finds the book KOReader means, among those the user may see.
 func (s *service) match(ctx context.Context, user int64, document string) (item int64, kind string, err error) {
 	var u auth.User
-	u, err = s.account(ctx, user)
+	u, err = auth.Load(ctx, s.db, user)
 	if err != nil {
 		return 0, "", err
 	}
@@ -87,27 +87,6 @@ func (s *service) match(ctx context.Context, user int64, document string) (item 
 		return 0, "", err
 	}
 	return list[0].ID, list[0].Format, nil
-}
-
-// account reads enough of a user to filter libraries.
-func (s *service) account(ctx context.Context, id int64) (auth.User, error) {
-	u := auth.User{ID: id}
-	if err := s.db.QueryRowContext(ctx, `SELECT role, all_libraries FROM users WHERE id = ?`, id).Scan(&u.Role, &u.AllLibraries); err != nil {
-		return u, err
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT library_id FROM user_libraries WHERE user_id = ?`, id)
-	if err != nil {
-		return u, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var lib int64
-		if err := rows.Scan(&lib); err != nil {
-			return u, err
-		}
-		u.Libraries = append(u.Libraries, lib)
-	}
-	return u, rows.Err()
 }
 
 var fragment = regexp.MustCompile(`DocFragment\[(\d+)\]`)

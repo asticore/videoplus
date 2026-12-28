@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"golang.org/x/crypto/argon2"
@@ -27,6 +28,11 @@ const (
 )
 
 var pinShape = regexp.MustCompile(`^[0-9]{4,12}$`)
+
+// barred mirrors the adult_barred view for the signed-in account.
+func barred(u auth.User) bool {
+	return u.Role == auth.RoleChild || !u.Admin() && (u.Limits.MaxAge > 0 || slices.Contains(u.Limits.BlockedModules, kindID))
+}
 
 // Status is what one account may know about the area.
 type Status struct {
@@ -109,7 +115,7 @@ func (s *service) status(ctx context.Context, u auth.User) (Status, error) {
 	var st Status
 	var until sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `SELECT u.expires_at FROM adult_allowed a LEFT JOIN adult_unlocked u ON u.user_id = a.user_id WHERE a.user_id = ?`, u.ID).Scan(&until)
-	if errors.Is(err, sql.ErrNoRows) || u.Role == auth.RoleChild {
+	if errors.Is(err, sql.ErrNoRows) || barred(u) {
 		return st, nil
 	}
 	if err != nil {
@@ -140,7 +146,7 @@ func (s *service) handleStatus(w http.ResponseWriter, r *http.Request) error {
 func (s *service) check(ctx context.Context, u auth.User, pin string) error {
 	var stored []byte
 	err := s.db.QueryRowContext(ctx, `SELECT pin_hash FROM adult_allowed WHERE user_id = ?`, u.ID).Scan(&stored)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (u.Role == auth.RoleChild || u.SessionID() == 0) {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (barred(u) || u.SessionID() == 0) {
 		return httpx.NotFound("There is nothing here.")
 	}
 	if err != nil {
@@ -237,7 +243,7 @@ func (s *service) handlePIN(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *service) handleAccounts(w http.ResponseWriter, r *http.Request) error {
-	rows, err := s.db.QueryContext(r.Context(), `SELECT u.id, u.name, a.user_id IS NOT NULL FROM users u LEFT JOIN adult_allowed a ON a.user_id = u.id WHERE u.role <> 'child' ORDER BY u.name`)
+	rows, err := s.db.QueryContext(r.Context(), `SELECT u.id, u.name, a.user_id IS NOT NULL FROM users u LEFT JOIN adult_allowed a ON a.user_id = u.id WHERE u.id NOT IN (SELECT id FROM adult_barred) ORDER BY u.name`)
 	if err != nil {
 		return err
 	}
@@ -262,9 +268,8 @@ func (s *service) handleAccess(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	var role auth.Role
-	var has bool
-	err := s.db.QueryRowContext(ctx, `SELECT role, EXISTS (SELECT 1 FROM adult_allowed WHERE user_id = users.id) FROM users WHERE id = ?`, in.ID).Scan(&role, &has)
+	var no, has bool
+	err := s.db.QueryRowContext(ctx, `SELECT id IN (SELECT id FROM adult_barred), EXISTS (SELECT 1 FROM adult_allowed WHERE user_id = users.id) FROM users WHERE id = ?`, in.ID).Scan(&no, &has)
 	if errors.Is(err, sql.ErrNoRows) {
 		return httpx.NotFound("That account no longer exists.")
 	}
@@ -278,8 +283,8 @@ func (s *service) handleAccess(w http.ResponseWriter, r *http.Request) error {
 	switch {
 	case !in.Allowed:
 		_, err = s.db.ExecContext(ctx, `DELETE FROM adult_allowed WHERE user_id = ?`, in.ID)
-	case role == auth.RoleChild:
-		return httpx.BadRequest("A child account cannot be allowed.")
+	case no:
+		return httpx.BadRequest("This account cannot be allowed: it is a child account, or has an age limit or this area switched off.")
 	case in.PIN == "" && has:
 	case !pinShape.MatchString(in.PIN):
 		return httpx.BadRequest("Give the account a PIN of 4 to 12 digits.")

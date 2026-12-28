@@ -33,7 +33,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <section class="panel stack">
   <h2>Who may open it</h2>
-  <p class="muted">Each account gets its own PIN. Child accounts cannot be allowed. Saving locks that account.</p>
+  <p class="muted">Each account gets its own PIN. Child accounts and accounts with an age limit cannot be allowed. Saving locks that account.</p>
   {#each accounts as a (a.id)}
     <div class="row">
       <strong>{a.name}</strong>

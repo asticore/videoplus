@@ -121,6 +121,10 @@ func (s *service) search(c *call) (*query, error) {
 	q := &query{args: []any{c.user.ID}, order: "i.sort_title, i.year, i.id", limit: c.int("limit", 0), start: c.int("startIndex", 0)}
 	q.and("i.available = 1 AND i.type IN ('movie', 'show', 'season', 'episode')")
 	q.in("i.library_id", ids)
+	if c.user.Restricted() {
+		where, args := c.user.ItemFilter("i")
+		q.and(where, args...)
+	}
 	return q, nil
 }
 
