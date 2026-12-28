@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, ApiError, message } from '../lib/api'
   import { app, loadUser } from '../lib/app.svelte'
+  import { comeBack, upload } from '../lib/restart'
   import Features from './settings/Features.svelte'
   import FirstPlay from '../components/FirstPlay.svelte'
   import LibraryForm from '../components/LibraryForm.svelte'
@@ -16,6 +17,24 @@
   let step = $state<'features' | 'library' | 'play'>('features')
   let joining = $state(false)
   let link = $state('')
+  let restoring = $state(false)
+  let file = $state<FileList>()
+
+  async function restore(e: Event) {
+    e.preventDefault()
+    if (!file?.[0]) return
+    busy = true
+    error = ''
+    try {
+      await upload('/api/setup/restore', file[0], setupCode)
+      await comeBack()
+      return
+    } catch (e) {
+      error = message(e)
+      if (e instanceof ApiError && e.status === 403) askCode = true
+    }
+    busy = false
+  }
 
   async function join(e: Event) {
     e.preventDefault()
@@ -67,6 +86,16 @@
         <button class="primary" disabled={busy}>{busy ? 'Connecting…' : 'Continue'}</button>
         <button type="button" class="quiet" disabled={busy} onclick={() => { joining = false; error = '' }}>Set up my own server instead</button>
       </form>
+    {:else if !app.user && restoring}
+      <form class="stack" onsubmit={restore}>
+        <h1>Restore a backup</h1>
+        <p class="muted">Choose a backup that you downloaded from Video Plus. Accounts, libraries and settings come back as they were. Your media has to be in the same folders, or you can change the folders afterwards.</p>
+        <label>Backup file<input type="file" accept=".zip" bind:files={file} required /></label>
+        {#if askCode}<label>Setup code<input bind:value={setupCode} autocomplete="off" required /></label>{/if}
+        {#if error}<p class="error" role="alert">{error}</p>{/if}
+        <button class="primary" disabled={busy}>{busy ? 'Restoring…' : 'Restore'}</button>
+        <button type="button" class="quiet" disabled={busy} onclick={() => { restoring = false; error = '' }}>Start fresh instead</button>
+      </form>
     {:else if !app.user}
       <form class="stack" onsubmit={create}>
         <p class="muted">Step 1 of 4</p>
@@ -78,6 +107,7 @@
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <button class="primary" disabled={busy}>Create account</button>
         <button type="button" class="quiet" onclick={() => { joining = true; error = '' }}>Add this computer to someone's server</button>
+        <button type="button" class="quiet" onclick={() => { restoring = true; error = '' }}>Restore a backup</button>
       </form>
     {:else if step === 'features'}
       <p class="muted">Step 2 of 4</p>

@@ -266,6 +266,8 @@ func (s *Service) refreshDue(ctx context.Context) error {
 // adopt links files that the library scan found to the titles they belong to.
 // title 0 means every title of the library.
 func (s *Service) adopt(ctx context.Context, lib, title int64) error {
+	s.adopting.Lock()
+	defer s.adopting.Unlock()
 	var kind string
 	err := s.db.QueryRowContext(ctx, `SELECT kind FROM arr_titles WHERE library_id = ? LIMIT 1`, lib).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {

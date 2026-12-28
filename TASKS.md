@@ -101,7 +101,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-11 Movies (replaces Radarr).**
 - [x] **S-12 TV (replaces Sonarr)**, with season packs and daily shows.
 - [x] **S-13 Anime (Sonarr's anime mode and more):** absolute numbering, AniDB or AniList matching, and separate sub and dub preferences.
-- [ ] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
+- [x] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
 - [ ] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
 - [ ] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
@@ -128,17 +128,17 @@ One main host has the accounts and the web app. Other people's computers can joi
 
 ## Phase 4: Photos
 
-- [ ] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
-- [ ] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
-- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone.
-- [ ] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
-- [ ] **H-05 Plain-language search**, such as "dog on a beach".
-- [ ] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.
-- [ ] **H-07 Personal and shared spaces per account**, with partner sharing and shared albums.
-- [ ] **H-08 Albums:** manual, automatic by rule, memories, and upload request links.
-- [ ] **H-09 Find duplicates and similar shots,** with review before deleting.
-- [ ] **H-10 Import** from Synology Photos, Google Takeout, iCloud exports and Immich.
-- [ ] **H-11 Private map tiles.** Choose a map source that allows this use, and offer an offline option so photo locations are not sent to a third party.
+- [x] **H-01 Photo library** with a fast timeline, RAW, HEIC, Live Photos and video.
+- [x] **H-02 Map view like Synology Photos.** Show photos on a world map, group them as you zoom, open a place to see its photos, and filter by date or person. Include place albums by country and city, and let users fix a missing location.
+- [ ] **H-03 Phone backup** in the background, with a way to free up space on the phone. Done so far: backup over WebDAV with apps such as PhotoSync, and backup in the web page, which says what is safe to delete. Still to do: background backup and freeing up space inside our own phone app.
+- [x] **H-04 AI detection:** faces grouped into people, objects and scenes, and text in photos. It runs on your own hardware.
+- [x] **H-05 Plain-language search**, such as "dog on a beach".
+- [x] **H-06 Keep AI light.** Make it an optional download that runs only while there is work, uses a GPU if present, and can run on another computer.
+- [x] **H-07 Personal and shared spaces per account**, with partner sharing and shared albums.
+- [x] **H-08 Albums:** manual, automatic by rule, memories, and upload request links.
+- [x] **H-09 Find duplicates and similar shots,** with review before deleting.
+- [x] **H-10 Import** from Synology Photos, Google Takeout, iCloud exports and Immich.
+- [x] **H-11 Private map tiles.** Choose a map source that allows this use, and offer an offline option so photo locations are not sent to a third party.
 
 ## Phase 5: Conversion and compression (Tdarr features)
 
@@ -155,13 +155,13 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ## Phase 6: Live TV and IPTV
 
-- [ ] **L-01 Add sources** by M3U web address, M3U file or Xtream login.
-- [ ] **L-02 TV guide** from XMLTV, with automatic channel matching.
-- [ ] **L-03 Channel editor:** groups, order, logos, numbers, hiding and merging duplicates with fallback.
-- [ ] **L-04 Share lists.** Share a curated channel list with other users by link or subscription. Remove private logins from shared lists by default.
-- [ ] **L-05 Live player** with fast channel changes, pause, rewind and catch-up.
-- [ ] **L-06 Recording:** one-off and series, with optional ad skipping.
-- [ ] **L-07 Connection limits** per source and a dead channel check.
+- [x] **L-01 Add sources** by M3U web address, M3U file or Xtream login.
+- [x] **L-02 TV guide** from XMLTV, with automatic channel matching.
+- [x] **L-03 Channel editor:** groups, order, logos, numbers, hiding and merging duplicates with fallback.
+- [x] **L-04 Share lists.** Share a curated channel list with other users by link or subscription. Remove private logins from shared lists by default.
+- [x] **L-05 Live player** with fast channel changes, pause, rewind and catch-up.
+- [x] **L-06 Recording:** one-off and series, with optional ad skipping.
+- [x] **L-07 Connection limits** per source and a dead channel check.
 - [ ] **L-08 Outputs:** M3U, XMLTV and HDHomeRun emulation for Plex, Jellyfin and other players.
 - [ ] **L-09 Aerial tuners** through HDHomeRun.
 
@@ -199,7 +199,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 
 ## Phase 8: Polish and launch
 
-- [ ] **Z-01 Backup and restore** of the whole app in one file.
+- [x] **Z-01 Backup and restore** of the whole app in one file.
 - [ ] **Z-02 Health page** that explains each problem and offers a fix.
 - [ ] **Z-03 Plugins** for extra metadata sources, indexers and notifications.
 - [ ] **Z-04 Accessibility and translations.**

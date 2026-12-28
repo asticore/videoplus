@@ -18,7 +18,7 @@
 
   $effect(() => { get<Marker[]>(`/api/watching/files/${fileId}/markers`).then((m) => (markers = m), () => {}) })
   const skip = $derived(markers.find((m) => at * 1000 >= m.startMs - 1000 && at * 1000 < m.endMs - 1000))
-  const labels = { intro: 'Skip intro', credits: 'Skip credits', adverts: 'Skip adverts' }
+  const labels = { intro: 'Skip intro', credits: 'Skip credits' }
   function jump(m: Marker) {
     // Credits that run to the end lead straight to the next episode.
     if (m.kind === 'credits' && next && video.duration - (m.endMs / 1000 - at) - video.currentTime < 20) next()

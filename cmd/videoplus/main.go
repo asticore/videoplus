@@ -80,7 +80,7 @@ func run(ctx context.Context, args []string) error {
 			}
 			log.Warn("this computer has its own accounts, so it does not connect to the other server in joined.json")
 		}
-		if err := errors.Join(s.Run(ctx), s.Close()); !errors.Is(err, server.ErrJoined) {
+		if err := errors.Join(s.Run(ctx), s.Close()); !errors.Is(err, server.ErrJoined) && !errors.Is(err, server.ErrRestart) {
 			return err
 		}
 	}

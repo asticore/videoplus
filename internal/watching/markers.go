@@ -14,7 +14,7 @@ import (
 
 // Marker is a part of a video that can be skipped.
 type Marker struct {
-	Kind    string `json:"kind"` // intro, credits, adverts
+	Kind    string `json:"kind"` // intro, credits
 	StartMs int64  `json:"startMs"`
 	EndMs   int64  `json:"endMs"`
 }
@@ -35,7 +35,7 @@ const detectKey = "watching.detect"
 
 func (s *service) markerRoutes() []httpx.Route {
 	return []httpx.Route{
-		{Method: "GET", Path: "/api/watching/files/{id}/markers", Access: httpx.User, Summary: "Intro, credits and adverts in a file", Resp: []Marker{}, Handle: s.handleMarkers},
+		{Method: "GET", Path: "/api/watching/files/{id}/markers", Access: httpx.User, Summary: "Intro and credits in a file", Resp: []Marker{}, Handle: s.handleMarkers},
 		{Method: "PUT", Path: "/api/watching/files/{id}/markers", Access: httpx.Admin, Summary: "Set or remove an intro or credits by hand", Req: MarkerInput{}, Handle: s.handleSetMarker},
 		{Method: "GET", Path: "/api/watching/settings", Access: httpx.Admin, Summary: "Watching settings", Resp: Settings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/watching/settings", Access: httpx.Admin, Summary: "Change watching settings", Req: Settings{}, Handle: s.handleSaveSettings},
@@ -48,7 +48,6 @@ var chapterKinds = []struct {
 }{
 	{"intro", regexp.MustCompile(`(?i)^(intro|opening|opening credits|opening titles|title sequence|main titles|op)$`)},
 	{"credits", regexp.MustCompile(`(?i)^(credits|end credits|ending|ending credits|closing credits|outro|end titles|ed)$`)},
-	{"adverts", regexp.MustCompile(`(?i)^(adverts?|commercials?)$`)},
 }
 
 // fromChapters reads markers from chapter names, which cost nothing to use.

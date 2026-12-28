@@ -20,6 +20,7 @@ import (
 	"github.com/asticore/videoplus/internal/arr/release"
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/disk"
 	"github.com/asticore/videoplus/internal/httpx"
 )
 
@@ -548,7 +549,7 @@ func (s *Service) health(ctx context.Context) ([]Problem, bool, error) {
 			if err := errors.Join(f.Close(), os.Remove(f.Name())); err != nil {
 				return nil, false, err
 			}
-			if free, ok := freeSpace(root); ok && free < int64(conf.MinFreeGB)<<30 {
+			if free, ok := disk.Free(root); ok && free < int64(conf.MinFreeGB)<<30 {
 				out = append(out, Problem{fmt.Sprintf("The disk of %s is almost full.", root), "libraries"})
 			}
 		}

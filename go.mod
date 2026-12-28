@@ -5,10 +5,13 @@ go 1.27
 require (
 	fyne.io/systray v1.12.2
 	github.com/coder/websocket v1.8.17
+	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/dlclark/regexp2/v2 v2.18.0
+	github.com/ebitengine/purego v0.11.3
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/nwaples/rardecode/v2 v2.4.6
 	golang.org/x/crypto v0.62.0
+	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0

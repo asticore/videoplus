@@ -26,6 +26,8 @@ The server runs as a service, so it starts with the computer. The icon by the cl
 Drag the app to Applications and open it. It lives in the menu bar. It is not notarised yet, so the first time, allow it in System Settings, Privacy & Security.
 
 ## Linux
+On x64 and arm64 it needs a glibc system such as Debian, Ubuntu or Fedora, not Alpine.
+
 The service is called `videoplus` and runs as a user of the same name. Give that user access to your media, for example `sudo usermod -aG yourgroup videoplus` and then `sudo systemctl restart videoplus`. Options go in `/etc/default/videoplus`, such as `VIDEOPLUS_ADDR=:9000`.
 
 ## Synology
