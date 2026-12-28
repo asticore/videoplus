@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ var clients = document[download.Config]{kind: "client", id: func(c *download.Con
 	if c.Name = strings.TrimSpace(c.Name); c.Name == "" {
 		c.Name = download.Kinds[i].Name
 	}
+	if c.Folder = strings.TrimSpace(c.Folder); c.Folder != "" && !filepath.IsAbs(c.Folder) {
+		return httpx.BadRequest("Give the whole path of the download folder.")
+	}
 	c.Category = strings.TrimSpace(c.Category)
 	if c.Category == "" && !strings.HasPrefix(c.Kind, "downloadstation") {
 		c.Category = "videoplus"
@@ -35,7 +39,7 @@ var clients = document[download.Config]{kind: "client", id: func(c *download.Con
 		c.Priority = 1
 	}
 	c.Paths = slices.DeleteFunc(c.Paths, func(p download.PathMap) bool { return p.From == "" || p.To == "" })
-	if _, err := download.Open(*c); err != nil {
+	if _, err := download.Open(*c); err != nil && c.Kind != download.Builtin {
 		return httpx.BadRequest("%s", sentence(err))
 	}
 	return nil
@@ -114,6 +118,38 @@ func (s *Service) grabByID(ctx context.Context, id int64) (Grab, error) {
 	return list[0], nil
 }
 
+// open returns the program behind a configuration.
+func (s *Service) open(c download.Config) (download.Client, error) {
+	if c.Kind == download.Builtin {
+		return s.torrents.Client(c), nil
+	}
+	return download.Open(c)
+}
+
+// addBuiltin sets up the built-in downloader, once, so that a new install can
+// download without another program. Removing it is remembered.
+func (s *Service) addBuiltin(ctx context.Context) error {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM arr_config WHERE type = 'builtin-added'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	have, err := clients.list(ctx, s.db)
+	if err != nil {
+		return err
+	}
+	return db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		if len(have) == 0 {
+			// Ordered last, so a program the owner adds is used first.
+			c := download.Config{Name: "Built into Video Plus", Kind: download.Builtin, Protocol: indexer.Torrent, Category: "videoplus", Priority: 50, Enabled: true, RemoveDone: true, RemoveBad: true}
+			if err := clients.save(ctx, tx, &c); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO arr_config (type, data) VALUES ('builtin-added', '{}')`)
+		return err
+	})
+}
+
 // client opens the best enabled program for a protocol.
 func (s *Service) client(ctx context.Context, p indexer.Protocol, tags []string) (download.Config, download.Client, error) {
 	list, err := clients.list(ctx, s.db)
@@ -129,7 +165,7 @@ func (s *Service) client(ctx context.Context, p indexer.Protocol, tags []string)
 	if best < 0 {
 		return download.Config{}, nil, httpx.BadRequest("Add a program that downloads %ss first, under Settings, Downloads.", p)
 	}
-	cl, err := download.Open(list[best])
+	cl, err := s.open(list[best])
 	return list[best], cl, err
 }
 
@@ -255,7 +291,7 @@ func (s *Service) poll(ctx context.Context) (bool, error) {
 		if err != nil {
 			return true, err
 		}
-		cl, err := download.Open(c)
+		cl, err := s.open(c)
 		if err != nil {
 			return true, err
 		}
@@ -388,7 +424,7 @@ func (s *Service) fail(ctx context.Context, g Grab, why string, retry bool) erro
 	}
 	c, err := clients.get(ctx, s.db, g.ClientID)
 	if err == nil && c.RemoveBad {
-		cl, err := download.Open(c)
+		cl, err := s.open(c)
 		if err == nil {
 			err = cl.Remove(ctx, g.DownloadID, true)
 		}

@@ -3,7 +3,7 @@
 export type Quality = { name: string; source: string; resolution: number; minMb: number; maxMb: number }
 export type Kind = { id: string; name: string; one: string; unit: string; single: boolean; qualities: Quality[] }
 export type Target = { id: number; name: string; kind: string; roots: string[] }
-export type ClientKind = { id: string; name: string; protocol: 'torrent' | 'usenet'; url: string; auth: 'user' | 'password' | 'key' }
+export type ClientKind = { id: string; name: string; protocol: 'torrent' | 'usenet'; url: string; auth: 'user' | 'password' | 'key' | 'none' }
 export type Overview = {
   kinds: Kind[]; targets: Target[]; clients: ClientKind[]; events: string[]; tags: string[]
   health: { text: string; link: string }[]; ready: boolean; queue: number
@@ -54,7 +54,7 @@ export type Stats = {
   indexerId: number; name: string; searches: number; grabs: number; errors: number; millis: number; until: number; error: string; imported: number; failed: number
 }
 export type Client = {
-  id: number; name: string; kind: string; protocol: string; url: string; username: string; password: string; apiKey: string; category: string
+  id: number; name: string; kind: string; protocol: string; url: string; username: string; password: string; apiKey: string; category: string; folder: string
   priority: number; enabled: boolean; removeDone: boolean; removeBad: boolean; paths: { from: string; to: string }[]; tags: string[]
 }
 export type Step = { name: string; qualities: string[]; allowed: boolean }

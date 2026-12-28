@@ -6,11 +6,11 @@
   let kinds = $state<ClientKind[]>([])
   get<Overview>('/api/arr/overview').then((o) => (kinds = o.clients), () => {})
   const kindOf = (id: string) => kinds.find((k) => k.id === id)
-  const blank = (k?: ClientKind): Client => ({ id: 0, name: k?.name ?? '', kind: k?.id ?? '', protocol: k?.protocol ?? '', url: k?.url ?? '', username: '', password: '', apiKey: '', category: 'videoplus', priority: 1, enabled: true, removeDone: true, removeBad: true, paths: [], tags: [] })
+  const blank = (k?: ClientKind): Client => ({ id: 0, name: k?.name ?? '', kind: k?.id ?? '', protocol: k?.protocol ?? '', url: k?.url ?? '', username: '', password: '', apiKey: '', category: 'videoplus', folder: '', priority: 1, enabled: true, removeDone: true, removeBad: true, paths: [], tags: [] })
 </script>
 
 <section class="panel stack">
-  <p class="muted">Video Plus finds and sorts. The downloading itself is done by a program you already know. You need one for torrents, one for Usenet, or both.</p>
+  <p class="muted">Video Plus downloads torrents itself. For Usenet, or to use a torrent program you already have, add it here.</p>
   <Docs path="clients" one="a program" empty="No download program yet." name={(x: Client) => x.name} detail={(x) => [kindOf(x.kind)?.name, x.url, x.enabled ? '' : 'switched off'].filter(Boolean).join(' · ')} blank={() => blank()} tests>
     {#snippet start(open)}
       <h2>Add a program</h2>
@@ -20,17 +20,22 @@
       {const k = $derived(kindOf(x.kind))}
       <h2>{k?.name}</h2>
       <label>Name<input bind:value={x.name} required /></label>
-      <label>Address<input type="url" bind:value={x.url} placeholder={k?.url} required /></label>
+      {#if k?.auth === 'none'}
+        <label>Download folder. Leave empty to use the Video Plus data folder.<input bind:value={x.folder} /></label>
+      {:else}
+        <label>Address<input type="url" bind:value={x.url} placeholder={k?.url} required /></label>
+      {/if}
       {#if k?.auth === 'user'}<label>User name<input bind:value={x.username} autocomplete="off" /></label>{/if}
-      {#if k?.auth !== 'key'}<label>Password<input type="password" bind:value={x.password} autocomplete="off" /></label>{:else}<label>API key<input type="password" bind:value={x.apiKey} autocomplete="off" /></label>{/if}
+      {#if k?.auth === 'user' || k?.auth === 'password'}<label>Password<input type="password" bind:value={x.password} autocomplete="off" /></label>{:else if k?.auth === 'key'}<label>API key<input type="password" bind:value={x.apiKey} autocomplete="off" /></label>{/if}
       <label class="check"><input type="checkbox" bind:checked={x.enabled} />Use this program</label>
       <details open={x.paths.length > 0}>
         <summary>More</summary>
         <div class="stack">
-          <label>Category, to tell these downloads apart from your own<input bind:value={x.category} /></label>
+          {#if k?.auth !== 'none'}<label>Category, to tell these downloads apart from your own<input bind:value={x.category} /></label>{/if}
           <label>Order, 1 is used first<input type="number" min="1" max="50" bind:value={x.priority} /></label>
           <label class="check"><input type="checkbox" bind:checked={x.removeDone} />Remove downloads that are in the library{k?.protocol === 'torrent' ? ' and have been shared enough' : ''}</label>
           <label class="check"><input type="checkbox" bind:checked={x.removeBad} />Remove downloads that failed</label>
+          {#if k?.auth !== 'none'}
           <fieldset class="stack">
             <legend>Folder translation</legend>
             <p class="muted">Needed when the program runs in a container or on another computer, and calls the download folder something else than this computer does.</p>
@@ -43,6 +48,7 @@
             {/each}
             <div><button type="button" onclick={() => x.paths.push({ from: '', to: '' })}>Add a folder</button></div>
           </fieldset>
+          {/if}
           <label>Only for titles with one of these tags<input value={words(x.tags)} onchange={(e) => (x.tags = split(e.currentTarget.value))} /></label>
         </div>
       </details>

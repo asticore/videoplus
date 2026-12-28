@@ -19,6 +19,14 @@ Install Video Plus on that computer the same way. On the first page, choose Add 
 
 On a NAS or another computer without a screen, the browser you set it up with can open the page again. Another browser needs the page code from the Video Plus log. `videoplus join --help` shows how to do all of this without a browser.
 
+## Downloading
+
+Video Plus downloads torrents itself, so no other program is needed. Switch on Find and download in Settings, then add a source (an indexer) to search. Files are saved in `downloads` in the Video Plus data folder; to use a bigger disk, change the folder on the built-in downloader under Settings, Downloads.
+
+Torrent traffic goes out from your own internet address. Video Plus does not include a VPN.
+
+For Usenet, or to keep using qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet or Synology Download Station, add that program in the same place.
+
 ## Windows
 The server runs as a service, so it starts with the computer. Video Plus in the Start menu opens it in its own window, and so does the icon by the clock. The service has its own limited account. The installer offers to give it your Videos, Music and Pictures folders. To use another folder it cannot open, give `NT SERVICE\VideoPlus` access under that folder's Properties, Security. The installer is not signed yet, so Windows shows a warning: choose More info, then Run anyway.
 
