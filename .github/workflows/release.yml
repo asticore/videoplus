@@ -1,0 +1,149 @@
+# Builds every installer. A tag such as v1.2.3 also publishes them as a release.
+# A push that changes the packaging runs the same build and tests, and publishes nothing.
+name: Release
+on:
+  push:
+    branches: [main, claude/project-thread-ywvboh]
+    tags: ["v*"]
+    paths: ["packaging/**", ".github/workflows/release.yml", "cmd/videoplus/service_*", "cmd/videoplus-tray/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - id: version
+        run: |
+          version=0.0.0-dev
+          if [[ $GITHUB_REF_TYPE == tag ]]; then version=${GITHUB_REF_NAME#v}; fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: packaging/build.sh "${{ steps.version.outputs.version }}"
+      - run: packaging/test-linux.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: programs, path: dist/bin, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/release, retention-days: 7 }
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.linux.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: dist/bin }
+      - run: choco install ffmpeg innosetup -y --no-progress
+      - name: Build the installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ffmpeg = Get-ChildItem C:\ProgramData\chocolatey\lib\ffmpeg* -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $ffmpeg) { throw 'FFmpeg was not found' }
+          $app = "$pwd\dist\bin\windows-amd64"
+          Copy-Item $ffmpeg.FullName, "$($ffmpeg.DirectoryName)\ffprobe.exe" $app
+          Copy-Item "$(Split-Path $ffmpeg.DirectoryName)\LICENSE*" "$app\FFmpeg-LICENSE.txt"
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' "/DVersion=$env:VERSION" "/DSource=$app" /Odist\release packaging\windows\setup.iss
+          if ($LASTEXITCODE) { throw 'The installer did not build' }
+          Compress-Archive dist\bin\windows-arm64\videoplus.exe "dist\release\videoplus-$env:VERSION-windows-arm64.zip"
+      - run: packaging\windows\test.ps1
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/release, retention-days: 7 }
+
+  macos:
+    needs: linux
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.linux.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: dist/bin }
+      - run: packaging/macos/build.sh "$VERSION" dist/bin/darwin-amd64/videoplus dist/bin/darwin-arm64/videoplus dist/release
+      - name: Start the app from the disk image
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/vp dist/release/*.dmg
+          cp -R "/tmp/vp/Video Plus.app" /Applications/
+          open "/Applications/Video Plus.app"
+          curl -fs --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8990/api/status
+          lipo -archs "/Applications/Video Plus.app/Contents/MacOS/videoplus"
+          killall VideoPlusMenu
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/release, retention-days: 7 }
+
+  docker:
+    needs: linux
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.linux.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: dist/bin }
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and start the image
+        run: |
+          docker buildx build --load -t test -f packaging/Dockerfile dist/bin
+          docker run -d --name test -p 8990:8990 test
+          curl -fs --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8990/api/status
+          docker exec test ffmpeg -version | head -1
+      - name: Publish
+        if: github.ref_type == 'tag'
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          tags=(-t "$IMAGE:$VERSION")
+          if [[ $VERSION != *-* ]]; then tags+=(-t "$IMAGE:latest"); fi
+          docker buildx build --push --platform linux/amd64,linux/arm64 "${tags[@]}" -f packaging/Dockerfile dist/bin
+
+  android:
+    if: github.ref_type == 'tag'
+    needs: linux
+    uses: ./.github/workflows/android.yml
+    with: { version: "${{ needs.linux.outputs.version }}" }
+    secrets: inherit
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [linux, windows, macos, docker, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist/artifacts }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.linux.outputs.version }}
+        run: |
+          rm -r dist/artifacts/programs
+          mkdir dist/release && find dist/artifacts -type f -exec mv -t dist/release {} +
+          (cd dist/release && sha256sum * >SHA256SUMS.txt)
+          pre=(--prerelease=false); if [[ $VERSION == *-* ]]; then pre=(--prerelease); fi
+          # Someone who publishes the release on GitHub's own page makes the tag and the release at once.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber dist/release/*
+            gh release edit "$GITHUB_REF_NAME" "${pre[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" --title "Video Plus $VERSION" --generate-notes "${pre[@]}" dist/release/*
+          fi

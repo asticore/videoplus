@@ -1,0 +1,34 @@
+<script lang="ts">
+  import { api, message } from '../lib/api'
+  import { loadUser } from '../lib/app.svelte'
+
+  let name = $state('')
+  let password = $state('')
+  let error = $state('')
+  let busy = $state(false)
+
+  async function submit(e: Event) {
+    e.preventDefault()
+    busy = true
+    error = ''
+    try {
+      await api('POST', '/api/auth/login', { name, password })
+      await loadUser()
+    } catch (e) { error = message(e) } finally { busy = false }
+  }
+</script>
+
+<main>
+  <form class="panel stack" onsubmit={submit}>
+    <h1>Sign in to Video Plus</h1>
+    <label>Name<input bind:value={name} autocomplete="username" required /></label>
+    <label>Password<input type="password" bind:value={password} autocomplete="current-password" required /></label>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    <button class="primary" disabled={busy}>Sign in</button>
+  </form>
+</main>
+
+<style>
+  main { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+  form { width: min(400px, 100%); }
+</style>

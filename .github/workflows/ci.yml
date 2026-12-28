@@ -1,0 +1,61 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci && npm run check && npm run build
+        working-directory: web
+      - run: test -z "$(gofmt -l cmd internal)" || (gofmt -d cmd internal && exit 1)
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o build/videoplus ./cmd/videoplus
+      - run: scripts/check-limits.sh build/videoplus
+      - name: Build for every other platform
+        run: |
+          for t in linux/arm64 linux/arm windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
+            echo "$t"
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/videoplus
+          done
+
+  # macOS minutes cost ten times as much, so pull requests only test Windows.
+  other:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest", "macos-latest", "ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      # Moving and replacing files behaves differently on each system, and those tests need FFmpeg.
+      # Chocolatey puts a launcher in PATH that leaves FFmpeg running when it is
+      # stopped. Video Plus for Windows brings the real program, so test with that.
+      - run: |
+          choco install ffmpeg -y --no-progress
+          $ffmpeg = Get-ChildItem C:\ProgramData\chocolatey\lib\ffmpeg* -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          if (-not $ffmpeg) { throw 'FFmpeg was not found' }
+          $ffmpeg.DirectoryName >> $env:GITHUB_PATH
+        if: runner.os == 'Windows'
+      - run: brew install ffmpeg
+        if: runner.os == 'macOS'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        if: runner.os == 'Linux'
+      - run: go test ./...

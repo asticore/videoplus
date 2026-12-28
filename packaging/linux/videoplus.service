@@ -1,0 +1,21 @@
+[Unit]
+Description=Video Plus media server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=videoplus
+Group=videoplus
+Environment=VIDEOPLUS_DATA=/var/lib/videoplus
+EnvironmentFile=-/etc/default/videoplus
+ExecStart=/usr/bin/videoplus
+Restart=on-failure
+RestartSec=5
+StateDirectory=videoplus
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

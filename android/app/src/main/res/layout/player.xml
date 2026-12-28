@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000" android:keepScreenOn="true">
+
+    <androidx.media3.ui.PlayerView android:id="@+id/video" android:layout_width="match_parent" android:layout_height="match_parent" app:show_buffering="when_playing" app:use_controller="false" />
+
+    <FrameLayout android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="match_parent">
+
+        <LinearLayout android:id="@+id/top" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/shade_top" android:gravity="center_vertical" android:orientation="horizontal" android:paddingBottom="28dp">
+            <Button android:id="@+id/back" style="@style/Control" android:text="@string/back" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="8dp" android:paddingEnd="8dp">
+                <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#ffffff" android:textSize="17sp" android:textStyle="bold" />
+                <TextView android:id="@+id/detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#d8d2d6" android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/bottom" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:background="@drawable/shade_bottom" android:orientation="vertical" android:paddingTop="28dp">
+            <SeekBar android:id="@+id/seek" android:layout_width="match_parent" android:layout_height="40dp" android:contentDescription="@string/position" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <Button android:id="@+id/toggle" style="@style/Control" android:text="@string/play" />
+                <Button android:id="@+id/rewind" style="@style/Control" android:contentDescription="@string/rewind" android:text="−10" />
+                <Button android:id="@+id/forward" style="@style/Control" android:contentDescription="@string/forward" android:text="+10" />
+                <TextView android:id="@+id/time" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFeatureSettings="tnum" android:paddingStart="8dp" android:paddingEnd="8dp" android:textColor="#ffffff" android:textSize="14sp" />
+                <Button android:id="@+id/next" style="@style/Control" android:text="@string/next" android:visibility="gone" />
+                <Button android:id="@+id/options" style="@style/Control" android:text="@string/options" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <LinearLayout android:id="@+id/problem" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:layout_margin="24dp" android:accessibilityLiveRegion="polite" android:background="#e6141215" android:gravity="center" android:orientation="vertical" android:padding="20dp" android:visibility="gone">
+        <TextView android:id="@+id/problem_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textColor="#ffffff" android:textSize="16sp" />
+        <Button android:id="@+id/problem_retry" style="@style/Control" android:text="@string/try_again" />
+    </LinearLayout>
+</FrameLayout>

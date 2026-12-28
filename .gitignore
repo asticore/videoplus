@@ -1,0 +1,11 @@
+/videoplus
+/videoplus.exe
+/build/
+/dist/
+/web/node_modules/
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep
+/data/
+*.db
+*.db-*
+.DS_Store

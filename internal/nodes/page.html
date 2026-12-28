@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect this computer - Video Plus</title>
+<style>
+  :root { color-scheme: dark; --bg: #121113; --panel: #1c1a1d; --raised: #29262a; --line: #37333a; --text: #f4f0f2; --muted: #aaa2a9; --accent: #ff7a5c; --on: #1d0e09; --bad: #ff8b8b; --good: #7bd6a0; font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif; }
+  @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #faf7f6; --panel: #fff; --raised: #f0ebe9; --line: #ddd5d2; --text: #221d1f; --muted: #6b6165; --accent: #b83a1c; --on: #fff; --bad: #b3261e; --good: #1c7244; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 20px; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0; } h2 { font-size: 1.1rem; margin: 0; } p { margin: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; } label.check { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+  input:not([type=checkbox]) { font: inherit; color: inherit; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+  input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+  button { font: inherit; color: inherit; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--raised); cursor: pointer; }
+  li button { flex: none; } button.primary { background: var(--accent); color: var(--on); font-weight: 600; } button.quiet { background: none; } button:disabled { opacity: .5; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ul { list-style: none; margin: 0; padding: 0; } li { display: flex; justify-content: space-between; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; } .muted { color: var(--muted); } .bad { color: var(--bad); } .good { color: var(--good); }
+  #list { max-height: 260px; overflow-y: auto; } #list button { width: 100%; text-align: left; } [hidden] { display: none !important; }
+</style>
+<main>
+  <div><h1>Connect this computer</h1><p class="muted">Share folders with a Video Plus server, or let this computer convert files for it.</p></div>
+  <p id="status" role="status"></p>
+  <section id="locked" hidden>
+    <h2>This computer belongs to another Video Plus server</h2>
+    <p class="muted">To change what it shares, open this page on that computer itself, or enter its page code. The code is in its Video Plus log.</p>
+    <form id="unlock" class="row"><input id="code" aria-label="Page code" autocomplete="off" required style="flex:1 1 200px;width:auto"><button class="primary">Open</button></form>
+  </section>
+  <form id="form" style="display:contents">
+    <section>
+      <label><span id="linkLabel">Join link</span><input id="link" autocomplete="off" placeholder="https://media.example.com/join/…"></label>
+      <p class="muted">On the main server, open Settings, then Computers, and choose Add a computer.</p>
+      <label>Name of this computer<input id="name" maxlength="64" autocomplete="off"></label>
+    </section>
+    <section>
+      <h2>Folders to share</h2>
+      <p class="muted">The main server can read these folders and nothing else on this computer.</p>
+      <ul id="folders"></ul>
+      <div id="picker" hidden>
+        <p id="at" class="muted" style="overflow-wrap:anywhere"></p>
+        <ul id="list"></ul>
+        <div class="row"><button type="button" id="use" class="primary">Share this folder</button><button type="button" id="cancel" class="quiet">Cancel</button></div>
+      </div>
+      <div><button type="button" id="add">Add a folder</button></div>
+      <label class="check"><input type="checkbox" id="changes"><span>Let the main server replace files in these folders<br><small class="muted">Needed to convert the files that are here. A smaller copy then takes the original's place, and the original is deleted after a while. Leave this off to share files without any changes to them.</small></span></label>
+    </section>
+    <section>
+      <h2>Converting</h2>
+      <label class="check"><input type="checkbox" id="convert"><span>Convert files on this computer<br><small class="muted">It then does the heavy work for the main server. Files are copied here for that and deleted after.</small></span></label>
+      <p id="ffmpeg" class="bad" hidden>FFmpeg is not installed on this computer. Converting and reading file details need it.</p>
+    </section>
+    <p id="error" class="bad" role="alert" hidden></p>
+    <div><button class="primary" id="save">Connect</button></div>
+  </form>
+  <section id="leave" hidden>
+    <h2>Leave this server</h2>
+    <p class="muted">This computer stops sharing and converting. No files are deleted. Also remove it on the main server, under Settings, Computers.</p>
+    <div class="row"><button id="leaveAsk">Leave</button><button id="leaveYes" class="bad" hidden>Yes, leave the server</button><button id="leaveNo" class="quiet" hidden>Stay</button></div>
+  </section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id)
+  // The address after setup carries the key once. It is kept for the next visit.
+  const store = 'videoplus-page'
+  if (location.hash.length > 1) { localStorage.setItem(store, location.hash.slice(1)); history.replaceState(null, '', location.pathname) }
+  let key = localStorage.getItem(store) ?? ''
+  let folders = [], at = null, loaded = false
+  async function call(method, path, body) {
+    let res
+    try { res = await fetch(path, { method, headers: { 'X-Key': key }, body: body && JSON.stringify(body) }) }
+    catch { throw new Error('Video Plus is not running on this computer.') }
+    const data = await res.json()
+    if (!res.ok) throw Object.assign(new Error(data.error), { locked: res.status === 403 })
+    return data
+  }
+  function problem(e) { $('error').hidden = !e; $('error').textContent = e ? e.message : '' }
+  function item(text, action, run) {
+    const li = document.createElement('li'), b = document.createElement('button')
+    b.type = 'button'; b.className = 'quiet'; b.onclick = run
+    if (action) { const s = document.createElement('span'); s.textContent = text; b.textContent = action; b.setAttribute('aria-label', action + ' ' + text); li.append(s, b) }
+    else { b.textContent = text; li.append(b) }
+    return li
+  }
+  function draw() { $('folders').replaceChildren(...folders.map((f) => item(f, 'Remove', () => { folders = folders.filter((x) => x !== f); draw() }))) }
+  function show(s) {
+    $('locked').hidden = true; $('form').style.display = 'contents'; $('leave').hidden = !s.joined
+    $('status').className = s.connected ? 'good' : s.problem ? 'bad' : 'muted'
+    $('status').textContent = s.connected && !s.folders.length && !s.convert ? 'Connected to ' + s.server + '. Now choose what this computer does.' : s.connected ? 'Connected to ' + s.server : !s.joined ? 'Not connected yet' : s.problem ? 'Not connected: ' + s.problem : 'Connecting to ' + s.server + '…'
+    $('ffmpeg').hidden = s.ffmpeg
+    if (loaded) return
+    loaded = true
+    folders = s.folders; $('name').value = s.name; $('convert').checked = s.convert; $('changes').checked = s.changes
+    $('link').required = !s.joined
+    $('linkLabel').textContent = s.joined ? 'New join link, only to change server' : 'Join link'
+    $('save').textContent = s.joined ? 'Save' : 'Connect'
+    draw()
+  }
+  async function open(path) {
+    problem()
+    try {
+      at = await call('GET', '/browse?path=' + encodeURIComponent(path))
+      $('picker').hidden = false; $('add').hidden = true
+      $('at').textContent = at.path || 'Drives'
+      $('use').disabled = !at.path
+      const rows = at.folders.map((f) => item(f.name, '', () => open(f.path)))
+      if (at.parent !== null) rows.unshift(item('↑ Up one folder', '', () => open(at.parent)))
+      $('list').replaceChildren(...rows)
+    } catch (e) { problem(e) }
+  }
+  function close() { $('picker').hidden = true; $('add').hidden = false }
+  $('add').onclick = () => open('')
+  $('cancel').onclick = close
+  $('use').onclick = () => { if (!folders.includes(at.path)) folders.push(at.path); draw(); close() }
+  $('form').onsubmit = async (e) => {
+    e.preventDefault(); problem(); $('save').disabled = true
+    try {
+      const s = await call('PUT', '/settings', { link: $('link').value.trim(), name: $('name').value, folders, convert: $('convert').checked, changes: $('changes').checked })
+      $('link').value = ''; loaded = false; show(s)
+    } catch (e) { problem(e) } finally { $('save').disabled = false }
+  }
+  $('unlock').onsubmit = (e) => { e.preventDefault(); key = $('code').value.trim(); localStorage.setItem(store, key); poll() }
+  const asking = (on) => { $('leaveAsk').hidden = on; $('leaveYes').hidden = $('leaveNo').hidden = !on }
+  $('leaveAsk').onclick = () => asking(true)
+  $('leaveNo').onclick = () => asking(false)
+  $('leaveYes').onclick = async () => {
+    try {
+      await call('POST', '/leave'); clearInterval(timer); localStorage.removeItem(store)
+      $('leave').hidden = true; $('form').style.display = 'none'; $('status').className = 'muted'; $('status').textContent = 'Leaving…'
+      // The program goes back to first-run setup at the same address.
+      setTimeout(() => location.reload(), 2500)
+    } catch (e) { problem(e) }
+  }
+  const poll = () => call('GET', '/status').then(show, (e) => {
+    $('locked').hidden = !e.locked
+    if (e.locked) { $('form').style.display = 'none'; $('leave').hidden = true; $('status').textContent = ''; if (key) { $('status').className = 'bad'; $('status').textContent = 'That code is not right.' } return }
+    $('status').className = 'bad'; $('status').textContent = e.message })
+  poll(); const timer = setInterval(poll, 2000)
+</script>
+</html>
