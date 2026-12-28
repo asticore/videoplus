@@ -22,6 +22,8 @@ The facts and sources behind these tasks are in [docs/RESEARCH.md](docs/RESEARCH
 Steps that need the owner: real devices, accounts and keys.
 
 - [ ] **M-08 Try the Jellyfin apps on real devices:** Swiftfin and Infuse on Apple devices, Findroid on Android, and Jellyfin for Android TV. The address to enter is on the "Apps" page. The official Jellyfin phone app is not supported. *Done when:* each app signs in, browses, plays and resumes, and M-01 is ticked.
+- [ ] **Android signing key** (once, before the next release): run `brew install gh openssl`, `gh auth login`, then `android/make-key.sh`; back up `~/videoplus-android-key`. Uninstall the test-key app once before installing the next release.
+- [ ] **Try the Android app on a real phone:** install the APK from a release, then sign in, play, download and play offline.
 
 ## Phase 0: Decisions and foundations
 
