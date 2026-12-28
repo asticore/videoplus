@@ -14,6 +14,7 @@ import (
 	"github.com/asticore/videoplus/internal/arr/release"
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/disk"
 	"github.com/asticore/videoplus/internal/httpx"
 )
 
@@ -298,7 +299,7 @@ func (c compat) roots(ctx context.Context, u auth.User) ([]obj, error) {
 			continue
 		}
 		for _, p := range t.Roots {
-			free, _ := freeSpace(p)
+			free, _ := disk.Free(p)
 			out = append(out, obj{"id": len(out) + 1, "path": p, "accessible": true, "freeSpace": free, "unmappedFolders": []obj{}})
 		}
 	}

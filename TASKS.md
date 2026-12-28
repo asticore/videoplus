@@ -91,9 +91,9 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
 - [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
 - [x] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
-- [ ] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
+- [x] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
 - [x] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**
-- [ ] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
+- [x] **S-09 Import lists** from Trakt, IMDb, TMDB, Plex watchlist, AniList and MyAnimeList.
 - [x] **S-10 Notifications:** Discord, Telegram, email, ntfy, Pushover, Slack and webhooks.
 
 ### Each app covered
@@ -104,16 +104,16 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **S-14 Music (replaces Lidarr):** MusicBrainz matching, a music player, lyrics and gapless playback.
 - [ ] **S-15 Books (replaces the retired Readarr).** See B-01 to B-05.
 - [ ] **S-16 Adult (replaces Whisparr).** See X-01 to X-04.
-- [ ] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
-- [ ] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
-- [ ] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
-- [ ] **S-20 Cleanup (replaces Maintainerr and Decluttarr):** rules for watched or stale items and stuck downloads. Always preview before deleting.
+- [x] **S-17 Subtitles (replaces Bazarr):** find, score, sync and upgrade subtitles.
+- [x] **S-18 Requests (replaces Seerr):** discover, request, approve, and set limits per user.
+- [x] **S-19 Quality presets (replaces Recyclarr):** one-click profiles that can stay in sync with TRaSH Guides.
+- [x] **S-20 Cleanup (replaces Maintainerr and Decluttarr):** rules for watched or stale items and stuck downloads. Always preview before deleting.
 
 ### Moving over and connecting
 
-- [ ] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
-- [ ] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
-- [ ] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
+- [x] **S-21 Import from existing apps:** settings, profiles, monitored items and history from Sonarr, Radarr, Lidarr, Prowlarr, Whisparr and Bazarr.
+- [x] **S-22 Import from Plex and Jellyfin:** users, watch history, collections and ratings.
+- [x] **S-23 Servarr-compatible API** for Sonarr and Radarr calls, so tools such as nzb360 and Ruddarr can connect.
 - [ ] **S-24 Links to other platforms:** Trakt, Last.fm, Discord, Home Assistant, and keeping an existing Plex, Jellyfin or Emby server updated.
 
 ## Phase 3: Mobile and TV apps
