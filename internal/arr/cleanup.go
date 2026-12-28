@@ -301,7 +301,7 @@ func (s *Service) runCleanups(ctx context.Context) error {
 			s.log.Warn("could not clean up a title", "title", t.Title, "error", err)
 			continue
 		}
-		if x.Action != "unfollow" {
+		if x.Action != "unfollow" && !private(t.Kind) {
 			names, freed = append(names, x.Title), freed+x.Size
 		}
 	}

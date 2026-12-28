@@ -435,12 +435,16 @@ func (s *Service) runSearch(ctx context.Context, raw json.RawMessage, report job
 	if err != nil {
 		return err
 	}
-	report(0, "Searching for "+t.Title)
+	name := t.Title
+	if private(t.Kind) { // admins who are not allowed see the job list
+		name = "a title"
+	}
+	report(0, "Searching for "+name)
 	n, err := s.searchAndGrab(ctx, t, p.Units)
 	if err != nil {
 		return err
 	}
-	report(1, fmt.Sprintf("%s: %d downloads started", t.Title, n))
+	report(1, fmt.Sprintf("%s: %d downloads started", name, n))
 	return nil
 }
 

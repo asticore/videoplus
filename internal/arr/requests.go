@@ -149,7 +149,8 @@ func (s *Service) asks(ctx context.Context, u auth.User) ([]Kind, error) {
 	}
 	var out []Kind
 	for _, k := range kinds {
-		if slices.ContainsFunc(all, func(t target) bool { return t.Kind == k.ID }) {
+		// Requests are told to every admin, so private kinds take none.
+		if !k.Private && slices.ContainsFunc(all, func(t target) bool { return t.Kind == k.ID }) {
 			out = append(out, k)
 		}
 	}
