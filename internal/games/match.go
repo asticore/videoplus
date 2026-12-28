@@ -158,11 +158,12 @@ func normal(t string) string {
 }
 
 type igdbGame struct {
-	ID      int64  `json:"id"`
-	Name    string `json:"name"`
-	Summary string `json:"summary"`
-	Date    int64  `json:"first_release_date"`
-	Cover   struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Summary   string `json:"summary"`
+	Date      int64  `json:"first_release_date"`
+	Platforms []int  `json:"platforms"`
+	Cover     struct {
 		Image string `json:"image_id"`
 	} `json:"cover"`
 	Artworks []struct {
@@ -173,7 +174,7 @@ type igdbGame struct {
 	} `json:"genres"`
 }
 
-const igdbFields = `fields name,summary,first_release_date,cover.image_id,artworks.image_id,genres.name;`
+const igdbFields = `fields name,summary,first_release_date,platforms,cover.image_id,artworks.image_id,genres.name;`
 
 var errKey = errors.New("IGDB did not accept the client ID and secret")
 

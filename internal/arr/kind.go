@@ -57,6 +57,12 @@ type Kind struct {
 	// fewer than that many waits for a person.
 	Many bool
 
+	// Loose lets sorting move a single file of a kind with sets. It reads the
+	// file's place for the title's name and for what Info.Extra has to agree
+	// with, such as a console, or returns why the file can't be moved alone. The
+	// file keeps its name.
+	Loose func(full string) (name string, extra map[string]string, problem string)
+
 	// Adopt returns the unit that a library item stands for, or nil.
 	Adopt func(units []Unit, item Item) *Unit
 	// ByName also gives a title the library items that share no id or folder

@@ -188,7 +188,7 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **G-01 Game library** with artwork and details from IGDB and similar sources.
 - [x] **G-02 Play retro games in the browser** with saves that sync. Users supply their own games and BIOS files.
 - [x] **G-03 Links to Steam, GOG, Epic and Playnite** to show owned games in one place.
-- [ ] **G-04 Monitor and organise** game files with the same engine as other media.
+- [x] **G-04 Monitor and organise** game files with the same engine as other media.
 
 ### YouTube
 
