@@ -111,7 +111,9 @@ object Backup {
 
     fun now() {
         if (!enabled) return
-        WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<BackupWorker>().setConstraints(constraints()).build())
+        // Replacing skips the wait after a failed try, but must not stop a file that is being sent.
+        val policy = if (running.isLocked) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE
+        WorkManager.getInstance(context).enqueueUniqueWork(NOW, policy, OneTimeWorkRequestBuilder<BackupWorker>().setConstraints(constraints()).build())
     }
 
     /** Refuses to send one person's photos to whoever signed in after them. */
@@ -198,6 +200,7 @@ object Backup {
                             sent++
                             safe++
                         } catch (e: ServerError) {
+                            if (e.status == 0) sums.edit { remove(m.key) } // in case the file is not what was read before
                             if (e.status == 0 || e.status == 401) throw e
                             failed++
                             problem = e.message.orEmpty()
