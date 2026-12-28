@@ -517,6 +517,12 @@ func (s *Service) lost(ctx context.Context, lib int64) error {
 			return err
 		}
 		if err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+			// An import or a restore may have dealt with this file meanwhile,
+			// and the database then gives its number to the next one.
+			var same int
+			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM arr_files WHERE id = ? AND rel = ?`, f.ID, f.Rel).Scan(&same); err != nil || same == 0 {
+				return err
+			}
 			if conf.Unmonitor && again == 0 {
 				if _, err := tx.ExecContext(ctx, `UPDATE arr_units SET monitored = 0 WHERE file_id = ?`, f.ID); err != nil {
 					return err
