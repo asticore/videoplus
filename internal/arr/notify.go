@@ -27,6 +27,8 @@ type Notice struct {
 	Title  string `json:"title"`
 	Text   string `json:"text"`
 	Poster string `json:"poster"`
+	// Private notices are dropped: they would name a title to every admin.
+	Private bool `json:"-"`
 }
 
 // noticeEvents are the things a notifier can be told about.
@@ -96,6 +98,9 @@ var notifiers = document[Notifier]{kind: "notifier", id: func(n *Notifier) *int6
 
 // tell sends a notice to every notifier that wants it, in the background.
 func (s *Service) tell(n Notice) {
+	if n.Private {
+		return
+	}
 	s.hub.Publish(events.Event{Type: "arr.notice", Data: n, Audience: events.Admins})
 	s.mu.Lock()
 	life := s.life

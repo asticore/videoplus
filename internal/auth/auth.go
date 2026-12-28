@@ -65,15 +65,16 @@ func (u User) Admin() bool { return u.Role == RoleAdmin }
 
 // LibraryFilter returns SQL and arguments that limit a query to the libraries
 // this user may see. Private libraries of other people are left out for admins
-// too. Use it in every query that returns library content:
+// too. A closed library is left out unless user_libraries lists the account.
+// Use it in every query that returns library content:
 //
 //	where, args := user.LibraryFilter("i.library_id")
 func (u User) LibraryFilter(column string) (string, []any) {
 	open := ""
 	if u.Admin() || u.AllLibraries {
-		open = "owner_id IS NULL OR "
+		open = "owner_id IS NULL AND closed = 0 OR "
 	}
-	return column + " IN (SELECT id FROM libraries WHERE " + open + "owner_id = ? OR id IN (SELECT library_id FROM user_libraries WHERE user_id = ?))", []any{u.ID, u.ID}
+	return column + " IN (SELECT id FROM libraries WHERE " + open + "owner_id = ? AND closed = 0 OR id IN (SELECT library_id FROM user_libraries WHERE user_id = ?))", []any{u.ID, u.ID}
 }
 
 type ctxKey struct{}

@@ -309,7 +309,7 @@ func (s *service) newTitles(ctx context.Context, library int64) error {
 	err := s.db.QueryRowContext(ctx, `SELECT l.name,
 		coalesce((SELECT item_id FROM push_seen WHERE library_id = l.id), 0),
 		coalesce((SELECT max(id) FROM items WHERE library_id = l.id), 0)
-		FROM libraries l WHERE l.id = ?`, library).Scan(&name, &seen, &newest)
+		FROM libraries l WHERE l.id = ? AND l.closed = 0`, library).Scan(&name, &seen, &newest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

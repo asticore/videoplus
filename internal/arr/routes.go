@@ -442,10 +442,13 @@ func (s *Service) routes() []httpx.Route {
 func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	o := Overview{Kinds: []KindInfo{}, Clients: download.Kinds, Events: noticeEvents, Tags: []string{}}
+	var err error
 	for _, k := range kinds {
+		if !s.shows(ctx, k) {
+			continue
+		}
 		o.Kinds = append(o.Kinds, KindInfo{k.ID, k.Name, k.One, k.Unit, k.Single, k.Qualities})
 	}
-	var err error
 	if o.Targets, err = s.targets(ctx, auth.From(ctx)); err != nil {
 		return err
 	}
@@ -471,6 +474,17 @@ func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.JSON(w, o)
+}
+
+// shows reports whether the signed-in user may know about a kind.
+func (s *Service) shows(ctx context.Context, k Kind) bool {
+	if !k.Private {
+		return true
+	}
+	filter, args := auth.From(ctx).LibraryFilter("id")
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM libraries WHERE kind = ? AND `+filter, append([]any{k.ID}, args...)...).Scan(&n)
+	return err == nil && n > 0
 }
 
 // health lists what keeps the engine from working well.
@@ -762,7 +776,7 @@ type Lookup struct {
 func (s *Service) handleLookup(w http.ResponseWriter, r *http.Request) error {
 	k, ok := kindOf(r.URL.Query().Get("kind"))
 	term := strings.TrimSpace(r.URL.Query().Get("term"))
-	if !ok || term == "" {
+	if !ok || term == "" || !s.shows(r.Context(), k) {
 		return httpx.BadRequest("Say what to look for.")
 	}
 	found, err := k.Lookup(r.Context(), s, term)
@@ -1210,7 +1224,8 @@ func (s *Service) handleHistory(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) handleBlocklist(w http.ResponseWriter, r *http.Request) error {
-	rows, err := s.db.QueryContext(r.Context(), `SELECT b.id, b.title_id, coalesce(t.title, ''), b.name, b.indexer, b.reason, b.at FROM arr_blocklist b LEFT JOIN arr_titles t ON t.id = b.title_id ORDER BY b.id DESC LIMIT 500`)
+	filter, args := auth.From(r.Context()).LibraryFilter("t.library_id")
+	rows, err := s.db.QueryContext(r.Context(), `SELECT b.id, b.title_id, coalesce(t.title, ''), b.name, b.indexer, b.reason, b.at FROM arr_blocklist b LEFT JOIN arr_titles t ON t.id = b.title_id WHERE b.title_id IS NULL OR `+filter+` ORDER BY b.id DESC LIMIT 500`, args...)
 	if err != nil {
 		return err
 	}
