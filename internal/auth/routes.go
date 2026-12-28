@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"hash/crc32"
 	"net/http"
 	"strings"
 	"time"
@@ -140,7 +141,13 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Body(w, r, &in); err != nil {
 		return err
 	}
-	byIP, byName := "ip:"+clientIP(r), "name:"+clientIP(r)+":"+strings.ToLower(strings.TrimSpace(in.Name))
+	from := limitIP(r)
+	// One attempt at a time from each address, so that a burst of requests
+	// cannot all pass the check before any of them is counted.
+	turn := &s.turns[crc32.ChecksumIEEE([]byte(from))%uint32(len(s.turns))]
+	turn.Lock()
+	defer turn.Unlock()
+	byIP, byName := "ip:"+from, "name:"+from+":"+strings.ToLower(strings.TrimSpace(in.Name))
 	if s.blocked(byIP) || s.blocked(byName) {
 		return httpx.TooMany("Too many failed attempts. Wait 15 minutes and try again.")
 	}

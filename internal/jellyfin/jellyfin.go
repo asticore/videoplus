@@ -311,7 +311,9 @@ func (s *service) identify(c *call) error {
 
 func (s *service) check(ctx context.Context, token string) (auth.User, bool, error) {
 	r := (&http.Request{Header: http.Header{"Authorization": {"Bearer " + token}}}).WithContext(ctx)
-	return s.Auth.Authenticate(r)
+	u, ok, err := s.Auth.Authenticate(r)
+	// These apps send the token in ways the module guard does not see.
+	return u, ok && !u.Blocked("jellyfin"), err
 }
 
 // address is who is calling. A proxy or tunnel on this computer adds the

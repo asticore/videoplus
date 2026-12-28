@@ -112,7 +112,9 @@ func (s *service) where(ctx context.Context, u auth.User, f Filter) (string, []a
 			return "", nil, err
 		}
 		if a.rule == nil {
-			c.and("p.item_id IN (SELECT item_id FROM photos_album_items WHERE album_id = ?)", a.ID)
+			if err := s.albumItems(ctx, c, a.ID, a.OwnerID); err != nil {
+				return "", nil, err
+			}
 		} else {
 			// An automatic album shows what its owner can see.
 			owner, err := s.user(ctx, a.OwnerID)
@@ -265,3 +267,24 @@ func parseRule(raw string) (*Filter, error) {
 }
 
 var errNone = sql.ErrNoRows
+
+// albumItems keeps the photos put in an album by someone who can still see them,
+// so that losing access to a library also takes its photos out of albums.
+func (s *service) albumItems(ctx context.Context, c *clause, album, owner int64) error {
+	adders, err := queryIDs(ctx, s.db, `SELECT DISTINCT coalesce(added_by, ?) FROM photos_album_items WHERE album_id = ?`, owner, album)
+	if err != nil {
+		return err
+	}
+	may, args := []string{"0"}, []any{album}
+	for _, id := range adders {
+		adder, err := s.user(ctx, id)
+		if err != nil {
+			return err
+		}
+		sql, a := adder.LibraryFilter("i.library_id")
+		may = append(may, "coalesce(x.added_by, ?) = ? AND ("+sql+")")
+		args = append(append(args, owner, id), a...)
+	}
+	c.and("EXISTS (SELECT 1 FROM photos_album_items x WHERE x.item_id = p.item_id AND x.album_id = ? AND (("+strings.Join(may, ") OR (")+")))", args...)
+	return nil
+}
