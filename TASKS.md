@@ -27,6 +27,13 @@ Steps that need the owner: real devices, accounts and keys.
 - [ ] **Try real movie and show lookups:** add your TMDB and TheTVDB keys, scan a folder, and check the matches, names, and the poster.jpg, fanart.jpg and .nfo files written next to them.
 - [ ] **Try the desktop apps:** install on a real Mac and a real Windows PC; check the window opens, video plays full screen, and on the Mac that Use another server connects.
 - [ ] **Try search and downloads live:** add a real indexer and download client, grab one movie and one episode, and check they are renamed and moved into the right folders.
+- [ ] **Try a real Synology:** install the `.spk`, give `videoplus` access to a shared folder, scan and play (I-05).
+- [ ] **Try graphics-card conversion:** on a machine with Intel, NVIDIA, AMD or Apple graphics, play a file that needs converting, including an HDR one (P-04).
+- [ ] **Try your own domain and a second computer:** connect the domain, join another computer, and play and convert a file from it.
+- [ ] **Try live TV:** add a real channel list and guide, watch, record, and share the list with another player (L-08, L-09).
+- [ ] **Try casting and watch together:** Chromecast, AirPlay, DLNA and two viewers at once (P-10).
+- [ ] **Try music and reading apps:** a Subsonic app and an OPDS app (M-07).
+- [ ] **Try an in-app update:** once two releases exist, update the older one from Settings (I-07).
 - [ ] **iPhone and iPad:** install from Safari with Add to Home Screen and try offline playback. A native app needs an Apple developer account (M-02).
 
 ## Phase 0: Decisions and foundations
