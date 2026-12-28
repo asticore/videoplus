@@ -107,7 +107,7 @@ func (a *app) addLibrary(token, kind, dir string) library.Library {
 
 func (a *app) waitScan(token string, before library.Library) library.Library {
 	a.t.Helper()
-	for range 400 {
+	for range 2400 { // a minute: a loaded CI runner under -race can pass ten seconds
 		var all []library.Library
 		a.do("GET", "/api/libraries", token, nil, 200, &all)
 		for _, l := range all {
