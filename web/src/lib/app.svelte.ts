@@ -10,6 +10,9 @@ export const app = $state({
 
 export const isOn = (module: string) => app.modules.some((m) => m.id === module && m.enabled)
 
+/** True unless kinds is given and no library the user sees is one of them. */
+export const hasKind = (kinds?: string[]) => !kinds || app.libraries.some((l) => kinds.includes(l.kind))
+
 whenSignedOut(() => { app.user = null })
 
 export async function loadStatus() {

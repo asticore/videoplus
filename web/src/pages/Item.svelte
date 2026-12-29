@@ -1,6 +1,7 @@
 <script lang="ts">
   import EditDetails from '../components/EditDetails.svelte'
   import RenameFiles from '../components/RenameFiles.svelte'
+  import Backdrop from '../components/Backdrop.svelte'
   import Card from '../components/Card.svelte'
   import { api, get, message, type ItemDetail } from '../lib/api'
   import { app, isOn } from '../lib/app.svelte'
@@ -29,6 +30,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if item}
   <article>
+    {#key item.id}<Backdrop ids={[item.id, ...item.ancestors.map((a) => a.id).reverse()]} />{/key}
     {#if !noArt}<img class={{ wide: item.type === 'episode' }} src="/api/items/{item.id}/image/poster" alt="" onerror={() => (noArt = true)} />{/if}
     <div class="stack">
       {#if item.ancestors.length}
@@ -76,12 +78,13 @@
 {/if}
 
 <style>
-  article { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; margin-bottom: 40px; align-items: start; }
+  article { position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; margin: -28px calc(var(--side) * -1) 32px; padding: clamp(32px, 14vh, 160px) var(--side) 24px; align-items: start; }
   article:not(:has(> img)) { grid-template-columns: minmax(0, 1fr); }
-  img { width: clamp(140px, 22vw, 260px); border-radius: 14px; background: var(--raised); }
+  img { width: clamp(140px, 22vw, 280px); border-radius: 14px; background: var(--raised); box-shadow: 0 16px 48px #0009; }
   img.wide { width: clamp(200px, 34vw, 460px); }
+  h1 { font-size: clamp(1.75rem, 4vw, 3rem); }
   .up { text-decoration: underline; text-underline-offset: 3px; }
-  .overview { max-width: 68ch; }
+  .overview { max-width: 68ch; font-size: 1.05rem; }
   .small { font-size: 0.875rem; }
   .episodes { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   @media (max-width: 640px) { article { grid-template-columns: minmax(0, 1fr); gap: 20px; } }

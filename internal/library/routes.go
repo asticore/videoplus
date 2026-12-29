@@ -42,6 +42,30 @@ type Home struct {
 	Continue []Item `json:"continue"`
 	NextUp   []Item `json:"nextUp"`
 	Recent   []Item `json:"recent"`
+	// Libraries has the newest titles of each library, Genres a few genre rows.
+	Libraries []Row `json:"libraries"`
+	Genres    []Row `json:"genres"`
+}
+
+// Row is a named strip of titles on the start page.
+type Row struct {
+	Title     string `json:"title"`
+	LibraryID int64  `json:"libraryId,omitempty"`
+	Genre     string `json:"genre,omitempty"`
+	Items     []Item `json:"items"`
+}
+
+// Count is a value that can be filtered on and how many titles have it.
+type Count struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// Filters are the values a list of titles can be narrowed by.
+type Filters struct {
+	Genres  []Count `json:"genres"`
+	Years   []Count `json:"years"`
+	Ratings []Count `json:"ratings"`
 }
 
 // Routes returns the library endpoints.
@@ -55,7 +79,8 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "POST", Path: "/api/libraries/{id}/scan", Access: httpx.Admin, Summary: "Scan now. Add ?full=1 to read every file again", Handle: s.handleScan},
 		{Method: "GET", Path: "/api/browse", Access: httpx.Admin, Summary: "Folder picker. Query: node, path", Resp: nodes.Listing{}, Handle: s.handleBrowse},
 		{Method: "GET", Path: "/api/home", Access: httpx.User, Summary: "Continue watching, next up and recently added", Resp: Home{}, Handle: s.handleHome},
-		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, tag, collection, sort (title, added, year), offset, limit", Resp: Page{}, Handle: s.handleItems},
+		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, tag, collection, genre, year, decade, rating, watched (yes, no), title, sort (title, added, year, rating), order (asc, desc), offset, limit", Resp: Page{}, Handle: s.handleItems},
+		{Method: "GET", Path: "/api/items/filters", Access: httpx.User, Summary: "Genres, years and ratings to filter by. Query: library", Resp: Filters{}, Handle: s.handleFilters},
 		{Method: "GET", Path: "/api/items/{id}", Access: httpx.User, Summary: "One item with its children and files", Resp: ItemDetail{}, Handle: s.handleItem},
 		{Method: "PUT", Path: "/api/items/{id}/details", Access: httpx.Admin, Summary: "Change an item's details by hand. Changed fields are kept", Req: DetailsInput{}, Handle: s.handleDetails},
 		{Method: "GET", Path: "/api/items/{id}/files", Access: httpx.Admin, Summary: "Files of an item and everything below it", Resp: []TitleFile{}, Handle: s.handleTitleFiles},
@@ -433,15 +458,36 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 		hide, kinds := s.without(ownPage)
 		and(hide, kinds...)
 	}
+	contains := func(t string) string {
+		return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(t) + "%"
+	}
 	if text != "" {
-		and(`i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)+"%")
+		and(`i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`, contains(text))
 	} else if q.Get("tag") == "" && q.Get("collection") == "" {
 		and("+i.parent_id IS NULL") // the + keeps SQLite to one library's items
 	}
-	order := map[string]string{"added": "i.added_at DESC, i.id DESC", "year": "i.year DESC, i.sort_title"}[q.Get("sort")]
-	if order == "" {
-		order = "i.sort_title, i.year, i.id"
+	if t := strings.TrimSpace(q.Get("title")); t != "" {
+		and(`i.title LIKE ? ESCAPE '\'`, contains(t))
 	}
+	if g := q.Get("genre"); g != "" {
+		and(hasGenre, g)
+	}
+	if y := httpx.QueryInt(r, "year", 0, 0, 9999); y > 0 {
+		and("i.year = ?", y)
+	}
+	if d := httpx.QueryInt(r, "decade", 0, 0, 9999); d > 0 {
+		and("i.year BETWEEN ? AND ?", d, d+9)
+	}
+	if v := q.Get("rating"); v != "" {
+		and("i.rating = ?", v)
+	}
+	switch q.Get("watched") {
+	case "yes":
+		and("NOT "+unwatched, u.ID, u.ID)
+	case "no":
+		and(unwatched, u.ID, u.ID)
+	}
+	order := sortOrder(q.Get("sort"), q.Get("order"))
 	var p Page
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM items i JOIN libraries l ON l.id = i.library_id WHERE `+where, args...).Scan(&p.Total); err != nil {
 		return err
@@ -519,7 +565,151 @@ func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) error {
 	if h.Recent, err = s.query(ctx, u, `WHERE +i.parent_id IS NULL AND `+where+` AND `+hide+` ORDER BY i.added_at DESC, i.id DESC LIMIT 30`, append(args, kinds...)...); err != nil {
 		return err
 	}
+	if err := s.rows(ctx, u, &h); err != nil {
+		return err
+	}
 	return httpx.JSON(w, h)
+}
+
+const hasGenre = "EXISTS (SELECT 1 FROM item_tags g WHERE g.item_id = i.id AND g.kind = 'genre' AND g.value = ?)"
+
+// unwatched is true when the item, or anything below it, has not been watched.
+// It takes the user id twice. A show is two levels above its episodes.
+const unwatched = `(CASE WHEN i.playable = 1
+	THEN NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = ? AND w.item_id = i.id AND w.completed = 1)
+	ELSE EXISTS (SELECT 1 FROM items c LEFT JOIN items e ON e.parent_id = c.id JOIN items x ON x.id = coalesce(e.id, c.id)
+		WHERE c.parent_id = i.id AND x.playable = 1 AND x.available = 1
+		AND NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = ? AND w.item_id = x.id AND w.completed = 1)) END)`
+
+// sortOrder returns the ORDER BY for a sort. Each has its usual direction,
+// which order can turn round. Titles without a year or rating come last.
+func sortOrder(sort, order string) string {
+	dir := func(usual string) string {
+		if order == "asc" || order == "desc" {
+			return order
+		}
+		return usual
+	}
+	switch sort {
+	case "added":
+		d := dir("desc")
+		return "i.added_at " + d + ", i.id " + d
+	case "year":
+		return "i.year = 0, i.year " + dir("desc") + ", i.sort_title, i.id"
+	case "rating": // the age a title is rated for
+		return "age_of(i.rating) < 0, age_of(i.rating) " + dir("asc") + ", i.sort_title, i.id"
+	}
+	d := dir("asc")
+	return "i.sort_title " + d + ", i.year " + d + ", i.id " + d
+}
+
+// topLevel returns SQL for the titles of one library, or of every library that
+// uses the normal poster pages.
+func (s *Service) topLevel(u auth.User, lib int) (string, []any) {
+	where, args := s.visible(u)
+	if lib > 0 {
+		return where + " AND i.library_id = ? AND +i.parent_id IS NULL", append(args, lib)
+	}
+	hide, kinds := s.without(ownPage)
+	return where + " AND " + hide + " AND +i.parent_id IS NULL", append(args, kinds...)
+}
+
+func (s *Service) filters(ctx context.Context, u auth.User, lib int) (Filters, error) {
+	where, args := s.topLevel(u, lib)
+	const from = " FROM items i JOIN libraries l ON l.id = i.library_id "
+	count := func(sql string) ([]Count, error) {
+		rows, err := s.db.QueryContext(ctx, sql, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := []Count{}
+		for rows.Next() {
+			var c Count
+			if err := rows.Scan(&c.Value, &c.Count); err != nil {
+				return nil, err
+			}
+			out = append(out, c)
+		}
+		return out, rows.Err()
+	}
+	var f Filters
+	var err error
+	if f.Genres, err = count("SELECT t.value, count(*)" + from + "JOIN item_tags t ON t.item_id = i.id AND t.kind = 'genre' WHERE " + where + " GROUP BY t.value ORDER BY t.value"); err != nil {
+		return f, err
+	}
+	if f.Years, err = count("SELECT i.year, count(*)" + from + "WHERE i.year > 0 AND " + where + " GROUP BY i.year ORDER BY i.year DESC"); err != nil {
+		return f, err
+	}
+	f.Ratings, err = count("SELECT i.rating, count(*)" + from + "WHERE i.rating <> '' AND " + where + " GROUP BY i.rating ORDER BY age_of(i.rating), i.rating")
+	return f, err
+}
+
+func (s *Service) handleFilters(w http.ResponseWriter, r *http.Request) error {
+	f, err := s.filters(r.Context(), auth.From(r.Context()), httpx.QueryInt(r, "library", 0, 0, 1<<31-1))
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, f)
+}
+
+// rows fills the start page's library and genre strips. Kinds with their own
+// page, or kept out of search, stay off it.
+func (s *Service) rows(ctx context.Context, u auth.User, h *Home) error {
+	h.Libraries, h.Genres = []Row{}, []Row{}
+	newest := func(row Row, where string, args []any) (Row, error) {
+		var err error
+		row.Items, err = s.query(ctx, u, "WHERE "+where+" ORDER BY i.added_at DESC, i.id DESC LIMIT 20", args...)
+		return row, err
+	}
+	a, args := u.LibraryFilter("id")
+	rows, err := s.db.QueryContext(ctx, "SELECT id, name, kind FROM libraries WHERE "+a+" ORDER BY name", args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var libs []Row
+	for rows.Next() {
+		var row Row
+		var kind string
+		if err := rows.Scan(&row.LibraryID, &row.Title, &kind); err != nil {
+			return err
+		}
+		if k := s.kinds[kind]; s.kindEnabled(kind) && !u.Blocked(k.Module) && k.Page == "" && !k.NoSearch {
+			libs = append(libs, row)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	for _, row := range libs {
+		where, args := s.topLevel(u, int(row.LibraryID))
+		row, err := newest(row, where, args)
+		if err != nil {
+			return err
+		}
+		if len(row.Items) > 0 {
+			h.Libraries = append(h.Libraries, row)
+		}
+	}
+	f, err := s.filters(ctx, u, 0)
+	if err != nil {
+		return err
+	}
+	slices.SortStableFunc(f.Genres, func(a, b Count) int { return b.Count - a.Count })
+	for _, g := range f.Genres {
+		if len(h.Genres) == 4 || g.Count < 2 {
+			break
+		}
+		where, args := s.topLevel(u, 0)
+		row, err := newest(Row{Title: g.Value, Genre: g.Value}, where+" AND "+hasGenre, append(args, g.Value))
+		if err != nil {
+			return err
+		}
+		h.Genres = append(h.Genres, row)
+	}
+	return nil
 }
 
 // nextUp finds the first unwatched episode after the last one finished in each
