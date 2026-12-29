@@ -73,6 +73,7 @@ func TestMatchLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.tmdbAPI, s.tmdbImages, s.tvdbAPI = srv.URL+"/3", srv.URL+"/img", srv.URL+"/v4"
+	s.tvmazeAPI, s.wikidataAPI, s.wikipediaAPI = srv.URL+"/maze", srv.URL+"/wd", srv.URL+"/wiki/{lang}"
 	exec := func(q string) {
 		t.Helper()
 		if _, err := conn.Exec(q); err != nil {
@@ -102,7 +103,7 @@ func TestMatchLibrary(t *testing.T) {
 	if err := settings.Set(ctx, conn, configKey, map[string]string{"tmdbKey": "k", "tvdbKey": "k"}); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(matchPayload{1})
+	raw, _ := json.Marshal(matchPayload{LibraryID: 1})
 	for range 2 { // the second run has nothing to do
 		if err := s.runMatch(ctx, raw, func(float64, string) {}); err != nil {
 			t.Fatal(err)

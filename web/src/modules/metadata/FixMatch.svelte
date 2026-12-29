@@ -3,7 +3,7 @@
 
   let { title, done }: { title: { id: number; type: string; title: string }; done: (chosen: string | null) => void } = $props()
   type Candidate = { provider: string; id: string; title: string; year: number; overview: string; poster: string }
-  const names: Record<string, string> = { tmdb: 'TMDB', tvdb: 'TheTVDB' }
+  const names: Record<string, string> = { tmdb: 'TMDB', tvdb: 'TheTVDB', tvmaze: 'TVmaze', wikidata: 'Wikipedia' }
 
   // svelte-ignore state_referenced_locally
   let query = $state(title.title)
