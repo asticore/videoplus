@@ -15,6 +15,7 @@
   let titles = $state<Title[]>([])
   let chosen = $state<Title | null>(null)
   let busy = $state(false)
+  let picked = $state(false)
   let note = $state('')
   let error = $state('')
 
@@ -40,7 +41,8 @@
 
   function saveKeys(e: SubmitEvent) {
     e.preventDefault()
-    const body: Record<string, string | boolean> = { language: settings!.language, tvFirst: settings!.tvFirst, folders: settings!.folders }
+    const body: Record<string, string | boolean> = { language: settings!.language, folders: settings!.folders }
+    if (picked) body.tvFirst = settings!.tvFirst
     if (tmdbKey) body.tmdbKey = tmdbKey
     if (tvdbKey) body.tvdbKey = tvdbKey
     if (tvdbPin) body.tvdbPin = tvdbPin
@@ -63,6 +65,7 @@
   <form class="panel stack" onsubmit={saveKeys}>
     <h2>Providers</h2>
     <p class="muted">Each needs your own free or paid key. Text and pictures next to your files are used first.</p>
+    {#if !settings.tmdb && !settings.tvdb}<p class="error" role="status">No key is saved, so titles are not being looked up.</p>{/if}
     <label>TMDB API key or read access token
       <input type="password" autocomplete="off" bind:value={tmdbKey} placeholder={settings.tmdb ? 'Saved. Type to replace' : ''} />
     </label>
@@ -73,7 +76,7 @@
       <input type="password" autocomplete="off" bind:value={tvdbPin} />
     </label>
     <label>Ask first about shows
-      <select bind:value={settings.tvFirst}><option value="tmdb">TMDB</option><option value="tvdb">TheTVDB</option></select>
+      <select bind:value={settings.tvFirst} onchange={() => (picked = true)}><option value="tmdb">TMDB</option><option value="tvdb">TheTVDB</option></select>
     </label>
     <label>Language, such as en-US or de-DE<input bind:value={settings.language} /></label>
     <label class="check"><input type="checkbox" bind:checked={settings.folders} />Save pictures and details in the media folders</label>

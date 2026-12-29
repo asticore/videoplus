@@ -380,6 +380,7 @@ func (s *Service) routes() []httpx.Route {
 		{Method: "DELETE", Path: "/api/arr/files/{id}", Access: httpx.Admin, Summary: "Move a file to the recycle bin. ?replace=1 keeps it and looks for a better release", Handle: id(s.handleDeleteFile)},
 
 		{Method: "GET", Path: "/api/arr/queue", Access: httpx.Admin, Summary: "Downloads and releases that wait", Resp: QueueView{}, Handle: s.handleQueue},
+		{Method: "POST", Path: "/api/arr/queue/paste", Access: httpx.Admin, Summary: "Download a pasted magnet link, .torrent or .nzb", Req: PasteInput{}, Handle: s.handlePaste},
 		{Method: "POST", Path: "/api/arr/queue/{id}/remove", Access: httpx.Admin, Summary: "Take a download out of the queue", Req: RemoveInput{}, Handle: id(s.handleRemove)},
 		{Method: "GET", Path: "/api/arr/queue/{id}/files", Access: httpx.Admin, Summary: "The files of a download that needs a person", Resp: ImportView{}, Handle: id(s.handleImportFiles)},
 		{Method: "POST", Path: "/api/arr/queue/{id}/import", Access: httpx.Admin, Summary: "Import chosen files. An empty list tries again", Req: ImportInput{}, Handle: id(s.handleImport)},

@@ -3,7 +3,7 @@
   import { onUpdate } from '../../lib/app.svelte'
   import { when } from '../../lib/format'
 
-  type Problem = { title: string; explain: string; button?: string; method?: 'POST'; route?: string; detail?: string }
+  type Problem = { title: string; explain: string; button?: string; link?: string; method?: 'POST'; route?: string; detail?: string }
   type Health = { version: string; ffmpeg: string; converts: string; dataDir: string; problems: Problem[] }
   type Job = { id: number; kind: string; status: string; progress: number; message: string; error: string; createdAt: number }
   let health = $state<Health | null>(null)
@@ -40,6 +40,7 @@
         <h2 class="break">{p.title}</h2>
         <p class="break">{p.explain}</p>
         {#if p.detail}<p class="muted break detail">What went wrong: {p.detail}</p>{/if}
+        {#if p.link}<div><a class="button" href={p.link}>Fix this</a></div>{/if}
         {#if p.button && p.route}
           <div><button onclick={() => fix(p)} disabled={busy === p.route}>{busy === p.route ? 'Working…' : p.button}</button></div>
         {/if}

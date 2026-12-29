@@ -86,6 +86,8 @@ type Problem struct {
 	Button string `json:"button,omitempty"`
 	Method string `json:"method,omitempty"`
 	Route  string `json:"route,omitempty"`
+	// Link is a page of the web app where it is fixed.
+	Link string `json:"link,omitempty"`
 	// Detail is the error as the server recorded it.
 	Detail string `json:"detail,omitempty"`
 }
@@ -306,6 +308,7 @@ func (s *Server) coreRoutes() []httpx.Route {
 		}},
 		{Method: "GET", Path: "/api/events", Access: httpx.User, Summary: "Live updates as server-sent events", Handle: s.handleEvents},
 		{Method: "GET", Path: "/api/health", Access: httpx.Admin, Summary: "Problems that need fixing", Resp: Health{}, Handle: s.handleHealth},
+		s.monitorRoute(),
 		{Method: "GET", Path: "/api/jobs", Access: httpx.Admin, Summary: "Recent background jobs", Resp: []jobs.Job{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
 			list, err := s.jobs.Recent(r.Context(), 50)
 			if err != nil {
@@ -354,6 +357,19 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if s.modules.Enabled("metadata") {
+		keys, err := settings.Get(r.Context(), s.db, "metadata.config", struct{ TMDBKey, TVDBKey string }{})
+		if err != nil {
+			return err
+		}
+		var video int
+		if err := s.db.QueryRowContext(r.Context(), `SELECT count(*) FROM libraries WHERE kind IN ('movies', 'tv')`).Scan(&video); err != nil {
+			return err
+		}
+		if video > 0 && keys.TMDBKey == "" && keys.TVDBKey == "" {
+			h.Problems = append(h.Problems, Problem{Title: "Titles are not being looked up", Explain: "Pictures and descriptions come from TheTVDB or TMDB, and each needs your own key. Add one, and matching runs by itself.", Link: "/settings/metadata"})
+		}
 	}
 	var problem string
 	err = s.db.QueryRowContext(r.Context(), `SELECT error FROM jobs WHERE kind = 'core.backup' AND status IN ('done', 'failed') ORDER BY id DESC LIMIT 1`).Scan(&problem)

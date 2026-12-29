@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/httpx"
 	"github.com/asticore/videoplus/internal/media"
 )
@@ -27,6 +28,9 @@ const (
 type session struct {
 	id      string
 	user    int64
+	name    string // of the user, for the dashboard
+	item    int64
+	started int64
 	dir     string
 	heavy   bool // converts video, which is what the limit is about
 	cancel  context.CancelFunc
@@ -86,12 +90,12 @@ func (s *Service) get(id string, user int64) (*session, error) {
 }
 
 // start runs ffmpeg and returns once it is running.
-func (s *Service) start(ctx context.Context, user int64, input string, pl plan, at time.Duration) (*session, error) {
+func (s *Service) start(ctx context.Context, user auth.User, item int64, input string, pl plan, at time.Duration) (*session, error) {
 	bin, err := s.tools.FFmpeg()
 	if err != nil {
 		return nil, httpx.Unavailable("This file has to be converted, and FFmpeg is not installed on the server.")
 	}
-	x := &session{id: rand.Text(), user: user, heavy: pl.video != nil && !pl.copyVideo, done: make(chan struct{})}
+	x := &session{id: rand.Text(), user: user.ID, name: user.Name, item: item, started: time.Now().UnixMilli(), heavy: pl.video != nil && !pl.copyVideo, done: make(chan struct{})}
 	x.dir = filepath.Join(s.streams, x.id)
 	x.touch()
 

@@ -54,6 +54,11 @@
     }
     return links
   })
+  // The bar holds what is used most. The rest goes under More.
+  const inBar = ['/arr', '/livetv']
+  const allNav = $derived(active.flatMap((m) => m.nav ?? []))
+  const mainNav = $derived(allNav.filter((n) => inBar.includes(n.href)))
+  const moreNav = $derived(allNav.filter((n) => !inBar.includes(n.href)))
   const here = (href: string) => (location.path === href ? 'page' : undefined)
 </script>
 
@@ -76,8 +81,16 @@
       <nav aria-label="Libraries">
         <a href="/" aria-current={here('/')}>Home</a>
         {#each libraryLinks as l (l.href)}<a href={l.href} aria-current={here(l.href)}>{l.name}</a>{/each}
-        {#each active.flatMap((m) => m.nav ?? []) as n (n.href)}<a href={n.href} aria-current={here(n.href)}>{n.label}</a>{/each}
+        {#each mainNav as n (n.href)}<a href={n.href} aria-current={here(n.href)}>{n.label}</a>{/each}
       </nav>
+      {#if moreNav.length}
+        {#key location.path}
+          <details class="more">
+            <summary class={{ current: moreNav.some((n) => location.path === n.href) }}>More</summary>
+            <div class="panel">{#each moreNav as n (n.href)}<a href={n.href} aria-current={here(n.href)}>{n.label}</a>{/each}</div>
+          </details>
+        {/key}
+      {/if}
       <form role="search" onsubmit={search}><input type="search" placeholder="Search" aria-label="Search" bind:value={term} /></form>
       <div class="account">
         <a href="/settings" aria-current={location.path.startsWith('/settings') ? 'page' : undefined}>Settings</a>
@@ -109,9 +122,14 @@
   nav a:hover, .account a:hover { color: var(--text); }
   a[aria-current='page'] { color: var(--text); border-bottom-color: var(--accent); }
   form { flex: 0 1 220px; }
+  .more { position: relative; }
+  .more summary { display: flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .more summary.current { color: var(--text); border-bottom-color: var(--accent); }
+  .more div { position: absolute; right: 0; top: 100%; z-index: 20; display: grid; min-width: 180px; padding: 6px; }
+  .more div a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; white-space: nowrap; }
   .account { display: flex; align-items: center; }
   main { padding: 28px clamp(16px, 4vw, 40px) 64px; }
   .center { min-height: 100dvh; display: grid; place-content: center; }
   .scan { margin-bottom: 16px; }
-  @media (max-width: 720px) { nav { order: 3; flex-basis: 100%; } form { order: 4; flex: 1 1 100%; } .account { margin-left: auto; } }
+  @media (max-width: 720px) { nav { order: 3; flex: 1 1 0; } .more { order: 3; } form { order: 4; flex: 1 1 100%; } .account { margin-left: auto; } }
 </style>

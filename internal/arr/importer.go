@@ -80,7 +80,11 @@ func (s *Service) runImport(ctx context.Context, raw json.RawMessage, report job
 	} else {
 		report(0, "Importing "+g.Release.Name)
 	}
-	err = s.importGrab(ctx, g, nil)
+	if g.Release.To != "" {
+		err = s.importPasted(ctx, g)
+	} else {
+		err = s.importGrab(ctx, g, nil)
+	}
 	if err == nil || ctx.Err() != nil {
 		return ctx.Err()
 	}

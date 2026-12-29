@@ -5,6 +5,8 @@
   import RuleForm from './RuleForm.svelte'
   import { files, type Library, type Overview, type Preset, type Task, type Tdarr } from './types'
 
+  let noFFmpeg = $state(false)
+  get<{ ffmpeg: string }>('/api/health').then((h) => (noFFmpeg = !h.ffmpeg), () => {})
   let o = $state<Overview | null>(null)
   let libraries = $state<Library[] | null>(null)
   let presets = $state<Preset[]>([])
@@ -158,7 +160,10 @@
       {/if}
     </section>
   {:else}
-    <section class="panel"><p>There are no libraries with videos yet. Add one under <a class="link" href="/settings/libraries">Libraries</a>.</p></section>
+    <section class="panel">
+      {#if noFFmpeg}<p>FFmpeg is not installed on the server, so your video files could not be read. Install it, then choose "Read all details again" under <a class="link" href="/settings/libraries">Libraries</a>.</p>
+      {:else}<p>There are no libraries with videos yet. Add one under <a class="link" href="/settings/libraries">Libraries</a>.</p>{/if}
+    </section>
   {/each}
 
   {#if total || view === 'queue' || o.queued}

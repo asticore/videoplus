@@ -11,6 +11,9 @@
   let kinds = $state<{ id: string; name: string }[]>([])
   let adding = $state('')
   get<{ id: string; name: string }[]>('/api/kinds').then((k) => (kinds = k), (e) => (error = message(e)))
+  // Refused while movie and show details are switched off, which needs no notice.
+  let noKey = $state(false)
+  get<{ tmdb: boolean; tvdb: boolean }>('/api/metadata/settings').then((s) => (noKey = !s.tmdb && !s.tvdb), () => {})
   const missing = $derived(kinds.filter((k) => !app.libraries.some((l) => l.kind === k.id)))
   function add(kind: string) { adding = kind; editing = 'new' }
 
@@ -27,6 +30,9 @@
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if note}<p role="status" class="muted">{note}</p>{/if}
+{#if noKey && app.libraries.some((l) => l.kind === 'movies' || l.kind === 'tv')}
+  <p class="panel">Titles have no pictures or descriptions yet, because there is no TheTVDB or TMDB key. <a href="/settings/metadata" style="text-decoration: underline">Add one</a>.</p>
+{/if}
 {#each app.libraries as l (l.id)}
   <section class="panel stack">
     {#if editing === l.id}

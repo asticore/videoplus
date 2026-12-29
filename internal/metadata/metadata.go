@@ -94,8 +94,13 @@ func (s *service) config(ctx context.Context) (options, error) {
 	if c.Language == "" {
 		c.Language = "en-US"
 	}
+	// TheTVDB is the better source for shows, so it is asked first once it has
+	// a key, unless someone chose otherwise.
 	if c.TVFirst == "" {
 		c.TVFirst = "tmdb"
+		if c.TVDBKey != "" {
+			c.TVFirst = "tvdb"
+		}
 	}
 	return c, err
 }
