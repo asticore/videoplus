@@ -3,7 +3,7 @@
   import { isOn, loadLibraries } from '../lib/app.svelte'
   import FolderPicker from './FolderPicker.svelte'
 
-  let { library, type, saved, cancel }: { library?: Library; type?: string; saved: () => void; cancel?: () => void } = $props()
+  let { library, type, saved, cancel }: { library?: Library; type?: string; saved: (kind: string) => void; cancel?: () => void } = $props()
   // The form keeps its own copy, so typing is not lost when a scan finishes.
   // svelte-ignore state_referenced_locally
   let name = $state(library?.name ?? '')
@@ -35,7 +35,7 @@
       const body = { name: name.trim() || kinds.find((k) => k.id === kind)?.name, kind, folders }
       await (library ? api('PUT', `/api/libraries/${library.id}`, body) : api('POST', '/api/libraries', body))
       await loadLibraries()
-      saved()
+      saved(kind)
     } catch (e) { error = message(e) } finally { busy = false }
   }
 </script>
