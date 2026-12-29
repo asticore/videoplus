@@ -177,13 +177,13 @@ func (s *Server) build() http.Handler {
 	mux.Handle("/", web.Handler())
 	// Stops other websites from acting as a signed-in visitor.
 	safe := http.NewCrossOriginProtection().Handler(mux)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.watchUse(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("Referrer-Policy", "same-origin")
 		safe.ServeHTTP(w, r)
-	})
+	}))
 }
 
 func (s *Server) guard(rt httpx.Route) func(http.ResponseWriter, *http.Request) error {
@@ -229,6 +229,7 @@ func (s *Server) Run(ctx context.Context) error {
 	})
 	wg.Go(func() { s.play.Run(ctx) })
 	wg.Go(func() { s.schedule(ctx) })
+	wg.Go(func() { s.autoUpdate(ctx) })
 	wg.Go(func() { s.library.Watch(ctx) })
 	wg.Go(func() { s.watchWebhooks(ctx) })
 	s.modules.Start(ctx)

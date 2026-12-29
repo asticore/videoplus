@@ -58,6 +58,8 @@ It runs as user 1000, so `config` must belong to that user. Add `--user` to chan
 ## Updating
 Open Settings, Updates. Video Plus downloads the newest version, checks it, backs up your data, and starts again. The installed program stays as it is: the new one is kept in the data folder, so no administrator password is needed on any system. If the new version does not start, the one before comes back by itself. You can also go back one version from the same page.
 
+**Install updates automatically** is on unless you switch it off there. Video Plus looks every day, and a minute or so after it starts. It installs at about 03:00 by the server's clock, or at the hour you choose, and only when nobody has used it for 15 minutes and nothing is recording, converting or downloading. After three days of missed nights it takes the next quiet time. A version that was undone is not installed automatically again. This works with the Synology package, the Linux packages, the Windows service and Docker, as long as programs may be run from the data folder. A test version is offered newer test versions unless you say otherwise. In Docker the clock is UTC unless you set `TZ`.
+
 No GitHub access token is needed, because the releases are public. The page has a field for one in case you point it at private releases. Anyone who has a backup of your data has a saved token too.
 
 An update changes Video Plus itself. It does not change FFmpeg, the tray icon, the menu bar app or the Android app: run the new installer now and then for those. Installing a newer version that way replaces what was downloaded. Computers that joined your server are updated with their installers.
