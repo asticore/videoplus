@@ -140,19 +140,24 @@ func (s *service) handleSearch(w http.ResponseWriter, r *http.Request) error {
 	tv := r.URL.Query().Get("type") == "show"
 	text := strings.TrimSpace(r.URL.Query().Get("title"))
 	providers := s.providers(c, tv)
-	if len(providers) == 0 {
-		return httpx.BadRequest("Add a TMDB or TheTVDB key first.")
-	}
 	if text == "" {
 		return httpx.BadRequest("Type a title to search for.")
 	}
 	out := []Candidate{}
+	var failed error
 	for _, p := range providers {
 		found, err := p.search(r.Context(), tv, text, httpx.QueryInt(r, "year", 0, 0, 3000))
-		if err != nil {
+		if errors.Is(err, errKey) {
 			return problem(err)
 		}
+		if err != nil {
+			failed = err // another source may still answer
+			continue
+		}
 		out = append(out, found[:min(len(found), 10)]...)
+	}
+	if len(out) == 0 && failed != nil {
+		return problem(failed)
 	}
 	return httpx.JSON(w, out)
 }
@@ -179,7 +184,7 @@ func (s *service) handleChoose(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	for _, p := range s.providers(c, item.Type == "show") {
-		if p.name() != in.Provider || !digits(in.ID) {
+		if p.name() != in.Provider || !validRef(in.Provider, in.ID) {
 			continue
 		}
 		// Make sure the provider answers before anything is removed.

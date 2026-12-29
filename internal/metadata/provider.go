@@ -22,6 +22,10 @@ type Candidate struct {
 	Year     int    `json:"year"`
 	Overview string `json:"overview"`
 	Poster   string `json:"poster"` // address at the provider
+
+	// For sources that need a closer look before a result is taken.
+	aliases []string
+	years   []int
 }
 
 type person struct {
@@ -63,17 +67,21 @@ type provider interface {
 var (
 	errNotFound = errors.New("the provider does not know that title")
 	errKey      = errors.New("the provider did not accept the key. Check it in Settings, Metadata")
+	errBusy     = errors.New("the service is being asked too often. Lookups carry on later")
 )
 
-// call does one request and decodes the answer. It waits when the provider says
-// it is being asked too often.
-func call(ctx context.Context, c *http.Client, req *http.Request, out any) error {
+// backoff is the unit of waiting when asked to slow down. Tests shorten it.
+var backoff = time.Second
+
+// send does a request, waiting and trying again when the service says it is
+// being asked too often or is briefly down.
+func send(ctx context.Context, c *http.Client, req *http.Request) (*http.Response, error) {
 	for attempt := 0; ; attempt++ {
 		r := req.Clone(ctx)
 		if req.GetBody != nil {
 			body, err := req.GetBody()
 			if err != nil {
-				return err
+				return nil, err
 			}
 			r.Body = body
 		}
@@ -84,29 +92,39 @@ func call(ctx context.Context, c *http.Client, req *http.Request, out any) error
 			if errors.As(err, &ue) {
 				err = ue.Err
 			}
-			return fmt.Errorf("could not reach %s: %w", req.URL.Host, err)
+			return nil, fmt.Errorf("could not reach %s: %w", req.URL.Host, err)
 		}
-		if res.StatusCode == http.StatusTooManyRequests && attempt < 4 {
-			res.Body.Close()
-			wait, _ := strconv.Atoi(res.Header.Get("Retry-After"))
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(time.Duration(min(max(wait, 1), 30)) * time.Second):
-			}
-			continue
+		if res.StatusCode != http.StatusTooManyRequests && res.StatusCode != http.StatusServiceUnavailable {
+			return res, nil
 		}
-		defer res.Body.Close()
-		switch {
-		case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
-			return errKey
-		case res.StatusCode == http.StatusNotFound:
-			return errNotFound
-		case res.StatusCode >= 300:
-			return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
+		res.Body.Close()
+		if attempt >= 4 {
+			return nil, errBusy
 		}
-		return json.NewDecoder(io.LimitReader(res.Body, 20<<20)).Decode(out)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(retryAfterHeader(res, attempt)):
+		}
 	}
+}
+
+// call does one request and decodes the answer.
+func call(ctx context.Context, c *http.Client, req *http.Request, out any) error {
+	res, err := send(ctx, c, req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+		return errKey
+	case res.StatusCode == http.StatusNotFound:
+		return errNotFound
+	case res.StatusCode >= 300:
+		return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(res.Body, 20<<20)).Decode(out)
 }
 
 func yearOf(date string) int {

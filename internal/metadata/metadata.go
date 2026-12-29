@@ -1,5 +1,7 @@
-// Package metadata fills in movies and TV shows from TMDB and TheTVDB. Details
-// and pictures already next to a file (NFO, poster.jpg) win over both.
+// Package metadata fills in movies and TV shows. Without any key it uses TVmaze
+// for shows and Wikidata with Wikipedia for movies. With a key, TMDB and TheTVDB
+// are asked first. Details and pictures already next to a file (NFO, poster.jpg)
+// win over all of them.
 package metadata
 
 import (
@@ -14,6 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/asticore/videoplus/internal/arr/meta"
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/events"
 	"github.com/asticore/videoplus/internal/jobs"
@@ -25,11 +28,11 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Module looks titles up online. It does nothing until a key is entered.
+// Module looks titles up online.
 var Module = module.Module{
 	ID:          "metadata",
 	Name:        "Movie and show details",
-	Description: "Get titles, descriptions and pictures from TMDB and TheTVDB.",
+	Description: "Get titles, descriptions and pictures from TVmaze, Wikipedia, TMDB and TheTVDB.",
 	Default:     true,
 	Migrations:  sub(),
 	Init:        initModule,
@@ -64,7 +67,8 @@ type service struct {
 	client *http.Client
 	images string // folder for downloaded pictures
 
-	tmdbAPI, tmdbImages, tvdbAPI string
+	tmdbAPI, tmdbImages, tvdbAPI         string
+	tvmazeAPI, wikidataAPI, wikipediaAPI string
 }
 
 func newService(d module.Deps) (*service, error) {
@@ -73,7 +77,8 @@ func newService(d module.Deps) (*service, error) {
 		return nil, err
 	}
 	return &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, images: images,
-		client:  &http.Client{Timeout: 30 * time.Second},
+		client:    &http.Client{Timeout: 30 * time.Second, Transport: &polite{next: map[string]time.Time{}}},
+		tvmazeAPI: "https://api.tvmaze.com", wikidataAPI: "https://www.wikidata.org/w/api.php", wikipediaAPI: "https://{lang}.wikipedia.org/api/rest_v1",
 		tmdbAPI: "https://api.themoviedb.org/3", tmdbImages: "https://image.tmdb.org/t/p", tvdbAPI: "https://api4.thetvdb.com/v4"}, nil
 }
 
@@ -83,7 +88,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 		return module.Parts{}, err
 	}
 	return module.Parts{
-		Jobs:   map[string]jobs.Handler{"metadata.match": {MaxAttempts: 3, Run: s.runMatch}},
+		Jobs:   map[string]jobs.Handler{"metadata.match": {MaxAttempts: 8, Run: s.runMatch}},
 		Routes: s.routes(),
 		Run:    s.run,
 	}, nil
@@ -105,7 +110,8 @@ func (s *service) config(ctx context.Context) (options, error) {
 	return c, err
 }
 
-// providers lists those with a key, best first.
+// providers lists the sources to ask, best first: those with a key, then the
+// one that needs none.
 func (s *service) providers(c options, tv bool) []provider {
 	var out []provider
 	if c.TMDBKey != "" {
@@ -119,7 +125,10 @@ func (s *service) providers(c options, tv bool) []provider {
 			out = append(out, t)
 		}
 	}
-	return out
+	if tv {
+		return append(out, &tvmaze{meta.TVmaze{Base: s.tvmazeAPI, Client: s.client}})
+	}
+	return append(out, &wikidata{client: s.client, api: s.wikidataAPI, wiki: s.wikipediaAPI, lang: language(c.Language), region: region(c.Language)})
 }
 
 // run looks up new titles after each scan.
@@ -152,10 +161,11 @@ func (s *service) run(ctx context.Context) error {
 
 type matchPayload struct {
 	LibraryID int64 `json:"libraryId"`
+	Skip      int   `json:"skip,omitempty"` // titles that failed earlier in this run
 }
 
 func (s *service) queue(ctx context.Context, lib int64) error {
-	return s.jobs.Add(ctx, "metadata.match", jsonString(lib), matchPayload{lib})
+	return s.jobs.Add(ctx, "metadata.match", jsonString(lib), matchPayload{LibraryID: lib})
 }
 
 func jsonString(v any) string {
@@ -221,6 +231,9 @@ func (s *service) download(ctx context.Context, item int64, kind, address string
 		}
 	}
 	if err := s.save(ctx, address, filepath.Join(s.images, name)); err != nil {
+		if errors.Is(err, errBusy) {
+			return err // so the title is tried again
+		}
 		if ctx.Err() == nil {
 			s.log.Warn("could not get a picture", "item", item, "error", err)
 		}

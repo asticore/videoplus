@@ -363,19 +363,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if s.modules.Enabled("metadata") {
-		keys, err := settings.Get(r.Context(), s.db, "metadata.config", struct{ TMDBKey, TVDBKey string }{})
-		if err != nil {
-			return err
-		}
-		var video int
-		if err := s.db.QueryRowContext(r.Context(), `SELECT count(*) FROM libraries WHERE kind IN ('movies', 'tv')`).Scan(&video); err != nil {
-			return err
-		}
-		if video > 0 && keys.TMDBKey == "" && keys.TVDBKey == "" {
-			h.Problems = append(h.Problems, Problem{Title: "Titles are not being looked up", Explain: "Pictures and descriptions come from TheTVDB or TMDB, and each needs your own key. Add one, and matching runs by itself.", Link: "/settings/metadata"})
-		}
-	}
 	var problem string
 	err = s.db.QueryRowContext(r.Context(), `SELECT error FROM jobs WHERE kind = 'core.backup' AND status IN ('done', 'failed') ORDER BY id DESC LIMIT 1`).Scan(&problem)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
