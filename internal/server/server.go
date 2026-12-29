@@ -337,7 +337,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	h := Health{Version: Version, FFmpeg: s.media.Version(r.Context()), Converts: s.media.Encoder(r.Context()).Label, DataDir: s.cfg.DataDir, Problems: []Problem{}}
 	if h.FFmpeg == "" {
-		h.Problems = append(h.Problems, Problem{Title: "FFmpeg is not installed", Explain: "Video Plus uses FFmpeg to change video into a form your browser can play. Without it, only files your browser already plays will work. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."})
+		explain := "Video Plus uses FFmpeg to change video into a form your browser can play. Without it, only files your browser already plays will work. Install FFmpeg with your system's package manager, or put ffmpeg and ffprobe next to the Video Plus program. No restart is needed."
+		if os.Getenv("SYNOPKG_PKGNAME") != "" {
+			explain = "FFmpeg comes inside the Video Plus package, but it is missing. Install the latest Video Plus package over this one, from Package Center, Manual Install. Your settings are kept. Then scan your libraries again."
+		}
+		h.Problems = append(h.Problems, Problem{Title: "FFmpeg is not installed", Explain: explain})
 	}
 	rows, err := s.db.QueryContext(r.Context(), `SELECT id, name, last_error FROM libraries WHERE last_error <> '' AND owner_id IS NULL ORDER BY name`)
 	if err != nil {

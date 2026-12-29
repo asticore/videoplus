@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds a DSM 7 package: build.sh VERSION BUILD_NUMBER GOARCH BINARY OUT_DIR
+# Builds a DSM 7 package: build.sh VERSION BUILD_NUMBER GOARCH BINARY OUT_DIR FFMPEG_DIR
 set -euo pipefail
-version=$1 build=$2 goarch=$3 binary=$4 out=$5
+version=$1 build=$2 goarch=$3 binary=$4 out=$5 ffmpeg=$6
 here=$(cd "$(dirname "$0")" && pwd)
 case $goarch in
   amd64) arch="x86_64" ;;
@@ -13,6 +13,8 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{target/bin,target/ui/images,target/port,spk/conf} "$out"
 
 install -m 755 "$binary" "$work/target/bin/videoplus"
+mkdir -p "$work/target/lib/videoplus"
+cp -p "$ffmpeg"/* "$work/target/lib/videoplus/"
 for size in 16 24 32 48 64 72 256; do cp "$here/../icons/$size.png" "$work/target/ui/images/videoplus_$size.png"; done
 cat >"$work/target/ui/config" <<'JSON'
 {".url": {"com.github.asticore.videoplus": {
@@ -27,7 +29,7 @@ port_forward="yes"
 dst.ports="8990/tcp"
 SC
 tar="tar --owner=0 --group=0 --sort=name"
-$tar -czf "$work/spk/package.tgz" -C "$work/target" bin port ui
+$tar -czf "$work/spk/package.tgz" -C "$work/target" bin lib port ui
 
 cat >"$work/spk/INFO" <<INFO
 package="videoplus"

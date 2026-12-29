@@ -9,6 +9,8 @@ if [[ -d /run/systemd/system ]]; then
   answers
   [[ $(ps -o user= -C videoplus) == videoplus ]]
   [[ $(sudo stat -c %a /var/lib/videoplus) == 700 ]]
+  /usr/lib/videoplus/ffmpeg -hide_banner -version
+  /usr/lib/videoplus/ffprobe -hide_banner -version
   sudo dpkg -i dist/release/*-linux-x64.deb
   answers
   sudo dpkg -r videoplus
@@ -21,6 +23,8 @@ tar -xf dist/release/*synology*x64.spk -C "$nas/pkg"
 tar -xf "$nas/pkg/package.tgz" -C "$nas/target"
 export SYNOPKG_PKGDEST=$nas/target SYNOPKG_PKGVAR=$nas/var
 ctl="$nas/pkg/scripts/start-stop-status"
+"$nas/target/lib/videoplus/ffmpeg" -hide_banner -version
+"$nas/target/lib/videoplus/ffprobe" -hide_banner -version
 
 # The setup page offers the usual names first, then the ones chosen last time.
 SYNOPKG_TEMP_LOGFILE=$nas/page "$nas/pkg/WIZARD_UIFILES/install_uifile.sh"

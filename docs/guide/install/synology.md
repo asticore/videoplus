@@ -12,7 +12,9 @@ Synology runs DSM 7.
 2. In **Package Center**, choose **Manual Install**, and pick the `.spk`.
 3. DSM warns that the package is not from Synology. This is expected.
 
-FFmpeg is not in the package. Install it from the SynoCommunity package source, as the installer page says.
+FFmpeg, which plays and converts your files, is inside the package. There is nothing else to install.
+
+If you also have an FFmpeg package from SynoCommunity installed, Video Plus uses that one instead.
 
 ## 2. Choose your media folders
 

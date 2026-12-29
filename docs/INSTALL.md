@@ -6,9 +6,9 @@ Download the file for your system from the Releases page, install it, then open 
 |---|---|---|
 | Windows 10 or later | `windows-x64-setup.exe` | included |
 | macOS 13 or later (not built for now) | `macos.dmg` | `brew install ffmpeg` |
-| Debian, Ubuntu, Raspberry Pi OS | `.deb`: `sudo apt install ./file.deb` | installed with it |
-| Fedora and similar | `.rpm`: `sudo dnf install ./file.rpm` | installed with it, if your system offers it |
-| Synology, DSM 7 | `.spk` for x64 or arm64 | from the SynoCommunity package source |
+| Debian, Ubuntu, Raspberry Pi OS | `.deb`: `sudo apt install ./file.deb` | included (not on 32-bit ARM, where it is installed with it) |
+| Fedora and similar | `.rpm`: `sudo dnf install ./file.rpm` | included (not on 32-bit ARM) |
+| Synology, DSM 7 | `.spk` for x64 or arm64 | included |
 | Docker, other NAS brands | `ghcr.io/asticore/videoplus` | included |
 | Android 8 or later, to watch from your server | `videoplus-android-<version>.apk` | not needed |
 
