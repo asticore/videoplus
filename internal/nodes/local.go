@@ -149,6 +149,11 @@ func (l *Local) Input(_ context.Context, root, rel string) (string, error) {
 	return "file:" + p, err
 }
 
+func mustGlob(pattern string) []string {
+	found, _ := filepath.Glob(pattern) // fails only on a bad pattern
+	return found
+}
+
 func (l *Local) Browse(_ context.Context, path string) (Listing, error) {
 	out := Listing{Folders: []Folder{}}
 	if path == "" {
@@ -162,6 +167,15 @@ func (l *Local) Browse(_ context.Context, path string) (Listing, error) {
 			return out, nil
 		}
 		path = "/"
+		// A Synology keeps media on its volumes, so start with those.
+		if found, _ := filepath.Glob("/volume[0-9]*"); len(found) > 0 {
+			for _, v := range append(found, mustGlob("/volumeUSB[0-9]*")...) {
+				out.Folders = append(out.Folders, Folder{filepath.Base(v), v})
+			}
+			root := "/"
+			out.Parent = &root
+			return out, nil
+		}
 	}
 	if !filepath.IsAbs(path) {
 		return out, errors.New("enter the full path of a folder")
@@ -179,7 +193,8 @@ func (l *Local) Browse(_ context.Context, path string) (Listing, error) {
 	}
 	for _, e := range entries {
 		p := filepath.Join(path, e.Name())
-		if strings.HasPrefix(e.Name(), ".") || skipDirs[strings.ToLower(e.Name())] {
+		// Names that start with @ are a Synology's own folders.
+		if strings.HasPrefix(e.Name(), ".") || strings.HasPrefix(e.Name(), "@") || skipDirs[strings.ToLower(e.Name())] {
 			continue
 		}
 		if st, err := os.Stat(p); err == nil && st.IsDir() {

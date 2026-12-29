@@ -205,7 +205,9 @@ func (s *Service) File(ctx context.Context, u auth.User, fileID int64) (MediaFil
 		return f, sql.ErrNoRows
 	}
 	f.Name = path.Base(f.Location.Rel)
-	return f, json.Unmarshal([]byte(probe), &f.Probe)
+	err = json.Unmarshal([]byte(probe), &f.Probe)
+	f.Probe.Fill()
+	return f, err
 }
 
 func (s *Service) kindEnabled(id string) bool {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import LibraryForm from '../../components/LibraryForm.svelte'
-  import { api, message, type Library } from '../../lib/api'
+  import { api, get, message, type Library } from '../../lib/api'
   import { app, loadLibraries } from '../../lib/app.svelte'
   import { when } from '../../lib/format'
 
@@ -8,6 +8,11 @@
   let removing = $state<number | null>(null)
   let error = $state('')
   let note = $state('')
+  let kinds = $state<{ id: string; name: string }[]>([])
+  let adding = $state('')
+  get<{ id: string; name: string }[]>('/api/kinds').then((k) => (kinds = k), (e) => (error = message(e)))
+  const missing = $derived(kinds.filter((k) => !app.libraries.some((l) => l.kind === k.id)))
+  function add(kind: string) { adding = kind; editing = 'new' }
 
   async function scan(l: Library, full = false) {
     error = ''
@@ -48,9 +53,17 @@
   </section>
 {/each}
 {#if editing === 'new'}
-  <section class="panel"><LibraryForm saved={close} cancel={close} /></section>
+  <section class="panel">{#key adding}<LibraryForm type={adding} saved={close} cancel={close} />{/key}</section>
 {:else}
-  <div><button class="primary" onclick={() => (editing = 'new')}>Add a library</button></div>
+  <div><button class="primary" onclick={() => add('')}>Add a library</button></div>
+  {#if missing.length}
+    <section class="panel stack">
+      <h2>Types with no folder yet</h2>
+      <ul class="list">
+        {#each missing as k (k.id)}<li><span>{k.name}</span><button onclick={() => add(k.id)}>Choose folder</button></li>{/each}
+      </ul>
+    </section>
+  {/if}
 {/if}
 
 <style>.problem { white-space: pre-line; }</style>
