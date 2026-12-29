@@ -102,7 +102,7 @@ func (s *service) routes() []httpx.Route {
 		{Method: "PUT", Path: "/api/youtube/videos/{id}", Access: httpx.User, Summary: "Mark watched or keep", Req: VideoInput{}, Handle: s.handleUpdateVideo},
 		{Method: "POST", Path: "/api/youtube/seen", Access: httpx.User, Summary: "Clear the new video marks", Handle: s.handleSeen},
 		{Method: "POST", Path: "/api/youtube/videos/{id}/download", Access: httpx.Admin, Summary: "Download a video", Handle: s.handleDownload},
-		{Method: "DELETE", Path: "/api/youtube/videos/{id}/download", Access: httpx.Admin, Summary: "Cancel a download, or remove the file so it can be restored for 7 days", Handle: s.handleUndownload},
+		{Method: "DELETE", Path: "/api/youtube/videos/{id}/download", Access: httpx.Admin, Summary: "Cancel a download, or remove the file so it can be restored until you delete it for good", Handle: s.handleUndownload},
 		{Method: "POST", Path: "/api/youtube/videos/{id}/restore", Access: httpx.Admin, Summary: "Restore a removed download", Handle: s.handleRestore},
 		{Method: "GET", Path: "/api/youtube/settings", Access: httpx.Admin, Summary: "Download settings and tool versions", Resp: Settings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/youtube/settings", Access: httpx.Admin, Summary: "Turn downloads on or off", Req: SettingsInput{}, Resp: Settings{}, Handle: s.handleSaveSettings},

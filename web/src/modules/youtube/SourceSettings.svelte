@@ -58,22 +58,25 @@
     <label class="check"><input type="checkbox" bind:checked={rules.audioOnly} /> Audio only</label>
     <label>Subtitle languages, such as en,de. Empty for none<input bind:value={rules.subtitles} /></label>
     <label class="check"><input type="checkbox" bind:checked={rules.chapters} /> Keep chapters</label>
-    <label>Keep only the newest downloads, 0 keeps all<input type="number" min="0" max="10000" bind:value={rules.keepLast} /></label>
-    <label class="check"><input type="checkbox" bind:checked={rules.deleteWatched} /> Remove a download once anyone has watched it</label>
+    <label>Keep only the newest downloads, 0 keeps all. Saving asks before removing any<input type="number" min="0" max="10000" bind:value={rules.keepLast} /></label>
+    <label class="check"><input type="checkbox" bind:checked={rules.deleteWatched} /> Offer to remove a download once anyone has watched it</label>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if losing}
     <div role="alert">
-      <p>Saving removes these {losing.length} downloads. They can be restored from Downloads for 7 days.</p>
+      <p>These {losing.length} downloads match your rules. Nothing is removed unless you confirm. Removed downloads can be restored from Downloads until you delete them for good.</p>
       <ul>{#each losing as v (v.id)}<li class="break">{v.title}</li>{/each}</ul>
-      <button type="button" class="primary" disabled={busy} onclick={() => run(store)}>Save and remove them</button>
+      <div class="row">
+        <button type="button" class="danger" disabled={busy} onclick={() => run(async () => { for (const v of losing!) await api('DELETE', `/api/youtube/videos/${v.id}/download`); await store() })}>Save and remove them</button>
+        <button type="button" class="primary" disabled={busy} onclick={() => run(store)}>Save and keep them</button>
+      </div>
     </div>
   {:else}
     <button class="primary" disabled={busy}>Save</button>
   {/if}
   {#if admin}
     {#if confirmRemove}
-      <p>Stop following {source.title}? Downloaded files stay in your library, but its trash is emptied.</p>
+      <p>Stop following {source.title}? Downloaded files stay in your library, but the downloads you removed earlier are deleted for good.</p>
       <div class="row">
         <button type="button" class="danger" disabled={busy} onclick={() => run(async () => { await api('DELETE', `/api/youtube/sources/${source.id}`); removed() })}>Stop following</button>
         <button type="button" class="quiet" onclick={() => (confirmRemove = false)}>Cancel</button>

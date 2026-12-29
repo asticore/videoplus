@@ -57,6 +57,23 @@
     busy = false
   }
 
+  // What is due waits here until it is confirmed. "unfollow" removes no files.
+  let confirming = $state(false)
+  const due = $derived(leaving.filter((x) => !x.keep && x.action !== 'unfollow' && x.at <= Date.now()))
+
+  async function removeDue() {
+    busy = true
+    error = ''
+    try {
+      await api('POST', '/api/arr/leaving/remove', due.map((x) => ({ titleId: x.titleId, ruleId: x.ruleId })))
+      confirming = false
+      await loadLeaving()
+    } catch (e) {
+      error = message(e)
+    }
+    busy = false
+  }
+
   async function keep(x: Leaving) {
     busy = true
     error = ''
@@ -137,14 +154,14 @@
 
 <section class="panel stack">
   <h2>Leaving</h2>
-  <p class="muted">These titles will be removed when their day comes. Keep one to stop that.</p>
+  <p class="muted">No files are removed until you confirm, from the day shown. Keep a title to take it out.</p>
   {#if leaving.length}
     <ul class="list">
       {#each leaving as x (x.titleId + ':' + x.ruleId)}
         <li>
           <div class="grow">
             <strong>{x.title}</strong>
-            <small class="muted">{x.rule} · {actions[x.action] ?? x.action} · goes {new Date(x.at).toLocaleDateString()}{x.keep ? ' · Kept' : ''}</small>
+            <small class="muted">{x.rule} · {actions[x.action] ?? x.action} · due {new Date(x.at).toLocaleDateString()}{x.keep ? ' · Kept' : ''}</small>
             <small class="muted">{x.why}</small>
           </div>
           <button aria-label="{x.keep ? 'Undo keep' : 'Keep'} {x.title}" disabled={busy} onclick={() => keep(x)}>{x.keep ? 'Undo keep' : 'Keep'}</button>
@@ -153,6 +170,12 @@
     </ul>
   {:else}
     <p class="muted">No titles are leaving.</p>
+  {/if}
+  {#if due.length}
+    {#if confirming}
+      <p role="alert">Remove {due.map((x) => x.title).join(', ')}? The files move to the recycle bin.</p>
+      <div class="row"><button class="danger" disabled={busy} onclick={removeDue}>Remove them</button><button class="quiet" onclick={() => (confirming = false)}>Cancel</button></div>
+    {:else}<div><button onclick={() => (confirming = true)}>Remove {due.length} due {due.length === 1 ? 'title' : 'titles'}…</button></div>{/if}
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>

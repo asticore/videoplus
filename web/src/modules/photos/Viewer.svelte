@@ -57,6 +57,7 @@
   const heart = () => run(async () => { await favorite([photo!.id], !photo!.favorite); photo!.favorite = !photo!.favorite })
   const remove = () => run(async () => {
     const id = photo!.id
+    if (!bin && !confirm('Move this photo to the bin?')) return
     if (bin) { await restore([id]); note = 'Put back.' } else { await toBin([id]); undo = id; note = 'Moved to the bin.' }
     changed([id])
   })

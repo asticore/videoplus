@@ -360,7 +360,7 @@ func TestPauseHoldsTheQueue(t *testing.T) {
 	dir := t.TempDir()
 	video(t, filepath.Join(dir, "Heat (1995).mkv"))
 	l := a.movies(dir, 1)
-	set := convert.Settings{Paused: true, From: "23:00", To: "07:00", Streaming: "main", KeepDays: 14}
+	set := convert.Settings{Paused: true, From: "23:00", To: "07:00", Streaming: "main"}
 	a.do("PUT", "/api/convert/settings", set, 200, nil)
 	a.rule(l.ID, "save-space", nil)
 	a.do("POST", fmt.Sprintf("/api/convert/libraries/%d/start", l.ID), nil, 200, nil)

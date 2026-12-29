@@ -49,8 +49,6 @@ type Settings struct {
 	Streaming string `json:"streaming"`
 	// StopNow stops a running file when work must wait. It starts again later.
 	StopNow bool `json:"stopNow"`
-	// KeepDays is how long an original can be put back.
-	KeepDays int `json:"keepDays"`
 	// CheckNew looks for damage in new files: "", quick, thorough.
 	CheckNew string `json:"checkNew"`
 }
@@ -61,7 +59,7 @@ const (
 	tdarrKey    = "convert.tdarr"
 )
 
-var defaults = Settings{From: "23:00", To: "07:00", Streaming: "main", KeepDays: 14}
+var defaults = Settings{From: "23:00", To: "07:00", Streaming: "main"}
 
 type service struct {
 	module.Deps
@@ -164,7 +162,6 @@ func (s *service) run(ctx context.Context) error {
 			case <-time.After(time.Hour):
 			}
 			s.log(ctx, "could not plan conversions", s.planAll(ctx))
-			s.log(ctx, "could not delete old originals", s.purge(ctx))
 		}
 	})
 	tick := time.NewTicker(5 * time.Second)

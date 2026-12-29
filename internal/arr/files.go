@@ -267,14 +267,13 @@ func (l limited) Read(p []byte) (int, error) {
 
 // Recycled is a file that was replaced or deleted and can still be restored.
 type Recycled struct {
-	ID        int64  `json:"id"`
-	Root      string `json:"root"`
-	Rel       string `json:"rel"`
-	Size      int64  `json:"size"`
-	Title     string `json:"title"`
-	Reason    string `json:"reason"`
-	At        int64  `json:"at"`
-	RemovedAt int64  `json:"removedAt"` // when it will be deleted for good
+	ID     int64  `json:"id"`
+	Root   string `json:"root"`
+	Rel    string `json:"rel"`
+	Size   int64  `json:"size"`
+	Title  string `json:"title"`
+	Reason string `json:"reason"`
+	At     int64  `json:"at"`
 
 	kept, file, units string
 }
@@ -307,9 +306,9 @@ func siblings(full string, media []string) []string {
 	return out
 }
 
-// discard takes a file out of the library. It goes to the recycle folder, or
-// for good when the owner switched that off.
-func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, units []Unit, why string) error {
+// discard takes a file out of the library. It goes to the recycle folder and
+// stays there until a person empties the recycle bin.
+func (s *Service) discard(ctx context.Context, _ Settings, t Title, f File, units []Unit, why string) error {
 	if f.Node != 1 {
 		return errors.New("the file is on another computer, so delete it there")
 	}
@@ -338,7 +337,7 @@ func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, u
 			}
 		}
 	}
-	if conf.RecycleDays > 0 && len(all) > 0 {
+	if len(all) > 0 {
 		kept := path.Join(recycleDir, fmt.Sprintf("%d-%d", time.Now().UnixNano(), f.ID))
 		dir := filepath.Join(f.Root, filepath.FromSlash(kept))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -370,12 +369,6 @@ func (s *Service) discard(ctx context.Context, conf Settings, t Title, f File, u
 			f.Root, f.Rel, kept, f.Size, t.Label(pickUnits(units, ids)), why, toJSON(f), toJSON(ids), db.Now()); err != nil {
 			return err
 		}
-	} else {
-		for _, p := range all {
-			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-		}
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM arr_files WHERE id = ?`, f.ID); err != nil {
 		return err
@@ -398,10 +391,6 @@ func pruneDirs(root, dir string) {
 }
 
 func (s *Service) recycled(ctx context.Context, where string, args ...any) ([]Recycled, error) {
-	conf, err := s.Settings(ctx)
-	if err != nil {
-		return nil, err
-	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, root, rel, kept, size, title, reason, file, units, at FROM arr_recycled WHERE `+where+` ORDER BY id DESC LIMIT 500`, args...)
 	if err != nil {
 		return nil, err
@@ -413,7 +402,6 @@ func (s *Service) recycled(ctx context.Context, where string, args ...any) ([]Re
 		if err := rows.Scan(&r.ID, &r.Root, &r.Rel, &r.kept, &r.Size, &r.Title, &r.Reason, &r.file, &r.units, &r.At); err != nil {
 			return nil, err
 		}
-		r.RemovedAt = r.At + int64(max(1, conf.RecycleDays))*86_400_000
 		out = append(out, r)
 	}
 	return out, rows.Err()

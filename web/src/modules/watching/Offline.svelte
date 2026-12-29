@@ -14,6 +14,7 @@
     return () => clearInterval(timer)
   })
   async function remove(c: Copy) {
+    if (!confirm(`Delete the copy of ${c.title}?`)) return
     try { await api('DELETE', `/api/watching/copies/${c.id}`); await load() } catch (e) { error = message(e) }
   }
   const status = (c: Copy) =>

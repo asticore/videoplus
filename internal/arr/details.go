@@ -71,7 +71,8 @@ func (s *Service) picture(ctx context.Context, addr string) ([]byte, error) {
 	return raw, err
 }
 
-// clearDetails removes what writeDetails added to a title's own folder.
+// clearDetails removes the descriptions writeDetails added to a title's own
+// folder. Pictures stay, because they can be the owner's own.
 func (s *Service) clearDetails(t Title) {
 	dir, err := below(t.Root, t.Path)
 	if err != nil {
@@ -93,6 +94,9 @@ func (s *Service) clearDetails(t Title) {
 		}
 	}
 	for _, e := range entries {
+		if slices.Contains(pictureNames, e.Name()) {
+			continue
+		}
 		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
 			s.log.Warn("could not remove details", "error", err)
 		}

@@ -61,7 +61,6 @@
       <label class="check"><input type="checkbox" bind:checked={s.nfo} />Save details and pictures next to the files, for other programs</label>
       <label class="check"><input type="checkbox" bind:checked={s.unmonitor} />Stop following what I delete from the disk myself</label>
       <div class="pair">
-        <label>Keep replaced and deleted files for so many days, 0 deletes them at once<input type="number" min="0" bind:value={s.recycleDays} /></label>
         <label>Stop when fewer GB than this are free<input type="number" min="0" bind:value={s.minFreeGb} /></label>
         <label>Other files to bring along<input bind:value={s.extras} placeholder="srt,ass" /></label>
         <label>Permissions of files, empty leaves them<input bind:value={s.fileMode} placeholder="0644" /></label>

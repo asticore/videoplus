@@ -15,18 +15,15 @@ const settingsKey = "arr.settings"
 
 // Settings are the choices that are not lists.
 type Settings struct {
-	RSSMinutes int  `json:"rssMinutes"`
-	Hardlinks  bool `json:"hardlinks"` // use one when the download is on the same disk
-	// Recycle keeps replaced and deleted files for this many days. 0 removes
-	// them at once.
-	RecycleDays int    `json:"recycleDays"`
-	FileMode    string `json:"fileMode"` // 0644, or "" to leave it
-	FolderMode  string `json:"folderMode"`
-	NFO         bool   `json:"nfo"`    // write details and pictures next to the media
-	Extras      string `json:"extras"` // file types to bring along: srt,ass
-	MinFreeGB   int    `json:"minFreeGb"`
-	Rename      bool   `json:"rename"`
-	Unmonitor   bool   `json:"unmonitor"` // stop following what was deleted from disk
+	RSSMinutes int    `json:"rssMinutes"`
+	Hardlinks  bool   `json:"hardlinks"` // use one when the download is on the same disk
+	FileMode   string `json:"fileMode"`  // 0644, or "" to leave it
+	FolderMode string `json:"folderMode"`
+	NFO        bool   `json:"nfo"`    // write details and pictures next to the media
+	Extras     string `json:"extras"` // file types to bring along: srt,ass
+	MinFreeGB  int    `json:"minFreeGb"`
+	Rename     bool   `json:"rename"`
+	Unmonitor  bool   `json:"unmonitor"` // stop following what was deleted from disk
 	// Upgrades of releases already downloaded.
 	Propers      bool `json:"propers"`    // take corrected releases
 	Hardcoded    bool `json:"hardcoded"`  // allow burned-in subtitles
@@ -52,7 +49,7 @@ type Size struct {
 }
 
 func defaults() Settings {
-	s := Settings{RSSMinutes: 15, Hardlinks: true, RecycleDays: 14, NFO: true, Extras: "srt,ass,ssa,sub,idx,vtt", MinFreeGB: 1, Rename: true, Unmonitor: true,
+	s := Settings{RSSMinutes: 15, Hardlinks: true, NFO: true, Extras: "srt,ass,ssa,sub,idx,vtt", MinFreeGB: 1, Rename: true, Unmonitor: true,
 		Propers: true, Retry: true, StalledHours: 48, Naming: map[string]Naming{}, Sizes: map[string]Size{}, Region: "US"}
 	return s
 }
@@ -95,7 +92,7 @@ func (s *Service) saveSettings(ctx context.Context, c Settings) error {
 	if c.RSSMinutes != 0 && c.RSSMinutes < 10 {
 		return httpx.BadRequest("Checking for new releases more than every 10 minutes gets you banned by most sources.")
 	}
-	if c.RecycleDays < 0 || c.MinFreeGB < 0 || c.MaxAgeDays < 0 || c.MaxSizeGB < 0 || c.StalledHours < 0 {
+	if c.MinFreeGB < 0 || c.MaxAgeDays < 0 || c.MaxSizeGB < 0 || c.StalledHours < 0 {
 		return httpx.BadRequest("Use 0 or a higher number.")
 	}
 	for _, m := range []string{c.FileMode, c.FolderMode} {

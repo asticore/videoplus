@@ -130,7 +130,7 @@ func (s *service) routes() []httpx.Route {
 	}
 	return []httpx.Route{
 		r("GET", "/overview", "Space saved, running files and computers", nil, Overview{}, s.handleOverview),
-		r("PUT", "/settings", "Change when files are converted and how long originals are kept", Settings{}, Settings{}, s.handleSettings),
+		r("PUT", "/settings", "Change when files are converted", Settings{}, Settings{}, s.handleSettings),
 		r("PUT", "/workers/{id}", "Change the limits of a computer", WorkerSettings{}, WorkerSettings{}, s.handleWorker),
 		r("GET", "/presets", "Ready-made conversion rules", nil, []Preset{}, func(w http.ResponseWriter, _ *http.Request) error { return httpx.JSON(w, presets) }),
 		r("GET", "/libraries", "Libraries with videos, and their rules", nil, []Library{}, s.handleLibraries),
@@ -247,8 +247,6 @@ func (s *service) handleSettings(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("%q is not a choice for what to do while someone is watching.", in.Streaming)
 	case !slices.Contains([]string{"", "quick", "thorough"}, in.CheckNew):
 		return httpx.BadRequest("%q is not a kind of check.", in.CheckNew)
-	case in.KeepDays < 1 || in.KeepDays > 365:
-		return httpx.BadRequest("Originals can be kept for 1 to 365 days.")
 	}
 	if err := settings.Set(r.Context(), s.DB, settingsKey, in); err != nil {
 		return err

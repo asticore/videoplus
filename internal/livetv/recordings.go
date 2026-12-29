@@ -74,7 +74,7 @@ func (s *service) recordingRoutes() []httpx.Route {
 	return []httpx.Route{
 		{Method: "GET", Path: "/api/livetv/recordings", Access: httpx.User, Summary: "Planned and finished recordings. Admins see everyone's", Resp: Recordings{}, Handle: s.handleRecordings},
 		{Method: "POST", Path: "/api/livetv/recordings", Access: httpx.User, Summary: "Record a programme, or a channel between two times", Req: RecordInput{}, Resp: Recording{}, Handle: s.handleRecord},
-		{Method: "DELETE", Path: "/api/livetv/recordings/{id}", Access: httpx.User, Summary: "Cancel or stop a recording, or remove a finished one so it can be restored for 7 days", Handle: s.handleUnrecord},
+		{Method: "DELETE", Path: "/api/livetv/recordings/{id}", Access: httpx.User, Summary: "Cancel or stop a recording, or remove a finished one so it can be restored until you delete it for good", Handle: s.handleUnrecord},
 		{Method: "POST", Path: "/api/livetv/recordings/{id}/restore", Access: httpx.User, Summary: "Restore a removed or cancelled recording", Handle: s.handleRestore},
 		{Method: "POST", Path: "/api/livetv/rules", Access: httpx.User, Summary: "Record a series", Req: RuleInput{}, Resp: Rule{}, Handle: s.handleAddRule},
 		{Method: "DELETE", Path: "/api/livetv/rules/{id}", Access: httpx.User, Summary: "Stop recording a series. What was recorded stays", Handle: s.handleRemoveRule},

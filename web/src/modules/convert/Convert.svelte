@@ -104,12 +104,12 @@
           <p>Delete {o.heldFiles === 1 ? 'the original' : `all ${o.heldFiles} originals`} now? This frees {bytes(o.held)}. You can't put them back after this.</p>
           <div class="row"><button class="danger" disabled={!!busy} onclick={free}>Delete originals</button><button class="quiet" onclick={() => (asking = null)}>Keep them</button></div>
         {:else}
-          <p class="muted">Originals are kept for {o.settings.keepDays} {o.settings.keepDays === 1 ? 'day' : 'days'} so you can undo. Right now they use {bytes(o.held)}, which is freed when they are deleted.</p>
+          <p class="muted">Originals are kept until you delete them, so you can undo. Right now they use {bytes(o.held)}, which is freed when you delete them.</p>
           <div><button onclick={() => (asking = 'originals')}>Delete originals now</button></div>
         {/if}
       {/if}
     {:else}
-      <p>Make your videos smaller, or make them play on every device. Choose a library below to see what would change. Nothing is touched until you start it, and every original is kept for {o.settings.keepDays} days.</p>
+      <p>Make your videos smaller, or make them play on every device. Choose a library below to see what would change. Nothing is touched until you start it, and every original is kept until you delete it.</p>
     {/if}
   </section>
 
@@ -176,7 +176,7 @@
               {#if t.note}<br /><small class={t.status === 'failed' ? 'error break' : 'muted break'}>{t.note}</small>{/if}
             </div>
             {#if t.status === 'queued'}<button class="quiet" disabled={busy === t.id} onclick={() => cancel(t)}>Cancel</button>
-            {:else if t.canUndo}<button disabled={busy === t.id} onclick={() => act(t, 'undo')}>{t.keepBoth ? 'Delete the copy' : 'Undo'}</button>
+            {:else if t.canUndo}<button disabled={busy === t.id} onclick={() => confirm(t.keepBoth ? 'Delete the converted copy?' : 'Put the original back? The converted file is deleted.') && act(t, 'undo')}>{t.keepBoth ? 'Delete the copy' : 'Undo'}</button>
             {:else if t.status !== 'done'}<button class="quiet" disabled={busy === t.id} onclick={() => act(t, 'retry')}>Try again</button>{/if}
           </li>
         {:else}<li class="muted">Nothing here</li>{/each}

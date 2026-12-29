@@ -382,13 +382,21 @@ func TestMovie(t *testing.T) {
 		t.Errorf("%+v", q)
 	}
 
-	// Nothing seeds forever: when the program is done, it is removed.
+	// Nothing seeds forever: when the program is done, it is removed. What was
+	// downloaded is not deleted with it.
+	downloaded, err := os.ReadDir(w.dl)
+	if err != nil || len(downloaded) == 0 {
+		t.Fatal("nothing was downloaded", err)
+	}
 	w.mu.Lock()
 	for _, x := range w.torrents {
 		x.State = "pausedUP"
 	}
 	w.mu.Unlock()
 	w.until("the torrents are removed", func() bool { w.mu.Lock(); defer w.mu.Unlock(); return len(w.torrents) == 0 })
+	if left, err := os.ReadDir(w.dl); err != nil || len(left) != len(downloaded) {
+		t.Error("downloads were deleted", left, err)
+	}
 
 	w.mu.Lock()
 	var events []string

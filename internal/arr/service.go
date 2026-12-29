@@ -320,10 +320,6 @@ func (s *Service) searchMissing(ctx context.Context) error {
 }
 
 func (s *Service) tidy(ctx context.Context) error {
-	conf, err := s.Settings(ctx)
-	if err != nil {
-		return err
-	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM arr_indexer_log WHERE at < ?`, db.Now()-90*86_400_000); err != nil {
 		return err
 	}
@@ -349,7 +345,7 @@ func (s *Service) tidy(ctx context.Context) error {
 			os.Remove(hidden) // only when it is empty
 		}
 	}
-	return s.emptyRecycled(ctx, db.Now()-int64(max(1, conf.RecycleDays))*86_400_000)
+	return nil // the recycle bin is only emptied when a person asks
 }
 
 // replace looks for another release of a file that turned out to be damaged.
