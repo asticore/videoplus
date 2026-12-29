@@ -51,11 +51,39 @@ func find(set, name string) (string, error) {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
+	// FFmpeg from SynoCommunity is built for the NAS and can use its graphics
+	// chip, so it comes before the copy in our package. The package's copy comes
+	// before PATH, where DSM keeps an FFmpeg of its own that lacks much.
+	if p, err := firstFile(synology(name)); err == nil {
+		return p, nil
+	}
+	if p, ok := config.Bundled(name); ok {
+		return p, nil
+	}
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin", "/var/packages/ffmpeg7/target/bin", "/var/packages/ffmpeg6/target/bin", "/usr/bin"} {
-		p := filepath.Join(dir, name)
+	return firstFile(elsewhere(name))
+}
+
+// synology lists where SynoCommunity's FFmpeg packages install themselves.
+// Their names carry the version, and some put it in the program's name too.
+func synology(name string) []string {
+	var paths []string
+	for _, v := range []string{"8", "7", "6", "5"} {
+		dir := "/var/packages/ffmpeg" + v + "/target/bin/"
+		paths = append(paths, dir+name, dir+name+v)
+	}
+	return paths
+}
+
+// elsewhere lists the places FFmpeg installs itself outside PATH.
+func elsewhere(name string) []string {
+	return []string{"/opt/homebrew/bin/" + name, "/usr/local/bin/" + name, "/usr/bin/" + name}
+}
+
+func firstFile(paths []string) (string, error) {
+	for _, p := range paths {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p, nil
 		}

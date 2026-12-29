@@ -30,3 +30,22 @@ func Beside(name string) (string, bool) {
 	}
 	return "", false
 }
+
+// Bundled finds a program that a package ships in lib/videoplus next to the
+// program's own folder, such as /usr/lib/videoplus for /usr/bin/videoplus.
+func Bundled(name string) (string, bool) {
+	dirs := []string{}
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Dir(exe))
+	}
+	if home := os.Getenv(HomeEnv); home != "" {
+		dirs = append(dirs, home)
+	}
+	for _, dir := range dirs {
+		p := filepath.Join(dir, "..", "lib", "videoplus", name)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p, true
+		}
+	}
+	return "", false
+}

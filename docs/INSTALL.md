@@ -6,9 +6,9 @@ Download the file for your system from the Releases page, install it, then open 
 |---|---|---|
 | Windows 10 or later | `windows-x64-setup.exe` | included |
 | macOS 13 or later (not built for now) | `macos.dmg` | `brew install ffmpeg` |
-| Debian, Ubuntu, Raspberry Pi OS | `.deb`: `sudo apt install ./file.deb` | installed with it |
-| Fedora and similar | `.rpm`: `sudo dnf install ./file.rpm` | installed with it, if your system offers it |
-| Synology, DSM 7 | `.spk` for x64 or arm64 | from the SynoCommunity package source |
+| Debian, Ubuntu, Raspberry Pi OS | `.deb`: `sudo apt install ./file.deb` | included (not on 32-bit ARM, where it is installed with it) |
+| Fedora and similar | `.rpm`: `sudo dnf install ./file.rpm` | included (not on 32-bit ARM) |
+| Synology, DSM 7 | `.spk` for x64 or arm64 | included |
 | Docker, other NAS brands | `ghcr.io/asticore/videoplus` | included |
 | Android 8 or later, to watch from your server | `videoplus-android-<version>.apk` | not needed |
 
@@ -42,7 +42,7 @@ The service is called `videoplus` and runs as a user of the same name. Give that
 
 ## Synology
 1. In Package Center, choose Manual Install and pick the `.spk`. Use arm64 for models with a Realtek or Marvell processor, and x64 for Intel or AMD. DSM warns about every package that is not from Synology.
-2. In Control Panel, Shared Folder, edit each media folder. Under Permissions, choose System internal user and give `videoplus` read access, or read and write if it should sort files.
+2. The installer asks for your movie, music and photo shared folders and gives Video Plus read and write access to them. A folder that does not exist is created. For any other folder, open Control Panel, Shared Folder, edit it, and under Permissions choose System internal user and give `videoplus` access.
 
 This package has not been tested on a real Synology yet.
 

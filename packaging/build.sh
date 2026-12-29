@@ -22,12 +22,23 @@ for target in linux/amd64 linux/arm64 linux/arm windows/amd64 windows/arm64 darw
 done
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$flags -H windowsgui" -o dist/bin/windows-amd64/videoplus-tray.exe ./cmd/videoplus-tray
 
+packaging/ffmpeg.sh dist/ffmpeg
+
 for arch in amd64 arm64 arm; do
   name=${arch/amd64/x64}
   export BINARY=dist/bin/linux-$arch/videoplus ARCH=${arch/%arm/arm7}
   tar --owner=0 --group=0 -czf "$release/videoplus-$VERSION-linux-$name.tar.gz" -C "dist/bin/linux-$arch" videoplus -C "$PWD/packaging/linux" videoplus.service
+  # FFmpeg goes inside the packages. There is no such build for 32-bit ARM,
+  # which asks the system for its own instead.
+  config=dist/nfpm-$arch.yaml
+  if [[ $arch == arm ]]; then
+    cp packaging/linux/nfpm.yaml "$config"
+  else
+    sed -e "s|^contents:|contents:\n  - { src: dist/ffmpeg/linux-$arch/, dst: /usr/lib/videoplus, type: tree }|" \
+      -e '/recommends:/s/, *recommends: \[[^]]*\]//' packaging/linux/nfpm.yaml >"$config"
+  fi
   for kind in deb rpm; do
-    "$tools/nfpm" package -f packaging/linux/nfpm.yaml -p "$kind" -t "$release/videoplus-$VERSION-linux-$name.$kind"
+    "$tools/nfpm" package -f "$config" -p "$kind" -t "$release/videoplus-$VERSION-linux-$name.$kind"
   done
 done
 # What an installed Video Plus downloads to update itself: the program alone.
@@ -37,6 +48,6 @@ for bin in dist/bin/*/videoplus dist/bin/*/videoplus.exe; do
 done
 build=$(git rev-list --count HEAD)
 for arch in amd64 arm64; do
-  packaging/synology/build.sh "$VERSION" "$build" "$arch" "dist/bin/linux-$arch/videoplus" "$release"
+  packaging/synology/build.sh "$VERSION" "$build" "$arch" "dist/bin/linux-$arch/videoplus" "$release" "dist/ffmpeg/synology-$arch"
 done
 ls -lh "$release"
