@@ -27,7 +27,10 @@ export type Probe = {
 export type MediaFile = { id: number; name: string; size: number; probe: Probe; location: { nodeId: number; root: string; rel: string } | null }
 export type ItemDetail = Item & { children: Item[]; ancestors: Item[]; files: MediaFile[]; genres: string[]; tags: string[]; collections: string[]; sortTitle: string }
 export type Page = { items: Item[]; total: number }
-export type Home = { continue: Item[]; nextUp: Item[]; recent: Item[] }
+export type Row = { title: string; libraryId?: number; genre?: string; items: Item[] }
+export type Home = { continue: Item[]; nextUp: Item[]; recent: Item[]; libraries: Row[]; genres: Row[] }
+export type Count = { value: string; count: number }
+export type Filters = { genres: Count[]; years: Count[]; ratings: Count[] }
 export type ModuleStatus = { id: string; name: string; description: string; enabled: boolean }
 
 export class ApiError extends Error {

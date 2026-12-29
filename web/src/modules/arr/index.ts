@@ -2,6 +2,7 @@ import type { WebModule } from '../../lib/modules'
 
 export default {
   id: 'arr',
+  group: 'Downloading',
   nav: [{ label: 'Find', href: '/arr' }],
   routes: [
     { path: '/arr', load: () => import('./Titles.svelte') },

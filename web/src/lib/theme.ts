@@ -1,6 +1,6 @@
-// The look chosen on this device. Empty values follow the device and the
-// built-in colour.
-export type Theme = { mode: '' | 'dark' | 'light'; accent: string }
+// The look chosen on this device. Empty values mean dark and the built-in
+// colour. The mode 'auto' follows the device.
+export type Theme = { mode: '' | 'light' | 'auto'; accent: string }
 
 const KEY = 'appearance'
 
@@ -8,7 +8,7 @@ export function readTheme(): Theme {
   try {
     const t = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     return {
-      mode: t.mode === 'dark' || t.mode === 'light' ? t.mode : '',
+      mode: t.mode === 'light' || t.mode === 'auto' ? t.mode : '',
       accent: /^#[0-9a-f]{6}$/i.test(t.accent) ? t.accent : '',
     }
   } catch {

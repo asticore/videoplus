@@ -21,9 +21,9 @@
   <p class="muted">Applies to this device.</p>
   <label>Theme
     <select value={theme.mode} onchange={(e) => set({ mode: e.currentTarget.value as Theme['mode'] })}>
-      <option value="">Same as the device</option>
-      <option value="dark">Dark</option>
+      <option value="">Dark</option>
       <option value="light">Light</option>
+      <option value="auto">Same as the device</option>
     </select>
   </label>
   <div class="row" role="group" aria-label="Accent colour">

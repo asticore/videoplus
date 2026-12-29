@@ -2,6 +2,7 @@ import type { WebModule } from '../../lib/modules'
 
 export default {
   id: 'livetv',
+  group: 'Live TV',
   nav: [{ label: 'Live TV', href: '/livetv' }],
   routes: [
     { path: '/livetv', load: () => import('./Channels.svelte') },

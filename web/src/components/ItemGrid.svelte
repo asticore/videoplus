@@ -4,9 +4,8 @@
   import Card from './Card.svelte'
 
   /** query is the query string for /api/items. */
-  let { query, empty }: { query: string; empty: string } = $props()
+  let { query, empty, total = $bindable(-1) }: { query: string; empty: string; total?: number } = $props()
   let items = $state<Item[]>([])
-  let total = $state(-1)
   let error = $state('')
   let end = $state<HTMLElement>()
   let run = 0

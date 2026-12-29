@@ -1,3 +1,4 @@
+/* Dark unless Appearance says otherwise. */
 :root {
   color-scheme: dark;
   --bg: #121113;
@@ -12,10 +13,11 @@
   --bad: #ff8b8b;
   --radius: 10px;
   --gap: 16px;
+  --side: clamp(16px, 4vw, 48px);
   font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
 }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme='dark']) {
+  :root[data-theme='auto'] {
     color-scheme: light;
     --bg: #faf7f6;
     --panel: #ffffff;
@@ -42,7 +44,6 @@
   --good: #1c7244;
   --bad: #b3261e;
 }
-:root[data-theme='dark'] { color-scheme: dark; }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
 h1, h2, h3, p { margin: 0; }
