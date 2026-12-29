@@ -15,7 +15,7 @@
   font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
 }
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme='dark']) {
     color-scheme: light;
     --bg: #faf7f6;
     --panel: #ffffff;
@@ -29,6 +29,20 @@
     --bad: #b3261e;
   }
 }
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #faf7f6;
+  --panel: #ffffff;
+  --raised: #f0ebe9;
+  --line: #ddd5d2;
+  --text: #221d1f;
+  --muted: #6b6165;
+  --accent: #b83a1c;
+  --on-accent: #ffffff;
+  --good: #1c7244;
+  --bad: #b3261e;
+}
+:root[data-theme='dark'] { color-scheme: dark; }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
 h1, h2, h3, p { margin: 0; }
