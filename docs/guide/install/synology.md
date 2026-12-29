@@ -14,14 +14,22 @@ Synology runs DSM 7.
 
 FFmpeg is not in the package. Install it from the SynoCommunity package source, as the installer page says.
 
-## 2. Give the package access to your media
+## 2. Choose your media folders
 
-Video Plus runs as a user called `videoplus`. It needs access to your shared folders.
+The installer asks for the shared folders that hold your movies and TV, your music and your photos. It starts with `video`, `music` and `photo`. Type the names your NAS uses. A folder that does not exist is created.
+
+Video Plus gets read and write access to those folders. You do not need to set any permissions for them.
+
+## Give access to another folder
+
+Video Plus runs as a user called `videoplus`. DSM does not let a package open folders it was not given, so add any other folder yourself:
 
 1. In **Control Panel**, open **Shared Folder**.
-2. Edit each folder that holds media.
-3. Under **Permissions**, choose **System internal user**.
-4. Give `videoplus` read access. Give read and write access only if you want Video Plus to sort files.
+2. Edit the folder.
+3. Under **Permissions**, choose **System internal user** from the list at the top.
+4. Give `videoplus` read and write access, or read access if it should never move or rename files. Save.
+
+If a folder inside a shared folder still cannot be opened, right-click it in **File Station**, choose **Properties**, **Permission**, give `videoplus` the same access, and apply it to the folder, its subfolders and files.
 
 ## 3. Open it
 

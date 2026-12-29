@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"os/user"
 	"runtime"
 	"strings"
@@ -141,6 +142,10 @@ func (e notAllowed) Unwrap() error { return e.error }
 func (e notAllowed) Error() string {
 	if runtime.GOOS == "windows" {
 		return `Video Plus is not allowed to open it. In its Properties, Security, give NT SERVICE\VideoPlus access`
+	}
+	if os.Getenv("SYNOPKG_PKGNAME") != "" {
+		return "Video Plus is not allowed to open it. In DSM, open Control Panel, Shared Folder, edit the folder, " +
+			"choose System internal user under Permissions, and give videoplus read and write access"
 	}
 	who := "the user that runs Video Plus"
 	if u, err := user.Current(); err == nil {

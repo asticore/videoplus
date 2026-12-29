@@ -1,2 +1,7 @@
 #!/bin/sh
+# Remember the chosen folders, so the update page can offer them again.
+if [ -n "${wizard_video:-}" ]; then
+  printf 'wizard_video=%s\nwizard_music=%s\nwizard_photo=%s\n' \
+    "$wizard_video" "${wizard_music:-}" "${wizard_photo:-}" >"$SYNOPKG_PKGVAR/folders"
+fi
 exit 0

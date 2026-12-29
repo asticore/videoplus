@@ -47,9 +47,22 @@ extractsize="$(du -sk "$work/target" | cut -f1)"
 checksum="$(md5sum "$work/spk/package.tgz" | cut -d' ' -f1)"
 INFO
 echo '{"defaults": {"run-as": "package"}}' >"$work/spk/conf/privilege"
-echo '{"port-config": {"protocol-file": "port/videoplus.sc"}}' >"$work/spk/conf/resource"
+# data-share gives the package user read and write access to the shared folders
+# named on the setup page, creating any that are missing. DSM fills in {{...}}.
+cat >"$work/spk/conf/resource" <<'JSON'
+{"port-config": {"protocol-file": "port/videoplus.sc"},
+ "data-share": {"shares": [
+  {"name": "{{wizard_video}}", "permission": {"rw": ["videoplus"]}},
+  {"name": "{{wizard_music}}", "permission": {"rw": ["videoplus"]}},
+  {"name": "{{wizard_photo}}", "permission": {"rw": ["videoplus"]}}]}}
+JSON
+# The same page on install and on update: an update without it would leave the names empty.
+mkdir "$work/spk/WIZARD_UIFILES"
+cp "$here/wizard/upgrade_uifile.sh" "$work/spk/WIZARD_UIFILES/install_uifile.sh"
+cp "$here/wizard/upgrade_uifile.sh" "$work/spk/WIZARD_UIFILES/upgrade_uifile.sh"
+chmod 755 "$work/spk/WIZARD_UIFILES/"*
 cp -r "$here/scripts" "$work/spk/scripts"
 chmod 755 "$work/spk/scripts/"*
 cp "$here/../icons/64.png" "$work/spk/PACKAGE_ICON.PNG"
 cp "$here/../icons/256.png" "$work/spk/PACKAGE_ICON_256.PNG"
-$tar -cf "$out/videoplus-$version-synology-dsm7-${goarch/amd64/x64}.spk" -C "$work/spk" INFO PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG conf package.tgz scripts
+$tar -cf "$out/videoplus-$version-synology-dsm7-${goarch/amd64/x64}.spk" -C "$work/spk" INFO PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG conf package.tgz scripts WIZARD_UIFILES
