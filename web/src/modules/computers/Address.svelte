@@ -62,6 +62,16 @@
         <p class="muted">Use a name you own. You add one record for it where you bought the domain. If the record is missing, the test tells you exactly what to add.</p>
         <label>2. Port on this computer<input type="number" min="1" max="65535" bind:value={form.port} required /></label>
         <p class="muted">On your router, look for port forwarding. Forward outside port <strong>443</strong> (TCP) to <strong class="break">{saved.lanIp || 'this computer'}</strong>, port <strong>{form.port}</strong>.</p>
+        <details class="muted">
+          <summary>Synology router, step by step</summary>
+          <ol>
+            <li>Open the router in a browser (usually router.synology.com:8000) and sign in. This is Synology Router Manager.</li>
+            <li>Network Center, Local Network, DHCP Reservation: reserve {saved.lanIp || 'the address of this computer'}, so it does not change.</li>
+            <li>Network Center, Port Forwarding, Create: public port 443, private address {saved.lanIp || 'this computer'}, private port {form.port}, protocol TCP. Save.</li>
+            <li>If your provider gave you another router in front, forward port 443 there to the Synology router first.</li>
+          </ol>
+          <p>On another brand, find "Port forwarding" and enter the same numbers.</p>
+        </details>
         <p class="muted">3. Choose Save and test. Video Plus then gets a free security certificate and renews it by itself. This accepts the <a class="link" href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">terms of Let's Encrypt</a>. The test asks Cloudflare what your public internet address is.</p>
       </section>
     {:else if form.mode === 'other'}

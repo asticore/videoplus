@@ -2,6 +2,7 @@
 package playback
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -119,11 +120,51 @@ func (s *Service) Routes() []httpx.Route {
 			}
 			return httpx.NoContent(w)
 		}},
-		{Method: "DELETE", Path: "/api/streams/{session}", Access: httpx.User, Summary: "End a converted stream", Handle: func(w http.ResponseWriter, r *http.Request) error {
-			s.end(r.PathValue("session"), auth.From(r.Context()).ID)
-			return httpx.NoContent(w)
-		}},
+		{Method: "DELETE", Path: "/api/streams/{session}", Access: httpx.User, Summary: "End a converted stream. An admin may end anyone's", Handle: s.handleStop},
+		{Method: "GET", Path: "/api/streams", Access: httpx.Admin, Summary: "Converted streams that are running", Resp: []Stream{}, Handle: s.handleStreams},
 	}
+}
+
+// Stream is a converted stream that is running.
+type Stream struct {
+	ID        string `json:"id"`
+	User      string `json:"user"`
+	ItemID    int64  `json:"itemId"`
+	Title     string `json:"title"` // "" when the admin may not see it
+	StartedAt int64  `json:"startedAt"`
+}
+
+func (s *Service) handleStreams(w http.ResponseWriter, r *http.Request) error {
+	out := []Stream{}
+	s.mu.Lock()
+	for _, x := range s.sessions {
+		out = append(out, Stream{ID: x.id, User: x.name, ItemID: x.item, StartedAt: x.started})
+	}
+	s.mu.Unlock()
+	slices.SortFunc(out, func(a, b Stream) int { return cmp.Compare(a.StartedAt, b.StartedAt) })
+	for i := range out {
+		if s.lib == nil {
+			break
+		}
+		// An item the admin may not see keeps its title to itself.
+		if item, err := s.lib.Item(r.Context(), auth.From(r.Context()), out[i].ItemID); err == nil {
+			out[i].Title = item.Title
+			if item.ParentTitle != "" {
+				out[i].Title = item.ParentTitle + " · " + item.Title
+			}
+		}
+	}
+	return httpx.JSON(w, out)
+}
+
+func (s *Service) handleStop(w http.ResponseWriter, r *http.Request) error {
+	id, u := r.PathValue("session"), auth.From(r.Context())
+	if u.Admin() {
+		s.endWhere(func(x *session) bool { return x.id == id })
+	} else {
+		s.end(id, u.ID)
+	}
+	return httpx.NoContent(w)
 }
 
 func (s *Service) end(id string, user int64) {
@@ -205,7 +246,7 @@ func (s *Service) handlePlayback(w http.ResponseWriter, r *http.Request) error {
 			pl.copyVideo = false // cannot find where to cut, so convert instead
 		}
 	}
-	x, err := s.start(ctx, u.ID, input, pl, at)
+	x, err := s.start(ctx, u, item.ID, input, pl, at)
 	if err != nil {
 		return err
 	}

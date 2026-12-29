@@ -15,6 +15,29 @@
   let again = $state(false)
   let keep = $state(false)
   let busy = $state(false)
+  let link = $state('')
+  let files = $state<FileList>()
+  let category = $state('movies')
+  let added = $state('')
+
+  async function paste(e: SubmitEvent) {
+    e.preventDefault()
+    const form = e.target as HTMLFormElement
+    const file = files?.[0]
+    added = ''
+    await run(async () => {
+      let data: string | undefined
+      if (file) {
+        if (file.size > 10_000_000) throw new Error('A file can be up to 10 MB.')
+        data = btoa(Array.from(new Uint8Array(await file.arrayBuffer()), (b) => String.fromCharCode(b)).join(''))
+      }
+      await api('POST', '/api/arr/queue/paste', { link, name: file?.name, file: data, category })
+      link = ''
+      files = undefined
+      form.reset()
+      added = 'Added to the queue.'
+    })
+  }
 
   const load = () => get<QueueView>('/api/arr/queue').then((r) => (q = r), (e) => (error = message(e)))
   void load()
@@ -38,6 +61,14 @@
 <div class="stack">
   <h1>Queue</h1>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <form class="panel stack" onsubmit={paste}>
+    <h2>Add a download</h2>
+    <label>Magnet link, or web address of a .torrent or .nzb file<input bind:value={link} autocapitalize="off" spellcheck="false" /></label>
+    <label>Or choose a .torrent or .nzb file<input type="file" accept=".torrent,.nzb" bind:files /></label>
+    <label>What is it?<select bind:value={category}><option value="movies">Movie</option><option value="tv">TV</option><option value="other">Something else (stays in the download folder)</option></select></label>
+    <div><button class="primary" disabled={busy || (!link.trim() && !files?.length)}>Download</button></div>
+    {#if added}<p role="status">{added}</p>{/if}
+  </form>
   {#if q}
     {#if !q.downloads.length && !q.waiting.length}<p class="muted">Nothing is downloading.</p>{/if}
     {#each q.downloads as d (d.id)}
@@ -49,7 +80,7 @@
             <small class="muted">{[d.release.quality, bytes(d.size), d.client, d.release.indexer].filter(Boolean).join(' · ')}</small>
           </div>
           <div class="row">
-            {#if d.state === 'attention'}<button class="primary" onclick={() => (fixing = fixing === d.id ? null : d.id)}>Sort it out</button>{/if}
+            {#if d.state === 'attention' && d.titleId}<button class="primary" onclick={() => (fixing = fixing === d.id ? null : d.id)}>Sort it out</button>{/if}
             <button class="quiet" onclick={() => { removing = removing === d.id ? null : d.id; block = again = keep = false }}>Remove</button>
           </div>
         </div>

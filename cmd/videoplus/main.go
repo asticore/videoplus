@@ -13,6 +13,7 @@ import (
 
 	_ "github.com/asticore/videoplus/internal/all"
 	"github.com/asticore/videoplus/internal/config"
+	"github.com/asticore/videoplus/internal/logbuf"
 	"github.com/asticore/videoplus/internal/media"
 	"github.com/asticore/videoplus/internal/module"
 	"github.com/asticore/videoplus/internal/nodes"
@@ -61,7 +62,7 @@ func run(ctx context.Context, args []string) error {
 	if cfg.Debug {
 		level = slog.LevelDebug
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	log := slog.New(logbuf.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 	// The first-run page can switch between being a main server and belonging to
 	// another one, so this can go round more than once.
 	for ctx.Err() == nil {

@@ -16,6 +16,7 @@
           { id: 'features', label: 'Features', load: () => import('./Features.svelte') },
           { id: 'backups', label: 'Backups', load: () => import('./Backups.svelte') },
           { id: 'updates', label: 'Updates', load: () => import('./Updates.svelte') },
+          { id: 'monitor', label: 'Dashboard', load: () => import('./Monitor.svelte') },
           { id: 'health', label: 'Health and activity', load: () => import('./Health.svelte') },
           ...webModules.filter((m) => isOn(m.id)).flatMap((m) => (m.settings ?? []).map((s, i) => ({ id: i ? `${m.id}-${i}` : m.id, ...s }))),
         ]

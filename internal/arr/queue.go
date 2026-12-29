@@ -326,6 +326,9 @@ func (s *Service) poll(ctx context.Context) (bool, error) {
 // when the program no longer has it.
 func (s *Service) follow(ctx context.Context, conf Settings, c download.Config, cl download.Client, g Grab, d *download.Download) (bool, error) {
 	now := db.Now()
+	if g.Release.To != "" {
+		return s.followPasted(ctx, c, g, d)
+	}
 	if d == nil {
 		if g.State == stateImporting {
 			return false, nil
