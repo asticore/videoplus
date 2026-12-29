@@ -59,7 +59,8 @@
   // menu, and pages with a group are listed in Settings.
   const inBar = ['/livetv', '/adult']
   const allNav = $derived(active.flatMap((m) => m.nav ?? []).filter((n) => !n.group && hasKind(n.kinds)))
-  const mainNav = $derived(allNav.filter((n) => inBar.includes(n.href)))
+  // A library that has its own page is linked already.
+  const mainNav = $derived(allNav.filter((n) => inBar.includes(n.href) && !libraryLinks.some((l) => l.href === n.href)))
   const menuNav = $derived(allNav.filter((n) => !inBar.includes(n.href)))
   const here = (href: string) => (location.path === href ? 'page' : undefined)
   const inSettings = $derived(location.path.startsWith('/settings') || !!current?.route.settings)
