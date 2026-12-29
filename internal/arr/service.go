@@ -106,6 +106,7 @@ func newService(d module.Deps) *Service {
 
 func initModule(d module.Deps) (module.Parts, error) {
 	s := newService(d)
+	d.Library.OnMove(followMove)
 	return module.Parts{
 		Jobs: map[string]jobs.Handler{
 			"arr.search":  {MaxAttempts: 2, Run: s.runSearch},
@@ -412,4 +413,20 @@ func (s *Service) replaceFile(ctx context.Context, f File, why string) error {
 		return err
 	}
 	return s.QueueSearch(ctx, t.ID, ids)
+}
+
+// followMove keeps the files and subtitles known here in step with a rename in
+// the library.
+func followMove(ctx context.Context, tx *sql.Tx, root, from, to string) error {
+	for _, q := range []string{
+		`UPDATE OR IGNORE arr_files SET rel = ?3 WHERE node_id = 1 AND root = ?1 AND rel = ?2`,
+		`UPDATE arr_files SET parts = (SELECT json_group_array(json(CASE WHEN json_extract(value, '$.rel') = ?2 THEN json_set(value, '$.rel', ?3) ELSE value END)) FROM json_each(parts))
+			WHERE node_id = 1 AND root = ?1 AND parts <> '[]'`,
+		`UPDATE arr_subtitles SET path = ?3 WHERE path = ?2 AND file_id IN (SELECT id FROM arr_files WHERE node_id = 1 AND root = ?1)`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, root, from, to); err != nil {
+			return err
+		}
+	}
+	return nil
 }

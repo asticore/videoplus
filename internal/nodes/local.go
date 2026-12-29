@@ -31,6 +31,9 @@ var skipDirs = map[string]bool{
 	"deleted scenes": true, "interviews": true, "trailers": true,
 }
 
+// Skipped reports whether scans leave out folders of this name.
+func Skipped(name string) bool { return skipDirs[strings.ToLower(name)] }
+
 func resolve(root, rel string) (string, error) {
 	if rel == "" {
 		return root, nil

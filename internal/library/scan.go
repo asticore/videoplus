@@ -66,6 +66,7 @@ type fileKey struct {
 type known struct {
 	id, size, modified int64
 	probed, missing    bool
+	pinned             bool // renamed by hand, see rename.go
 }
 
 func (s *Service) runScan(ctx context.Context, raw json.RawMessage, report jobs.Report) error {
@@ -84,6 +85,8 @@ func (s *Service) runScan(ctx context.Context, raw json.RawMessage, report jobs.
 	if !ok || !s.Enabled(kind.Module) {
 		return nil
 	}
+	s.scanning.RLock()
+	defer s.scanning.RUnlock()
 	problems, err := s.scan(ctx, lib, kind, p.Full, report)
 	if err != nil {
 		return err
@@ -179,6 +182,17 @@ func (s *Service) scan(ctx context.Context, lib Library, kind Kind, full bool, r
 				problems = append(problems, fmt.Sprintf("Could not read %s. The file may be damaged.", f.Rel))
 			}
 		}
+		// A renamed file stays with its items, whatever its name says now.
+		if old.pinned {
+			probe, err := json.Marshal(in.Probe)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := s.db.ExecContext(ctx, `UPDATE files SET size = ?, modified_at = ?, probed = ?, probe = ?, missing_at = NULL WHERE id = ?`, f.Size, f.Modified, probed, string(probe), old.id); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		place, ok := kind.Identify(in)
 		if !ok {
 			problems = append(problems, fmt.Sprintf("Could not tell what %s is from its name.", in.Rel))
@@ -256,7 +270,7 @@ func hasUnder(have map[fileKey]known, f Folder) bool {
 }
 
 func (s *Service) knownFiles(ctx context.Context, lib int64) (map[fileKey]known, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, node_id, root, rel, size, modified_at, probed, missing_at IS NOT NULL FROM files WHERE library_id = ?`, lib)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, node_id, root, rel, size, modified_at, probed, missing_at IS NOT NULL, pinned FROM files WHERE library_id = ?`, lib)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +279,7 @@ func (s *Service) knownFiles(ctx context.Context, lib int64) (map[fileKey]known,
 	for rows.Next() {
 		var k known
 		var key fileKey
-		if err := rows.Scan(&k.id, &key.node, &key.root, &key.rel, &k.size, &k.modified, &k.probed, &k.missing); err != nil {
+		if err := rows.Scan(&k.id, &key.node, &key.root, &key.rel, &k.size, &k.modified, &k.probed, &k.missing, &k.pinned); err != nil {
 			return nil, err
 		}
 		out[key] = k
