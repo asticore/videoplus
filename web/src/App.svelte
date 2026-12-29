@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { app, isOn, loadStatus, onUpdate, stopListening } from './lib/app.svelte'
+  import { app, hasKind, isOn, loadStatus, onUpdate, stopListening } from './lib/app.svelte'
   import { api, message } from './lib/api'
   import { webModules } from './lib/modules'
   import { go, links, location, match, type Route } from './lib/router.svelte'
   import Login from './pages/Login.svelte'
   import Setup from './pages/Setup.svelte'
+  import Settings from './pages/settings/Settings.svelte'
 
   const core: Route[] = [
     { path: '/', load: () => import('./pages/Home.svelte') },
@@ -12,8 +13,8 @@
     { path: '/search', load: () => import('./pages/Search.svelte') },
     { path: '/item/:id', load: () => import('./pages/Item.svelte') },
     { path: '/watch/:id', load: () => import('./pages/Watch.svelte'), bare: true },
-    { path: '/settings', load: () => import('./pages/settings/Settings.svelte') },
-    { path: '/settings/:section', load: () => import('./pages/settings/Settings.svelte') },
+    { path: '/settings', load: async () => ({ default: Settings }) },
+    { path: '/settings/:section', load: async () => ({ default: Settings }) },
   ]
   const active = $derived(webModules.filter((m) => isOn(m.id)))
   // Pages for visitors without an account. The server refuses them while the module is off.
@@ -54,12 +55,15 @@
     }
     return links
   })
-  // The bar holds what is used most. The rest goes under More.
-  const inBar = ['/arr', '/livetv']
-  const allNav = $derived(active.flatMap((m) => m.nav ?? []))
-  const mainNav = $derived(allNav.filter((n) => inBar.includes(n.href)))
-  const moreNav = $derived(allNav.filter((n) => !inBar.includes(n.href)))
+  // The bar holds the places to watch. Other browsing pages sit in the account
+  // menu, and pages with a group are listed in Settings.
+  const inBar = ['/livetv', '/adult']
+  const allNav = $derived(active.flatMap((m) => m.nav ?? []).filter((n) => !n.group && hasKind(n.kinds)))
+  // A library that has its own page is linked already.
+  const mainNav = $derived(allNav.filter((n) => inBar.includes(n.href) && !libraryLinks.some((l) => l.href === n.href)))
+  const menuNav = $derived(allNav.filter((n) => !inBar.includes(n.href)))
   const here = (href: string) => (location.path === href ? 'page' : undefined)
+  const inSettings = $derived(location.path.startsWith('/settings') || !!current?.route.settings)
 </script>
 
 <div {@attach links}>
@@ -83,18 +87,19 @@
         {#each libraryLinks as l (l.href)}<a href={l.href} aria-current={here(l.href)}>{l.name}</a>{/each}
         {#each mainNav as n (n.href)}<a href={n.href} aria-current={here(n.href)}>{n.label}</a>{/each}
       </nav>
-      {#if moreNav.length}
-        {#key location.path}
-          <details class="more">
-            <summary class={{ current: moreNav.some((n) => location.path === n.href) }}>More</summary>
-            <div class="panel">{#each moreNav as n (n.href)}<a href={n.href} aria-current={here(n.href)}>{n.label}</a>{/each}</div>
-          </details>
-        {/key}
-      {/if}
       <form role="search" onsubmit={search}><input type="search" placeholder="Search" aria-label="Search" bind:value={term} /></form>
       <div class="account">
-        <a href="/settings" aria-current={location.path.startsWith('/settings') ? 'page' : undefined}>Settings</a>
-        <button class="quiet" onclick={signOut}>Sign out</button>
+        <a href="/settings" aria-current={inSettings ? 'page' : undefined}>Settings</a>
+        {#key location.path}
+          <details class="menu">
+            <summary aria-label="Account: {app.user.name}"><span class="avatar">{app.user.name.slice(0, 1).toUpperCase()}</span></summary>
+            <div class="panel">
+              <p class="muted">{app.user.name}</p>
+              {#each menuNav as n (n.href)}<a href={n.href} aria-current={here(n.href)}>{n.label}</a>{/each}
+              <button class="quiet" onclick={signOut}>Sign out</button>
+            </div>
+          </details>
+        {/key}
       </div>
     </header>
     <main>
@@ -103,7 +108,10 @@
         {#await current.route.load()}
           <p class="muted">Loading…</p>
         {:then page}
-          {#key current.route.path + JSON.stringify(current.params)}<page.default params={current.params} />{/key}
+          {#key current.route.path + JSON.stringify(current.params)}
+            {#if current.route.settings}<Settings params={current.params} page={page.default} />
+            {:else}<page.default params={current.params} />{/if}
+          {/key}
         {:catch}
           <p class="error">This page could not be loaded. Reload to try again.</p>
         {/await}
@@ -115,21 +123,22 @@
 </div>
 
 <style>
-  header { display: flex; align-items: center; gap: 8px 20px; padding: 10px clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header { position: sticky; top: 0; z-index: 10; background: var(--bg); display: flex; align-items: center; gap: 8px 20px; padding: 8px var(--side); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.01em; }
   nav { display: flex; gap: 4px; overflow-x: auto; flex: 1 1 200px; min-width: 0; }
   nav a, .account a { display: flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent; }
   nav a:hover, .account a:hover { color: var(--text); }
   a[aria-current='page'] { color: var(--text); border-bottom-color: var(--accent); }
   form { flex: 0 1 220px; }
-  .more { position: relative; }
-  .more summary { display: flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
-  .more summary.current { color: var(--text); border-bottom-color: var(--accent); }
-  .more div { position: absolute; right: 0; top: 100%; z-index: 20; display: grid; min-width: 180px; padding: 6px; }
-  .more div a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; white-space: nowrap; }
-  .account { display: flex; align-items: center; }
-  main { padding: 28px clamp(16px, 4vw, 40px) 64px; }
+  .account { display: flex; align-items: center; gap: 8px; }
+  .menu { position: relative; }
+  .menu summary { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; cursor: pointer; list-style: none; border-radius: 50%; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .avatar { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  .menu div { position: absolute; right: 0; top: 100%; z-index: 20; display: grid; min-width: 200px; padding: 6px; box-shadow: 0 12px 32px #0008; }
+  .menu div a, .menu div p, .menu div button { display: flex; align-items: center; justify-content: start; min-height: 44px; padding: 0 12px; white-space: nowrap; }
+  main { padding: 28px var(--side) 64px; }
   .center { min-height: 100dvh; display: grid; place-content: center; }
   .scan { margin-bottom: 16px; }
-  @media (max-width: 720px) { nav { order: 3; flex: 1 1 0; } .more { order: 3; } form { order: 4; flex: 1 1 100%; } .account { margin-left: auto; } }
+  @media (max-width: 720px) { header { position: static; } nav { order: 3; flex: 1 1 100%; } form { order: 4; flex: 1 1 100%; } .account { margin-left: auto; } }
 </style>

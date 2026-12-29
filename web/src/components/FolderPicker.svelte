@@ -8,12 +8,18 @@
   let typed = $state('')
   let error = $state('')
 
+  let run = 0
   async function open(path: string) {
     error = ''
+    const mine = ++run
+    const before = typed
     try {
-      at = await get<Listing>(`/api/browse?node=${nodeId}&path=${encodeURIComponent(path)}`)
-      typed = at.path
-    } catch (e) { error = message(e) }
+      const listing = await get<Listing>(`/api/browse?node=${nodeId}&path=${encodeURIComponent(path)}`)
+      if (mine !== run) return
+      at = listing
+      // Keep what was typed while the list was still on its way.
+      if (typed === before) typed = listing.path
+    } catch (e) { if (mine === run) error = message(e) }
   }
   void open('')
 

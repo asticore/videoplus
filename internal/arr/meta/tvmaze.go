@@ -21,6 +21,9 @@ type TVmaze struct {
 	Client *http.Client
 }
 
+// ErrNoShow is returned for a show or id TVmaze does not have.
+var ErrNoShow = errors.New("TVmaze does not know that show")
+
 func (t *TVmaze) get(ctx context.Context, path string, out any) error {
 	for try := 0; ; try++ {
 		err := fetch.JSON(ctx, t.Client, "GET", t.Base+path, nil, out)
@@ -33,7 +36,7 @@ func (t *TVmaze) get(ctx context.Context, path string, out any) error {
 			}
 			continue
 		case s == http.StatusNotFound:
-			return errors.New("TVmaze does not know that show")
+			return ErrNoShow
 		case err != nil:
 			return fmt.Errorf("TVmaze: %w", err)
 		}

@@ -5,7 +5,7 @@
   type Settings = { tmdb: boolean; tvdb: boolean; tvFirst: string; language: string; folders: boolean }
   type Title = { id: number; type: string; title: string; year: number; status: string; provider: string }
 
-  const names: Record<string, string> = { tmdb: 'TMDB', tvdb: 'TheTVDB' }
+  const names: Record<string, string> = { tmdb: 'TMDB', tvdb: 'TheTVDB', tvmaze: 'TVmaze', wikidata: 'Wikipedia' }
 
   let settings = $state<Settings | null>(null)
   let tmdbKey = $state('')
@@ -63,9 +63,13 @@
 
 {#if settings}
   <form class="panel stack" onsubmit={saveKeys}>
-    <h2>Providers</h2>
-    <p class="muted">Each needs your own free or paid key. Text and pictures next to your files are used first.</p>
-    {#if !settings.tmdb && !settings.tvdb}<p class="error" role="status">No key is saved, so titles are not being looked up.</p>{/if}
+    <h2>Sources</h2>
+    <p class="muted">Titles are looked up without any key. Text and pictures next to your files are used first.</p>
+    <ul class="muted">
+      <li>TV shows come from TVmaze: descriptions, show posters, genres, network and episode names, dates and descriptions, in English.</li>
+      <li>Movies come from Wikidata and Wikipedia: year, genres, studios, director, cast, US age rating, IMDb and TMDB ids, description and poster. A file needs the year in its name, as in “Heat (1995)”.</li>
+      <li>With your own TMDB or TheTVDB key, that is asked first. It adds backgrounds, character names and more pictures. Titles already matched keep what they have.</li>
+    </ul>
     <label>TMDB API key or read access token
       <input type="password" autocomplete="off" bind:value={tmdbKey} placeholder={settings.tmdb ? 'Saved. Type to replace' : ''} />
     </label>
@@ -111,6 +115,8 @@
 
   <section class="panel stack muted">
     <h2>Credits</h2>
+    <p>TV data from <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">TVmaze</a>, licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a>.</p>
+    <p>Movie data from <a href="https://www.wikidata.org" target="_blank" rel="noreferrer">Wikidata</a> (CC0). Movie descriptions from <a href="https://www.wikipedia.org" target="_blank" rel="noreferrer">Wikipedia</a>, licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a>. Posters belong to their owners.</p>
     <p>This product uses the <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">TMDB</a> API but is not endorsed or certified by TMDB.</p>
     <p>Metadata provided by <a href="https://thetvdb.com" target="_blank" rel="noreferrer">TheTVDB</a>. Please consider adding missing information or <a href="https://thetvdb.com/subscribe" target="_blank" rel="noreferrer">subscribing</a>.</p>
   </section>

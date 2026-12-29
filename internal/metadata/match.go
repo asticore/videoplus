@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,13 +43,18 @@ func (s *service) runMatch(ctx context.Context, raw json.RawMessage, report jobs
 		return err
 	}
 	c, err := s.config(ctx)
-	if err != nil || c.TMDBKey == "" && c.TVDBKey == "" {
+	if err != nil {
 		return err
 	}
 	list, err := s.due(ctx, p.LibraryID)
 	if err != nil {
 		return err
 	}
+	// Titles that failed are still due, so the next batch steps over them.
+	list = list[min(p.Skip, len(list)):]
+	more := len(list) > batch
+	list = list[:min(len(list), batch)]
+	skip := p.Skip
 	tvProviders, movieProviders := s.providers(c, true), s.providers(c, false)
 	changed := false
 	var failed error // one bad title must not hold up the rest
@@ -63,7 +67,9 @@ func (s *service) runMatch(ctx context.Context, raw json.RawMessage, report jobs
 		done, err := s.match(ctx, providers, t)
 		if err != nil {
 			failed = fmt.Errorf("%s: %w", t.name, err)
-			if errors.Is(err, errKey) || ctx.Err() != nil {
+			skip++
+			if errors.Is(err, errKey) || errors.Is(err, errBusy) || ctx.Err() != nil {
+				more = false // the job is tried again later
 				break
 			}
 		}
@@ -71,6 +77,11 @@ func (s *service) runMatch(ctx context.Context, raw json.RawMessage, report jobs
 	}
 	if changed {
 		s.hub.Publish(events.Event{Type: "metadata.updated", Audience: events.Everyone, Data: map[string]int64{"libraryId": p.LibraryID}})
+	}
+	if more {
+		if err := s.jobs.Add(ctx, "metadata.match", jsonString(p.LibraryID), matchPayload{p.LibraryID, skip}); err != nil {
+			return err
+		}
 	}
 	return failed
 }
@@ -121,9 +132,13 @@ func (s *service) externalIDs(ctx context.Context, item int64) (map[string]strin
 	return out, rows.Err()
 }
 
+// batch is how many titles one job looks up. The free services are asked
+// slowly, so a big library takes hours, and other jobs must get their turn.
+const batch = 25
+
 // identify finds a title's id: from an id in its name or NFO, else by search.
 func identify(ctx context.Context, p provider, t title, ids map[string]string) (string, error) {
-	if id := ids[p.name()]; digits(id) {
+	if id := ids[p.name()]; validRef(p.name(), id) {
 		return id, nil
 	}
 	if imdb := ids["imdb"]; imdb != "" {
@@ -131,9 +146,21 @@ func identify(ctx context.Context, p provider, t title, ids map[string]string) (
 			return id, err
 		}
 	}
+	if m, ok := p.(*tvmaze); ok && t.tv && digits(ids["tvdb"]) {
+		if id, err := m.lookup(ctx, "tvdb", ids["tvdb"]); err != nil || id != "" {
+			return id, err
+		}
+	}
 	found, err := p.search(ctx, t.tv, t.name, t.year)
 	if err != nil {
 		return "", err
+	}
+	if _, ok := p.(strict); ok {
+		c, ok := only(found, t.tv, t.name, t.year)
+		if !ok {
+			return "", nil
+		}
+		return c.ID, nil
 	}
 	if c, ok := pick(found, t.name, t.year); ok {
 		return c.ID, nil
@@ -147,6 +174,14 @@ func identify(ctx context.Context, p provider, t title, ids map[string]string) (
 	}
 	c, _ := pick(found, t.name, t.year)
 	return c.ID, nil
+}
+
+// validRef reports whether id looks like one of that source's ids.
+func validRef(provider, id string) bool {
+	if provider == "wikidata" {
+		return isQID(id)
+	}
+	return digits(id)
 }
 
 func digits(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
@@ -180,6 +215,10 @@ func pick(found []Candidate, name string, year int) (Candidate, bool) {
 func (s *service) match(ctx context.Context, providers []provider, t title) (bool, error) {
 	// A title already matched stays with its provider and id.
 	if t.ref != "" {
+		// A movie whose key was removed keeps what it has.
+		if !t.tv && !slices.ContainsFunc(providers, func(p provider) bool { return p.name() == t.provider }) {
+			return false, s.setState(ctx, t.id, t.status, t.provider, t.ref, t.own)
+		}
 		for _, p := range providers {
 			if p.name() != t.provider {
 				continue
@@ -429,12 +468,8 @@ func (s *service) save(ctx context.Context, address, file string) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.client.Do(req)
+	res, err := send(ctx, s.client, req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
 		return err
 	}
 	defer res.Body.Close()

@@ -49,6 +49,11 @@ export async function attach(el: HTMLVideoElement, p: Playback, failed: (why: st
       if (e.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) { recovered = true; hls.recoverMediaError(); return }
       void explain(p.url).then(failed)
     })
+    // Copied video can start a moment after zero. Nothing plays until the
+    // position is inside what has arrived.
+    hls.on(Hls.Events.FRAG_BUFFERED, () => {
+      if (el.buffered.length && el.currentTime < el.buffered.start(0)) el.currentTime = el.buffered.start(0) + 0.01
+    })
     hls.loadSource(p.url)
     hls.attachMedia(el)
     return () => hls.destroy()

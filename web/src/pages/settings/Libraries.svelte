@@ -12,8 +12,6 @@
   let adding = $state('')
   get<{ id: string; name: string }[]>('/api/kinds').then((k) => (kinds = k), (e) => (error = message(e)))
   // Refused while movie and show details are switched off, which needs no notice.
-  let noKey = $state(false)
-  get<{ tmdb: boolean; tvdb: boolean }>('/api/metadata/settings').then((s) => (noKey = !s.tmdb && !s.tvdb), () => {})
   const missing = $derived(kinds.filter((k) => !app.libraries.some((l) => l.kind === k.id)))
   function add(kind: string) { adding = kind; editing = 'new' }
 
@@ -26,13 +24,20 @@
     try { await api('DELETE', `/api/libraries/${l.id}`); removing = null; await loadLibraries() } catch (e) { error = message(e) }
   }
   const close = () => (editing = null)
+  // An adult library is saved, but stays out of this list until the private area
+  // is unlocked. Without a word here it looks as if nothing happened.
+  let hidden = $state(false)
+  function added(kind: string) {
+    close()
+    hidden = kind === 'adult' && !app.libraries.some((l) => l.kind === 'adult')
+  }
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if note}<p role="status" class="muted">{note}</p>{/if}
-{#if noKey && app.libraries.some((l) => l.kind === 'movies' || l.kind === 'tv')}
-  <p class="panel">Titles have no pictures or descriptions yet, because there is no TheTVDB or TMDB key. <a href="/settings/metadata" style="text-decoration: underline">Add one</a>.</p>
+{#if hidden}
+  <p class="panel" role="status">The adult library was added. It is private, so it stays hidden until you <a href="/settings/adult"><u>set a PIN for your account</u></a> and unlock it under Private.</p>
 {/if}
+{#if note}<p role="status" class="muted">{note}</p>{/if}
 {#each app.libraries as l (l.id)}
   <section class="panel stack">
     {#if editing === l.id}
@@ -59,7 +64,7 @@
   </section>
 {/each}
 {#if editing === 'new'}
-  <section class="panel">{#key adding}<LibraryForm type={adding} saved={close} cancel={close} />{/key}</section>
+  <section class="panel">{#key adding}<LibraryForm type={adding} saved={added} cancel={close} />{/key}</section>
 {:else}
   <div><button class="primary" onclick={() => add('')}>Add a library</button></div>
   {#if missing.length}

@@ -1,8 +1,11 @@
 import type { Component } from 'svelte'
 
 export type Params = Record<string, string>
-/** path uses :name for a value, such as /photos/:id. The page gets { params }. */
-export type Route = { path: string; load: () => Promise<{ default: Component<any> }>; bare?: boolean; public?: boolean }
+/**
+ * path uses :name for a value, such as /photos/:id. The page gets { params }.
+ * settings shows the page inside Settings.
+ */
+export type Route = { path: string; load: () => Promise<{ default: Component<any> }>; bare?: boolean; public?: boolean; settings?: boolean }
 
 export const location = $state({ path: window.location.pathname, search: window.location.search })
 

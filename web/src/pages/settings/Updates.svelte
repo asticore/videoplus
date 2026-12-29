@@ -7,6 +7,7 @@
     checked: boolean; checkError: string; latest: string; notes: string; available: boolean
     installing: boolean; step: string; failure: string; problem: string
     canRollBack: boolean; rollBackTo: string; losesData: boolean
+    auto: boolean; hour: number; timeZone: string; checkedAt: number; result: string
   }
   let page = $state<Page | null>(null)
   let token = $state('')
@@ -39,8 +40,8 @@
   const install = () => { ask = ''; void run('Starting…', async () => { page = await api<Page>('POST', '/api/updates/install'); await follow() }) }
   const rollBack = () => { ask = ''; void run('Going back. Video Plus starts again…', async () => { await api('POST', '/api/updates/rollback'); await comeBack() }) }
 
-  const save = (change: { token?: string; prereleases?: boolean }) => run('Saving…', async () => {
-    page = await api<Page>('PUT', '/api/updates/settings', { prereleases: page!.prereleases, ...change })
+  const save = (change: { token?: string; prereleases?: boolean; auto?: boolean; hour?: number }) => run('Saving…', async () => {
+    page = await api<Page>('PUT', '/api/updates/settings', change)
     token = ''
   })
   const saveToken = (e: Event) => { e.preventDefault(); if (token.trim()) void save({ token }) }
@@ -94,6 +95,19 @@
   {/if}
 
   {#if page.supported}
+    <section class="panel stack">
+      <h2>Automatic updates</h2>
+      <label class="row"><input type="checkbox" checked={page.auto} disabled={!!busy} onchange={(e) => save({ auto: e.currentTarget.checked })} />Install updates automatically</label>
+      {#if page.auto}
+        <label>Install at about<select value={page.hour} disabled={!!busy} onchange={(e) => save({ hour: Number(e.currentTarget.value) })}>
+          {#each { length: 24 } as _, h}<option value={h}>{String(h).padStart(2, '0')}:00</option>{/each}
+        </select><small class="muted">By the server's clock{page.timeZone ? ` (${page.timeZone})` : ''}.</small></label>
+        <p class="muted">Video Plus looks for a new version every day. It backs up your data, installs and starts again only when nobody has been using it for 15 minutes and nothing is recording, converting or downloading. If that hour never comes up for three days, it uses the next quiet time. A version that does not start is undone and not tried again.</p>
+      {/if}
+      <p class="muted">Last check: {page.checkedAt ? new Date(page.checkedAt).toLocaleString() : 'never'}. {page.result}</p>
+      <p class="muted">Updates replace the Video Plus program only. FFmpeg, including the one in the Synology package and the Docker image, the tray icon, the menu bar and Android apps, and joined computers are not changed. For those, run the new installer or pull the new image.</p>
+    </section>
+
     <form class="panel stack" onsubmit={saveToken}>
       <h2>Where updates come from</h2>
       <label class="row"><input type="checkbox" checked={page.prereleases} disabled={!!busy} onchange={(e) => save({ prereleases: e.currentTarget.checked })} />Include test versions</label>
