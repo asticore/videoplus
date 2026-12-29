@@ -23,12 +23,13 @@
     { title: 'Planned', list: of('scheduled').sort((a, b) => a.start - b.start) },
     { title: 'Recorded', list: of('done').sort((a, b) => b.start - a.start) },
     { title: 'Did not work', list: of('failed').sort((a, b) => b.start - a.start) },
-    { title: 'Removed', list: of('trashed', 'cancelled').sort((a, b) => b.start - a.start), note: 'Removed recordings are deleted after 7 days.' },
+    { title: 'Removed', list: of('trashed', 'cancelled').sort((a, b) => b.start - a.start), note: 'Removed recordings are kept until you delete them.' },
   ].filter((s) => s.list.length))
   const remove: Partial<Record<Recording['status'], string>> = { scheduled: 'Cancel', recording: 'Stop', done: 'Remove', failed: 'Clear', cancelled: 'Forget', trashed: 'Delete now' }
 
   function drop(r: Recording) {
     if (r.status === 'trashed' && !confirm(`Delete ${r.title} for good?`)) return
+    if (r.status === 'done' && !confirm(`Remove ${r.title}? You can restore it.`)) return
     void run('DELETE', `/api/livetv/recordings/${r.id}`)
   }
 </script>

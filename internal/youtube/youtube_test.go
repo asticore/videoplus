@@ -175,8 +175,17 @@ func TestFollowDownloadAndRemove(t *testing.T) {
 	}
 	call("PUT", source, SourceInput{Rules: Rules{KeepLast: 1}}, 204, nil)
 	s.work(t.Context())
-	if _, err := os.Stat(older); !os.IsNotExist(err) {
-		t.Fatalf("the older video is still there: %v", err)
+	if _, err := os.Stat(older); err != nil {
+		t.Fatalf("a rule removed a video without confirmation: %v", err)
+	}
+	// The confirmed removal hides it, and nothing empties that trash by itself.
+	call("DELETE", fmt.Sprintf("/api/youtube/videos/%d/download", list[1].ID), nil, 204, nil)
+	if _, err := s.db.ExecContext(t.Context(), `UPDATE youtube_videos SET trashed_at = 1 WHERE status = 'trashed'`); err != nil {
+		t.Fatal(err)
+	}
+	s.work(t.Context())
+	if _, err := os.Stat(filepath.Join(folder, "A Channel", trashPrefix+"Title [newnewnew01].mp4")); err != nil {
+		t.Fatalf("the trash was emptied by itself: %v", err)
 	}
 	call("POST", fmt.Sprintf("/api/youtube/videos/%d/restore", list[1].ID), nil, 204, nil)
 	s.work(t.Context())

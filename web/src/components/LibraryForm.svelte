@@ -3,12 +3,12 @@
   import { isOn, loadLibraries } from '../lib/app.svelte'
   import FolderPicker from './FolderPicker.svelte'
 
-  let { library, saved, cancel }: { library?: Library; saved: () => void; cancel?: () => void } = $props()
+  let { library, type, saved, cancel }: { library?: Library; type?: string; saved: () => void; cancel?: () => void } = $props()
   // The form keeps its own copy, so typing is not lost when a scan finishes.
   // svelte-ignore state_referenced_locally
   let name = $state(library?.name ?? '')
   // svelte-ignore state_referenced_locally
-  let kind = $state(library?.kind ?? '')
+  let kind = $state(library?.kind ?? type ?? '')
   // svelte-ignore state_referenced_locally
   let folders = $state<Folder[]>([...(library?.folders ?? [])])
   let picking = $state<'computer' | number | null>(null)
@@ -20,7 +20,7 @@
   let busy = $state(false)
   let kinds = $state<{ id: string; name: string }[]>([])
 
-  get<{ id: string; name: string }[]>('/api/kinds').then((k) => { kinds = k; kind ||= k[0]?.id ?? '' }, (e) => (error = message(e)))
+  get<{ id: string; name: string }[]>('/api/kinds').then((k) => { kinds = k; kind ||= k.find((x) => x.id === 'movies')?.id ?? k[0]?.id ?? '' }, (e) => (error = message(e)))
   if (isOn('computers')) get<typeof computers>('/api/computers').then((c) => { computers = c }, () => {}) // only this server's folders are offered then
 
   function add(f: Folder) {

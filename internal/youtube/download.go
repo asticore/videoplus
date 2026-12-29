@@ -28,7 +28,6 @@ import (
 const (
 	downloadsKey = "youtube.downloads"
 	maxAttempts  = 3
-	trashFor     = 7 * 24 * time.Hour
 	trashPrefix  = ".videoplus-trash-"
 	partialDir   = ".videoplus-youtube"
 )
@@ -196,13 +195,6 @@ func (s *service) cancelSource(ctx context.Context, source int64) {
 
 // work does everything that needs the tools or touches downloaded files.
 func (s *service) work(ctx context.Context) {
-	// Trash and rules also apply while downloads are switched off.
-	if err := s.purge(ctx, `trashed_at < ?`, db.Now()-trashFor.Milliseconds()); err != nil && ctx.Err() == nil {
-		s.log.Error("could not empty the YouTube trash", "error", err)
-	}
-	if err := s.applyRules(ctx); err != nil && ctx.Err() == nil {
-		s.log.Error("could not apply YouTube keep rules", "error", err)
-	}
 	c, err := s.saved(ctx)
 	if err != nil || !c.Enabled {
 		return
@@ -478,38 +470,6 @@ func (s *service) handlePreview(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, out)
 }
 
-func (s *service) applyRules(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, keep_last, delete_watched FROM youtube_sources WHERE keep_last > 0 OR delete_watched = 1`)
-	if err != nil {
-		return err
-	}
-	rules := map[int64]Rules{}
-	for rows.Next() {
-		var id int64
-		var r Rules
-		if err := rows.Scan(&id, &r.KeepLast, &r.DeleteWatched); err != nil {
-			rows.Close()
-			return err
-		}
-		rules[id] = r
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for source, r := range rules {
-		ids, err := s.expired(ctx, source, r)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			if err := s.trash(ctx, id); err != nil {
-				s.log.Warn("could not remove a YouTube download", "video", id, "error", err)
-			}
-		}
-	}
-	return nil
-}
-
 // files is how a downloaded file is renamed and removed: only ever through the
 // hidden-name steps that nodes allows.
 type files interface {
@@ -544,7 +504,7 @@ func (s *service) downloaded(ctx context.Context, id int64, status string) (d do
 	return d, err
 }
 
-// trash hides a downloaded file. It can be restored until the trash is emptied.
+// trash hides a downloaded file. It can be restored until a person deletes it for good.
 func (s *service) trash(ctx context.Context, id int64) error {
 	d, err := s.downloaded(ctx, id, "done")
 	if err != nil {

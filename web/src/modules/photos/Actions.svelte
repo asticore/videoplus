@@ -44,7 +44,7 @@
       {#if album?.canAdd && !album.rule}<button disabled={busy} onclick={() => run(() => api('POST', `/api/photos/albums/${album!.id}/remove`, { ids }), ids)}>Take out of album</button>{/if}
       <button disabled={busy} onclick={() => (open = 'place')}>Set place</button>
       <button disabled={busy} onclick={() => (open = 'date')}>Fix time</button>
-      <button class="danger" disabled={busy} onclick={() => run(() => toBin(ids), ids, true)}>Move to bin</button>
+      <button class="danger" disabled={busy} onclick={() => confirm(`Move ${plural(photos.length, 'photo')} to the bin?`) && run(() => toBin(ids), ids, true)}>Move to bin</button>
     {/if}
   {/if}
   {#if error && !open}<p class="error" role="alert">{error}</p>{/if}

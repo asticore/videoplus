@@ -326,6 +326,9 @@ func (s *Service) poll(ctx context.Context) (bool, error) {
 // when the program no longer has it.
 func (s *Service) follow(ctx context.Context, conf Settings, c download.Config, cl download.Client, g Grab, d *download.Download) (bool, error) {
 	now := db.Now()
+	if g.Release.To != "" {
+		return s.followPasted(ctx, c, g, d)
+	}
 	if d == nil {
 		if g.State == stateImporting {
 			return false, nil
@@ -350,7 +353,8 @@ func (s *Service) follow(ctx context.Context, conf Settings, c download.Config, 
 	case stateImported:
 		if !c.RemoveDone || d.SeedDone {
 			if c.RemoveDone {
-				if err := cl.Remove(ctx, g.DownloadID, true); err != nil {
+				// Off the program's list only: nothing downloaded is deleted unasked.
+				if err := cl.Remove(ctx, g.DownloadID, false); err != nil {
 					return false, err
 				}
 			}
@@ -426,7 +430,7 @@ func (s *Service) fail(ctx context.Context, g Grab, why string, retry bool) erro
 	if err == nil && c.RemoveBad {
 		cl, err := s.open(c)
 		if err == nil {
-			err = cl.Remove(ctx, g.DownloadID, true)
+			err = cl.Remove(ctx, g.DownloadID, false) // keeps what was downloaded
 		}
 		if err != nil {
 			s.log.Warn("could not remove a failed download", "release", g.Release.Name, "error", err)

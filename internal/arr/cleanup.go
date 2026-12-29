@@ -82,15 +82,6 @@ func checkCleanup(ctx context.Context, s *Service, c *Cleanup) error {
 	if c.Days < 1 || c.Days > 365 {
 		return httpx.BadRequest("Show titles as leaving for 1 to 365 days, so there is time to keep one.")
 	}
-	if c.Enabled && c.Action != "unfollow" {
-		conf, err := s.Settings(ctx)
-		if err != nil {
-			return err
-		}
-		if conf.RecycleDays == 0 {
-			return httpx.BadRequest("Switch the recycle bin on first, under Settings, Downloads and imports. Then a mistake can be undone.")
-		}
-	}
 	return nil
 }
 
@@ -251,9 +242,19 @@ func (s *Service) leaving(ctx context.Context, u auth.User) ([]Leaving, error) {
 	return out, nil
 }
 
-// runCleanups puts new matches on the leaving list, takes off what no longer
-// matches, and removes what was on it long enough.
-func (s *Service) runCleanups(ctx context.Context) error {
+// LeavingRef names one entry of the leaving list.
+type LeavingRef struct {
+	TitleID int64 `json:"titleId"`
+	RuleID  int64 `json:"ruleId"`
+}
+
+// runCleanups puts new matches on the leaving list and takes off what no longer
+// matches. It never removes files: a person confirms that with cleanUp.
+func (s *Service) runCleanups(ctx context.Context) error { return s.cleanUp(ctx, nil) }
+
+// cleanUp is runCleanups that also removes the confirmed entries that are due.
+// Rules that only stop following remove no files and need no confirmation.
+func (s *Service) cleanUp(ctx context.Context, confirmed []LeavingRef) error {
 	all, err := cleanups.list(ctx, s.db)
 	if err != nil || len(all) == 0 {
 		return err
@@ -289,7 +290,7 @@ func (s *Service) runCleanups(ctx context.Context) error {
 	var names []string
 	var freed int64
 	for _, x := range list {
-		if x.Keep || x.At > db.Now() || done[x.TitleID] || conf.RecycleDays == 0 && x.Action != "unfollow" {
+		if x.Keep || x.At > db.Now() || done[x.TitleID] || x.Action != "unfollow" && !slices.Contains(confirmed, LeavingRef{x.TitleID, x.RuleID}) {
 			continue
 		}
 		done[x.TitleID] = true
@@ -365,7 +366,6 @@ func (s *Service) cleanupRoutes() []httpx.Route {
 			if err := httpx.Body(w, r, &c); err != nil {
 				return err
 			}
-			c.Enabled = false // the recycle bin only matters for real
 			if err := checkCleanup(r.Context(), s, &c); err != nil {
 				return err
 			}
@@ -388,6 +388,16 @@ func (s *Service) cleanupRoutes() []httpx.Route {
 				return err
 			}
 			if _, err := s.db.ExecContext(r.Context(), `UPDATE arr_leaving SET keep = ?, since = ? WHERE title_id = ? AND rule_id = ?`, in.Keep, db.Now(), r.PathValue("id"), in.RuleID); err != nil {
+				return err
+			}
+			return httpx.NoContent(w)
+		}},
+		{Method: "POST", Path: "/api/arr/leaving/remove", Access: httpx.Admin, Summary: "Remove the confirmed titles that are due on the leaving list. Their files go to the recycle bin", Req: []LeavingRef{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
+			var in []LeavingRef
+			if err := httpx.Body(w, r, &in); err != nil {
+				return err
+			}
+			if err := s.cleanUp(r.Context(), in); err != nil {
 				return err
 			}
 			return httpx.NoContent(w)

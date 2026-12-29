@@ -76,6 +76,7 @@
   }
 
   async function undo(b: SortBatch) {
+    if (!confirm('Undo this sort? Files are moved back, and copies or links it made are deleted.')) return
     busy = true
     error = ''
     said = ''

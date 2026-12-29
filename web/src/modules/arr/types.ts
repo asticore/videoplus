@@ -44,7 +44,7 @@ export type ImportView = { files: Found[]; error: string; units: Unit[] }
 
 export type HistoryEntry = { id: number; at: number; event: string; titleId: number | null; title: string; name: string; data: Record<string, unknown> }
 export type Blocked = { id: number; titleId: number | null; title: string; name: string; indexer: string; reason: string; at: number }
-export type Recycled = { id: number; rel: string; size: number; title: string; reason: string; at: number; removedAt: number }
+export type Recycled = { id: number; rel: string; size: number; title: string; reason: string; at: number }
 
 export type Indexer = {
   id: number; name: string; protocol: 'torrent' | 'usenet'; url: string; apiKey: string; categories: number[]; priority: number; enabled: boolean
@@ -73,7 +73,7 @@ export type Notifier = {
 export type Naming = { folder: string; season: string; file: string; daily: string; anime: string }
 export type NamingPreview = Naming & { error: string }
 export type Settings = {
-  rssMinutes: number; hardlinks: boolean; recycleDays: number; fileMode: string; folderMode: string; nfo: boolean; extras: string; minFreeGb: number
+  rssMinutes: number; hardlinks: boolean; fileMode: string; folderMode: string; nfo: boolean; extras: string; minFreeGb: number
   rename: boolean; unmonitor: boolean; propers: boolean; hardcoded: boolean; beforeOut: boolean; retry: boolean; maxAgeDays: number; maxSizeGb: number
   stalledHours: number; naming: Record<string, Naming>; sizes: Record<string, { min: number; max: number }>; tmdb: string; region: string
 }

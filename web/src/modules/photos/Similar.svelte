@@ -28,6 +28,7 @@
   }
   const clean = (g: Group) => run(async () => {
     const ids = g.items.filter((p) => leave[p.id]).map((p) => p.id)
+    if (!confirm(`Move ${plural(ids.length, 'photo')} to the bin?`)) return
     await bin(ids)
     undone = ids
     groups = groups!.filter((x) => x !== g)

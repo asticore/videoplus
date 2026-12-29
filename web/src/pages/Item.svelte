@@ -1,16 +1,22 @@
 <script lang="ts">
+  import EditDetails from '../components/EditDetails.svelte'
+  import RenameFiles from '../components/RenameFiles.svelte'
   import Card from '../components/Card.svelte'
   import { api, get, message, type ItemDetail } from '../lib/api'
   import { app, isOn } from '../lib/app.svelte'
   import { bytes, duration, language } from '../lib/format'
   import { download, inApp } from '../lib/native'
   import type { Params } from '../lib/router.svelte'
+  import FixMatch from '../modules/metadata/FixMatch.svelte'
   import Actions from '../modules/watching/Actions.svelte'
 
   let { params }: { params: Params } = $props()
   let item = $state<ItemDetail | null>(null)
   let error = $state('')
   let noArt = $state(false)
+  let tool = $state<'' | 'edit' | 'rename' | 'match'>('')
+  $effect(() => { void params.id; tool = '' })
+  const close = () => { tool = ''; void load() }
   const load = () => get<ItemDetail>(`/api/items/${params.id}`).then((i) => (item = i), (e) => (error = message(e)))
   $effect(() => { void load() })
 
@@ -37,9 +43,25 @@
         {#if item.playable && inApp && !app.user?.limits.noDownloads}<button onclick={() => download(item!.id)}>Download</button>{/if}
         <button onclick={() => mark(!watched)}>{watched ? 'Mark as not watched' : 'Mark as watched'}</button>
         {#if item.playable && isOn('sharing') && (app.user?.role === 'admin' || app.user?.role === 'member')}<a class="button" href="/sharing?item={item.id}">Share</a>{/if}
+        {#if app.user?.role === 'admin'}
+          <button onclick={() => (tool = 'edit')}>Edit details</button>
+          <button onclick={() => (tool = 'rename')}>Rename files</button>
+          {#if isOn('metadata') && (item.type === 'movie' || item.type === 'show')}<button onclick={() => (tool = 'match')}>Fix match</button>{/if}
+        {/if}
       </div>
+      {#key item.id}
+        {#if tool === 'edit'}<EditDetails {item} done={close} />
+        {:else if tool === 'rename'}<RenameFiles id={item.id} done={close} />
+        {:else if tool === 'match'}<section class="panel stack"><h2>Fix match</h2><FixMatch title={item} done={close} /></section>{/if}
+      {/key}
       {#if isOn('watching')}{#key item.id}<Actions {item} />{/key}{/if}
       {#if item.overview}<p class="overview">{item.overview}</p>{/if}
+      {#if item.collections.length}
+        <p class="muted">Series: {#each item.collections as c, i (c)}{i ? ', ' : ''}<a class="up" href="/search?collection={encodeURIComponent(c)}">{c}</a>{/each}</p>
+      {/if}
+      {#if item.tags.length}
+        <p class="muted">Tags: {#each item.tags as t, i (t)}{i ? ', ' : ''}<a class="up" href="/search?tag={encodeURIComponent(t)}">{t}</a>{/each}</p>
+      {/if}
       {#each item.files as f (f.id)}
         <p class="muted break small">
           {f.name}<br />

@@ -69,7 +69,8 @@ func (s *service) handleSave(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Body(w, r, &in); err != nil {
 		return err
 	}
-	c, err := s.config(r.Context())
+	// Read what was saved, so that a default is not stored as a choice.
+	c, err := settings.Get(r.Context(), s.db, configKey, options{})
 	if err != nil {
 		return err
 	}

@@ -245,16 +245,6 @@ func (s *service) undo(ctx context.Context, id int64) error {
 	return nil
 }
 
-// purge deletes originals that were kept for long enough.
-func (s *service) purge(ctx context.Context) error {
-	set, err := s.settings(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = s.deleteOriginals(ctx, `finished_at < ?`, db.Now()-int64(set.KeepDays)*24*time.Hour.Milliseconds())
-	return err
-}
-
 func (s *service) deleteOriginals(ctx context.Context, where string, args ...any) (int, error) {
 	s.swapping.Lock()
 	defer s.swapping.Unlock()

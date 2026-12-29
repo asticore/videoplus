@@ -59,7 +59,7 @@
 
   const move = (h: HadSubtitle, ms: number) => run(() => api<HadSubtitle>('POST', `/api/arr/subtitles/${h.id}/shift`, { ms, auto: false }), 'Moved the times.')
   const fit = (h: HadSubtitle) => run(() => api<HadSubtitle>('POST', `/api/arr/subtitles/${h.id}/shift`, { ms: 0, auto: true }), 'Fitted to the sound.')
-  const drop = (h: HadSubtitle) => run(() => api('DELETE', `/api/arr/subtitles/${h.id}`), 'Deleted.')
+  const drop = (h: HadSubtitle) => confirm('Delete these subtitles?') && run(() => api('DELETE', `/api/arr/subtitles/${h.id}`), 'Deleted.')
   const seconds = (ms: number) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixed(1)} s`
 </script>
 

@@ -55,8 +55,11 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "POST", Path: "/api/libraries/{id}/scan", Access: httpx.Admin, Summary: "Scan now. Add ?full=1 to read every file again", Handle: s.handleScan},
 		{Method: "GET", Path: "/api/browse", Access: httpx.Admin, Summary: "Folder picker. Query: node, path", Resp: nodes.Listing{}, Handle: s.handleBrowse},
 		{Method: "GET", Path: "/api/home", Access: httpx.User, Summary: "Continue watching, next up and recently added", Resp: Home{}, Handle: s.handleHome},
-		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, sort (title, added, year), offset, limit", Resp: Page{}, Handle: s.handleItems},
+		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, tag, collection, sort (title, added, year), offset, limit", Resp: Page{}, Handle: s.handleItems},
 		{Method: "GET", Path: "/api/items/{id}", Access: httpx.User, Summary: "One item with its children and files", Resp: ItemDetail{}, Handle: s.handleItem},
+		{Method: "PUT", Path: "/api/items/{id}/details", Access: httpx.Admin, Summary: "Change an item's details by hand. Changed fields are kept", Req: DetailsInput{}, Handle: s.handleDetails},
+		{Method: "GET", Path: "/api/items/{id}/files", Access: httpx.Admin, Summary: "Files of an item and everything below it", Resp: []TitleFile{}, Handle: s.handleTitleFiles},
+		{Method: "POST", Path: "/api/files/rename", Access: httpx.Admin, Summary: "Preview, or with apply carry out, new names for files on the main server", Req: RenameInput{}, Resp: []RenamePlan{}, Handle: s.handleRename},
 		{Method: "PUT", Path: "/api/items/{id}/progress", Access: httpx.User, Summary: "Save where you are", Req: ProgressInput{}, Handle: s.handleProgress},
 		{Method: "PUT", Path: "/api/items/{id}/watched", Access: httpx.User, Summary: "Mark an item, or everything below it, as watched or not", Req: WatchedInput{}, Handle: s.handleWatched},
 	}
@@ -416,6 +419,11 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	and := func(sql string, more ...any) { where, args = where+" AND "+sql, append(args, more...) }
 	lib, text := httpx.QueryInt(r, "library", 0, 0, 1<<31-1), strings.TrimSpace(q.Get("search"))
 	switch {
+	case q.Get("tag") != "":
+		and("EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = i.id AND t.kind = 'tag' AND t.value = ?)", q.Get("tag"))
+	case q.Get("collection") != "":
+		and(`EXISTS (SELECT 1 FROM collection_items x JOIN collections c ON c.id = x.collection_id
+			WHERE x.item_id = i.id AND c.kind = 'collection' AND c.owner_id IS NULL AND c.name = ? COLLATE NOCASE)`, q.Get("collection"))
 	case lib > 0:
 		and("i.library_id = ?", lib)
 	case text != "":
@@ -427,7 +435,7 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	}
 	if text != "" {
 		and(`i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)+"%")
-	} else {
+	} else if q.Get("tag") == "" && q.Get("collection") == "" {
 		and("+i.parent_id IS NULL") // the + keeps SQLite to one library's items
 	}
 	order := map[string]string{"added": "i.added_at DESC, i.id DESC", "year": "i.year DESC, i.sort_title"}[q.Get("sort")]
@@ -453,7 +461,7 @@ func (s *Service) handleItem(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, u := r.Context(), auth.From(r.Context())
-	d := ItemDetail{Ancestors: []Item{}, Genres: []string{}}
+	d := ItemDetail{Ancestors: []Item{}}
 	if d.Item, err = s.Item(ctx, u, id); err != nil {
 		return err
 	}
@@ -478,19 +486,16 @@ func (s *Service) handleItem(w http.ResponseWriter, r *http.Request) error {
 			d.Files[i].Location = nil
 		}
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT value FROM item_tags WHERE item_id = ? AND kind = 'genre' ORDER BY value`, id)
-	if err != nil {
+	if d.Genres, err = strs(ctx, s.db, tagsQuery, id, "genre"); err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var g string
-		if err := rows.Scan(&g); err != nil {
-			return err
-		}
-		d.Genres = append(d.Genres, g)
+	if d.Tags, err = strs(ctx, s.db, tagsQuery, id, "tag"); err != nil {
+		return err
 	}
-	if err := rows.Err(); err != nil {
+	if d.Collections, err = strs(ctx, s.db, collectionsQuery, id); err != nil {
+		return err
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT CASE WHEN edited & ? THEN sort_title ELSE '' END FROM items WHERE id = ?`, lockSort, id).Scan(&d.SortTitle); err != nil {
 		return err
 	}
 	return httpx.JSON(w, d)

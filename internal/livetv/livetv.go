@@ -38,6 +38,10 @@ var Module = module.Module{
 		if err != nil {
 			return module.Parts{}, err
 		}
+		d.Library.OnMove(func(ctx context.Context, tx *sql.Tx, root, from, to string) error {
+			_, err := tx.ExecContext(ctx, `UPDATE livetv_recordings SET rel = ? WHERE root = ? AND rel = ?`, to, root, from)
+			return err
+		})
 		return s.parts(), nil
 	},
 }

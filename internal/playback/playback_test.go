@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/media"
 )
 
@@ -71,7 +72,7 @@ func TestHardwareFallsBack(t *testing.T) {
 	if err := tools.Run(t.Context(), "-f", "lavfi", "-i", "testsrc=s=320x240:d=5", "-c:v", "mpeg4", file); err != nil {
 		t.Fatal(err)
 	}
-	x, err := s.start(t.Context(), 1, file, plan{video: &media.Video{Codec: "mpeg4", Height: 240}}, 0)
+	x, err := s.start(t.Context(), auth.User{ID: 1}, 1, file, plan{video: &media.Video{Codec: "mpeg4", Height: 240}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -277,6 +277,20 @@ type Probe struct {
 	Chapters   []Chapter `json:"chapters"`
 }
 
+// Fill makes the lists empty instead of missing, as web pages expect. A file
+// that FFmpeg has not read has none.
+func (p *Probe) Fill() {
+	if p.Audio == nil {
+		p.Audio = []Audio{}
+	}
+	if p.Subtitles == nil {
+		p.Subtitles = []Text{}
+	}
+	if p.Chapters == nil {
+		p.Chapters = []Chapter{}
+	}
+}
+
 type Video struct {
 	Index    int     `json:"index"`
 	Codec    string  `json:"codec"`

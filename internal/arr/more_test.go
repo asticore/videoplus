@@ -286,7 +286,12 @@ func TestCleanup(t *testing.T) {
 	}
 	w.do("PUT", fmt.Sprintf("/api/arr/leaving/%d", m.ID), arr.KeepInput{RuleID: c.ID}, 204, nil)
 	w.age()
+	// Being due is not enough: nothing goes until it is confirmed.
 	w.do("POST", "/api/arr/cleanups/run", nil, 204, nil)
+	if w.title(m.ID).Have != 1 {
+		t.Fatal("a title was removed without confirmation")
+	}
+	w.do("POST", "/api/arr/leaving/remove", []arr.LeavingRef{{TitleID: m.ID, RuleID: c.ID}}, 204, nil)
 	w.do("GET", fmt.Sprintf("/api/arr/titles/%d", m.ID), nil, 404, nil)
 	var bin []arr.Recycled
 	w.do("GET", "/api/arr/recycled", nil, 200, &bin)

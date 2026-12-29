@@ -33,7 +33,7 @@
         <div class="stack">
           {#if k?.auth !== 'none'}<label>Category, to tell these downloads apart from your own<input bind:value={x.category} /></label>{/if}
           <label>Order, 1 is used first<input type="number" min="1" max="50" bind:value={x.priority} /></label>
-          <label class="check"><input type="checkbox" bind:checked={x.removeDone} />Remove downloads that are in the library{k?.protocol === 'torrent' ? ' and have been shared enough' : ''}</label>
+          <label class="check"><input type="checkbox" bind:checked={x.removeDone} />Remove downloads that are in the library{k?.protocol === 'torrent' ? ' and have been shared enough' : ''} from the program. The downloaded files are kept</label>
           <label class="check"><input type="checkbox" bind:checked={x.removeBad} />Remove downloads that failed</label>
           {#if k?.auth !== 'none'}
           <fieldset class="stack">

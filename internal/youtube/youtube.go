@@ -33,6 +33,10 @@ var Module = module.Module{
 	Migrations:  sub(),
 	Init: func(d module.Deps) (module.Parts, error) {
 		s := newService(d)
+		d.Library.OnMove(func(ctx context.Context, tx *sql.Tx, root, from, to string) error {
+			_, err := tx.ExecContext(ctx, `UPDATE youtube_videos SET rel = ? WHERE root = ? AND rel = ?`, to, root, from)
+			return err
+		})
 		return module.Parts{
 			Kinds:  []library.Kind{{ID: kindID, Name: "YouTube downloads", Extensions: extensions, Probe: true, Identify: identify}},
 			Routes: s.routes(),

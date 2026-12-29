@@ -17,7 +17,7 @@ export type Preview = {
   files: { name: string; size: number; estimate: number; what: string[]; warnings: string[] }[]
 }
 export type Settings = {
-  paused: boolean; hours: boolean; from: string; to: string; streaming: string; stopNow: boolean; keepDays: number; checkNew: string
+  paused: boolean; hours: boolean; from: string; to: string; streaming: string; stopNow: boolean; checkNew: string
 }
 export type Worker = {
   id: number; name: string; online: boolean; busy: number; waiting: string; found: string

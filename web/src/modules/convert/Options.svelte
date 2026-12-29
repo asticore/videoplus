@@ -32,7 +32,7 @@
   }
   const save = (e: Event) => { e.preventDefault(); void run('settings', async () => {
     const { paused } = (await get<Overview>('/api/convert/overview')).settings // changed on the other page
-    set = await api<Settings>('PUT', '/api/convert/settings', { ...set, paused, keepDays: Number(set!.keepDays) })
+    set = await api<Settings>('PUT', '/api/convert/settings', { ...set, paused })
   }) }
   const saveWorker = (w: Worker) => run(`worker-${w.id}`, () => api('PUT', `/api/convert/workers/${w.id}`, { limit: Number(w.limit), hardware: w.hardware, threads: Number(w.threads) || 0, fast: w.fast }))
   const connect = (url: string) => run('tdarr', async () => showTdarr(await api<Tdarr>('PUT', '/api/convert/tdarr', { ...link, url })))
@@ -48,7 +48,6 @@
     <label>While someone is watching
       <select bind:value={set.streaming}><option value="main">The main server waits, other computers go on</option><option value="all">Every computer waits</option><option value="none">Keep converting</option></select></label>
     <label class="check"><input type="checkbox" bind:checked={set.stopNow} /><span>Stop right away when it has to wait<br /><small class="muted">The file starts from the beginning later. Without this, the current file is finished first.</small></span></label>
-    <label>Keep originals for this many days<input type="number" min="1" max="365" required bind:value={set.keepDays} /></label>
     <label>Check new files for damage
       <select bind:value={set.checkNew}><option value="">No</option><option value="quick">Quick check, finds files that were cut off</option><option value="thorough">Thorough check, plays every second of the file</option></select></label>
     <div class="row"><button class="primary" disabled={busy}>Save</button>{#if said === 'settings'}<span role="status" class="muted">Saved</span>{/if}</div>

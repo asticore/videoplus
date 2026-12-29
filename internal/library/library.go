@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/events"
@@ -142,10 +143,13 @@ type Item struct {
 // ItemDetail adds what an item's own page needs.
 type ItemDetail struct {
 	Item
-	Children  []Item      `json:"children"`
-	Ancestors []Item      `json:"ancestors"` // from the top down
-	Files     []MediaFile `json:"files"`
-	Genres    []string    `json:"genres"`
+	Children    []Item      `json:"children"`
+	Ancestors   []Item      `json:"ancestors"` // from the top down
+	Files       []MediaFile `json:"files"`
+	Genres      []string    `json:"genres"`
+	Tags        []string    `json:"tags"`
+	Collections []string    `json:"collections"`
+	SortTitle   string      `json:"sortTitle"` // empty unless set by hand
 }
 
 // MediaFile is one version of an item.
@@ -172,6 +176,9 @@ type Service struct {
 	queue *jobs.Queue
 	nodes *nodes.Registry
 	kinds map[string]Kind
+	// scanning is read-locked by scans; renaming takes it whole.
+	scanning sync.RWMutex
+	moved    []func(ctx context.Context, tx *sql.Tx, root, from, to string) error
 
 	// Enabled reports whether a module is switched on.
 	Enabled func(module string) bool
@@ -205,7 +212,9 @@ func (s *Service) File(ctx context.Context, u auth.User, fileID int64) (MediaFil
 		return f, sql.ErrNoRows
 	}
 	f.Name = path.Base(f.Location.Rel)
-	return f, json.Unmarshal([]byte(probe), &f.Probe)
+	err = json.Unmarshal([]byte(probe), &f.Probe)
+	f.Probe.Fill()
+	return f, err
 }
 
 func (s *Service) kindEnabled(id string) bool {

@@ -12,6 +12,7 @@
   let bin = $state<Recycled[] | null>(null)
   let blocked = $state<Blocked[] | null>(null)
   let emptying = $state(false)
+  let restoring = $state<number | null>(null)
   let busy = $state(false)
   let error = $state('')
 
@@ -71,9 +72,10 @@
     {/if}
     <div class="panel"><ul class="list">
       {#each bin as r (r.id)}
-        <li><div class="grow"><strong>{r.title}</strong><small class="muted break">{r.rel}</small><small class="muted">{[r.reason, bytes(r.size), `kept until ${when(r.removedAt)}`].filter(Boolean).join(' · ')}</small></div>
-          <button disabled={busy} onclick={() => run(async () => { await api('POST', `/api/arr/recycled/${r.id}/restore`); await loadBin() })}>Put back</button></li>
-      {:else}<li><p class="muted">The recycle bin is empty. Files that are replaced or deleted wait here before they are gone for good.</p></li>{/each}
+        <li><div class="grow"><strong>{r.title}</strong><small class="muted break">{r.rel}</small><small class="muted">{[r.reason, bytes(r.size)].filter(Boolean).join(' · ')}</small></div>
+          {#if restoring === r.id}<span>Put it back? A newer file in its place moves to the recycle bin.</span><button class="danger" disabled={busy} onclick={() => run(async () => { await api('POST', `/api/arr/recycled/${r.id}/restore`); restoring = null; await loadBin() })}>Put back</button><button class="quiet" onclick={() => (restoring = null)}>Cancel</button>
+          {:else}<button onclick={() => (restoring = r.id)}>Put back…</button>{/if}</li>
+      {:else}<li><p class="muted">The recycle bin is empty. Files that are replaced or deleted wait here until you empty the bin.</p></li>{/each}
     </ul></div>
   {:else if tab === 'blocked' && blocked}
     {#if blocked.length > 1}<div><button disabled={busy} onclick={() => run(async () => { await api('DELETE', '/api/arr/blocklist/0'); await loadBlocked() })}>Allow all of them again</button></div>{/if}

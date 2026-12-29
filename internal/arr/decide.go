@@ -364,6 +364,11 @@ type Pick struct {
 	InfoURL   string           `json:"infoUrl"`
 	Published int64            `json:"published"`
 	Manual    bool             `json:"manual"`
+	// Set for a download that a person pasted: movies, tv or other, and where
+	// to copy it to.
+	To      string `json:"to,omitempty"`
+	Library int64  `json:"library,omitempty"`
+	Root    string `json:"root,omitempty"`
 }
 
 func (c *Candidate) pick(manual bool) Pick {

@@ -47,10 +47,10 @@
         {#if video.status === 'queued' || video.status === 'downloading'}
           <button onclick={() => run('DELETE', '/download')}>Cancel download</button>
         {/if}
-        {#if video.status === 'done'}<button class="danger" onclick={() => run('DELETE', '/download')}>Remove download</button>{/if}
+        {#if video.status === 'done'}<button class="danger" onclick={() => confirm('Remove this download? You can restore it.') && run('DELETE', '/download')}>Remove download</button>{/if}
         {#if video.status === 'trashed'}
           <button onclick={() => run('POST', '/restore')}>Restore</button>
-          <button class="danger" onclick={() => run('DELETE', '/download')}>Delete for good</button>
+          <button class="danger" onclick={() => confirm('Delete this download for good?') && run('DELETE', '/download')}>Delete for good</button>
         {/if}
       {/if}
       {#if adult && video.status === 'done'}

@@ -20,7 +20,6 @@ import (
 
 const (
 	kindID      = "livetv"
-	trashFor    = 7 * 24 * time.Hour
 	trashPrefix = ".videoplus-trash-"
 )
 
@@ -55,7 +54,7 @@ func (s *service) schedule(ctx context.Context) {
 	for ctx.Err() == nil {
 		if plan || time.Since(planned) > 10*time.Minute {
 			planned = time.Now()
-			if err := errors.Join(s.followGuide(ctx), s.applyRules(ctx), s.purge(ctx, `trashed_at < ?`, db.Now()-trashFor.Milliseconds())); err != nil && ctx.Err() == nil {
+			if err := errors.Join(s.followGuide(ctx), s.applyRules(ctx)); err != nil && ctx.Err() == nil {
 				s.log.Error("could not plan recordings", "error", err)
 			}
 		}
