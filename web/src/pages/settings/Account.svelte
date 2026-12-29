@@ -2,6 +2,7 @@
   import { api, get, message } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { when } from '../../lib/format'
+  import Appearance from './Appearance.svelte'
   import TwoStep from './TwoStep.svelte'
 
   type Session = { id: number; device: string; lastSeenAt: number; current: boolean }
@@ -42,6 +43,8 @@
   <label>New password<input type="password" autocomplete="new-password" minlength="8" bind:value={next} required /></label>
   <div><button>Change password</button></div>
 </form>
+
+<Appearance />
 
 <TwoStep />
 

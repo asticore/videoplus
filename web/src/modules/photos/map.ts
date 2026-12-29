@@ -132,7 +132,8 @@ export const bounds = (map: maplibre.Map) => {
 /** Shows a map in node. The browser only talks to this server, whatever the source is. */
 export async function openMap(node: HTMLElement): Promise<maplibre.Map> {
   const source = await get<MapSource>('/api/photos/map/source')
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches || !matchMedia('(prefers-color-scheme: light)').matches
+  const chosen = document.documentElement.dataset.theme
+  const dark = chosen ? chosen === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches || !matchMedia('(prefers-color-scheme: light)').matches
   const map = new maplibre.Map({ container: node, style: style(source, dark), center: [10, 25], zoom: 1.2, maxZoom: source.kind === 'builtin' ? 12 : 18, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false })
   map.touchZoomRotate.disableRotation()
   map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
