@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"testing"
 	"time"
 
 	"github.com/asticore/videoplus/internal/arr/meta"
@@ -76,10 +77,16 @@ func newService(d module.Deps) (*service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, images: images,
+	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, images: images,
 		client:    &http.Client{Timeout: 30 * time.Second, Transport: &polite{next: map[string]time.Time{}}},
 		tvmazeAPI: "https://api.tvmaze.com", wikidataAPI: "https://www.wikidata.org/w/api.php", wikipediaAPI: "https://{lang}.wikipedia.org/api/rest_v1",
-		tmdbAPI: "https://api.themoviedb.org/3", tmdbImages: "https://image.tmdb.org/t/p", tvdbAPI: "https://api4.thetvdb.com/v4"}, nil
+		tmdbAPI: "https://api.themoviedb.org/3", tmdbImages: "https://image.tmdb.org/t/p", tvdbAPI: "https://api4.thetvdb.com/v4"}
+	// The keyless services would answer any test that scans a library, and write
+	// pictures beside its files. Tests of this package set their own addresses.
+	if testing.Testing() {
+		s.tvmazeAPI, s.wikidataAPI, s.wikipediaAPI = "http://127.0.0.1:1", "http://127.0.0.1:1", "http://127.0.0.1:1"
+	}
+	return s, nil
 }
 
 func initModule(d module.Deps) (module.Parts, error) {
