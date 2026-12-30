@@ -1,6 +1,7 @@
 package livetv
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -48,6 +49,9 @@ type Channel struct {
 	GroupID int64  `json:"groupId"`
 	Group   string `json:"group"`
 	Logo    string `json:"logo"` // address of the picture, "" when there is none
+	// Country and Languages are codes, such as "UK" and "eng", or empty.
+	Country   string   `json:"country"`
+	Languages []string `json:"languages"`
 	// CatchupDays is how far back earlier programmes can be played, or 0.
 	CatchupDays int        `json:"catchupDays"`
 	Working     bool       `json:"working"` // false when every address failed lately
@@ -162,6 +166,7 @@ func (s *service) routes() []httpx.Route {
 		{Method: "PUT", Path: "/api/livetv/groups/{id}", Access: httpx.Admin, Summary: "Rename, hide or join a group, or allow it for children", Req: GroupInput{}, Handle: s.handleGroup},
 		{Method: "POST", Path: "/api/livetv/groups/{id}/move", Access: httpx.Admin, Summary: "Change the order of groups", Req: MoveInput{}, Handle: s.handleMoveGroup},
 		{Method: "POST", Path: "/api/livetv/groups/{id}/sort", Access: httpx.Admin, Summary: "Sort a group's channels", Req: SortInput{}, Handle: s.handleSort},
+		{Method: "GET", Path: "/api/livetv/filters", Access: httpx.User, Summary: "Countries and languages to filter channels and the guide by, with ?country=, ?language= and ?only=guide or noguide", Resp: Filters{}, Handle: s.handleFilters},
 		{Method: "GET", Path: "/api/livetv/channels", Access: httpx.User, Summary: "Channels with what is on. Filter with ?group= and ?q=. ?all=1 is for the editor", Resp: ChannelList{}, Handle: s.handleChannels},
 		{Method: "GET", Path: "/api/livetv/channels/{id}", Access: httpx.User, Summary: "One channel", Resp: ChannelDetail{}, Handle: s.handleChannel},
 		{Method: "PUT", Path: "/api/livetv/channels/{id}", Access: httpx.Admin, Summary: "Change a channel", Req: ChannelInput{}, Resp: ChannelDetail{}, Handle: s.handleEditChannel},
@@ -198,6 +203,7 @@ func all(r *http.Request) bool {
 }
 
 func (s *service) handleGroups(w http.ResponseWriter, r *http.Request) error {
+	s.firstLoad(r.Context())
 	where := visible(auth.From(r.Context()))
 	if all(r) {
 		where = "1"
@@ -439,6 +445,7 @@ func (s *service) handleSort(w http.ResponseWriter, r *http.Request) error {
 const channelColumns = `c.id, c.name, c.number, c.group_id, g.name, c.logo, c.hidden, coalesce(c.guide_id, 0), c.guide_manual,
 	coalesce((SELECT max(t.catchup_days) FROM livetv_streams t WHERE t.channel_id = c.id AND t.missing_at = 0), 0),
 	EXISTS (SELECT 1 FROM livetv_streams t WHERE t.channel_id = c.id AND t.missing_at = 0 AND t.fails < 2),
+	c.country, c.languages,
 	(SELECT count(*) FROM livetv_streams t WHERE t.channel_id = c.id),
 	coalesce((SELECT x.names FROM livetv_guide_channels x WHERE x.id = c.guide_id), '')`
 
@@ -454,10 +461,11 @@ func (s *service) channels(ctx context.Context, tail string, args ...any) ([]Cha
 	out := []Channel{}
 	for rows.Next() {
 		var c Channel
-		var logo string
-		if err := rows.Scan(&c.ID, &c.Name, &c.Number, &c.GroupID, &c.Group, &logo, &c.Hidden, &c.guideID, &c.GuideManual, &c.CatchupDays, &c.Working, &c.Streams, &c.Guide); err != nil {
+		var logo, languages string
+		if err := rows.Scan(&c.ID, &c.Name, &c.Number, &c.GroupID, &c.Group, &logo, &c.Hidden, &c.guideID, &c.GuideManual, &c.CatchupDays, &c.Working, &c.Country, &languages, &c.Streams, &c.Guide); err != nil {
 			return nil, err
 		}
+		c.Languages = strings.FieldsFunc(languages, func(r rune) bool { return r == ',' })
 		if c.Guide, _, _ = strings.Cut(c.Guide, "\n"); c.Guide == "" && c.guideID != 0 {
 			c.Guide = "Unnamed"
 		}
@@ -546,7 +554,15 @@ func filter(r *http.Request) (string, []any) {
 	if t := strings.TrimSpace(q.Get("q")); t != "" {
 		where, args = where+` AND (c.name LIKE ? ESCAPE '\' OR c.number = ?)`, append(args, like(t), t)
 	}
+	if c := strings.TrimSpace(q.Get("country")); c != "" {
+		where, args = where+" AND c.country = ?", append(args, strings.ToUpper(c))
+	}
+	if l := strings.TrimSpace(q.Get("language")); l != "" {
+		where, args = where+` AND c.languages LIKE ? ESCAPE '\'`, append(args, like(","+strings.ToLower(l)+","))
+	}
 	switch q.Get("only") {
+	case "guide":
+		where += ` AND c.guide_id IS NOT NULL`
 	case "dead":
 		where += ` AND NOT EXISTS (SELECT 1 FROM livetv_streams t WHERE t.channel_id = c.id AND t.missing_at = 0 AND t.fails < 2)`
 	case "noguide":
@@ -556,6 +572,66 @@ func filter(r *http.Request) (string, []any) {
 }
 
 const channelOrder = ` ORDER BY g.position, g.id, c.position, c.id`
+
+// Facet is one choice of a filter and how many channels it has.
+type Facet struct {
+	Code     string `json:"code"`
+	Channels int    `json:"channels"`
+}
+
+// Filters are the choices there are to filter channels by.
+type Filters struct {
+	Countries []Facet `json:"countries"`
+	Languages []Facet `json:"languages"`
+	Guide     int     `json:"guide"`   // channels with a TV guide
+	NoGuide   int     `json:"noGuide"` // channels without
+}
+
+func (s *service) handleFilters(w http.ResponseWriter, r *http.Request) error {
+	s.firstLoad(r.Context())
+	rows, err := s.db.QueryContext(r.Context(), `SELECT c.country, c.languages, c.guide_id IS NOT NULL, count(*) FROM `+channelTables+`
+		WHERE `+visible(auth.From(r.Context()))+` GROUP BY 1, 2, 3`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := Filters{}
+	countries, languages := map[string]int{}, map[string]int{}
+	for rows.Next() {
+		var country, list string
+		var guide bool
+		var n int
+		if err := rows.Scan(&country, &list, &guide, &n); err != nil {
+			return err
+		}
+		if guide {
+			out.Guide += n
+		} else {
+			out.NoGuide += n
+		}
+		if country != "" {
+			countries[country] += n
+		}
+		for l := range strings.SplitSeq(list, ",") {
+			if l != "" {
+				languages[l] += n
+			}
+		}
+	}
+	facets := func(m map[string]int) []Facet {
+		list := []Facet{}
+		for code, n := range m {
+			list = append(list, Facet{code, n})
+		}
+		slices.SortFunc(list, func(a, b Facet) int { return cmp.Or(b.Channels-a.Channels, strings.Compare(a.Code, b.Code)) })
+		return list
+	}
+	out.Countries, out.Languages = facets(countries), facets(languages)
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return httpx.JSON(w, out)
+}
 
 func (s *service) page(r *http.Request, size int) (ChannelList, error) {
 	where, args := filter(r)
@@ -569,6 +645,7 @@ func (s *service) page(r *http.Request, size int) (ChannelList, error) {
 }
 
 func (s *service) handleChannels(w http.ResponseWriter, r *http.Request) error {
+	s.firstLoad(r.Context())
 	out, err := s.page(r, 100)
 	if err != nil {
 		return err
@@ -911,6 +988,7 @@ func (s *service) handleGuide(w http.ResponseWriter, r *http.Request) error {
 	}
 	from := number("from", db.Now())
 	to := min(number("to", from+6*3600_000), from+48*3600_000)
+	s.firstLoad(r.Context())
 	list, err := s.page(r, 50)
 	if err != nil {
 		return err

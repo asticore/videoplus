@@ -37,6 +37,8 @@
       <h2>Watching</h2>
       <label>Rewind live TV up to, in minutes<input type="number" min="1" max="240" bind:value={set.rewindMinutes} /></label>
       <p class="muted">Kept on disk while someone watches. An hour of HD is about 3 to 4 GB.</p>
+      <label class="check"><input type="checkbox" bind:checked={set.autoUpdate} /> Keep channel lists and TV guides up to date by themselves</label>
+      <p class="muted">Downloads them again twice a day. While a recording rule exists, this happens anyway, so the rule has a guide to follow.</p>
       <label class="check"><input type="checkbox" bind:checked={set.nightlyCheck} /> Look for channels that do not work every night at 4:00</label>
     </section>
     <div class="row"><button class="primary">Save</button>{#if saved}<span role="status">Saved.</span>{/if}</div>

@@ -464,20 +464,8 @@ func (s *service) applyRules(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, title, coalesce(channel_id, 0), new_only FROM livetv_rules ORDER BY id`)
+	rules, err := s.rules(ctx, "1")
 	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var rules []Rule
-	for rows.Next() {
-		var x Rule
-		if err := rows.Scan(&x.ID, &x.user, &x.Title, &x.ChannelID, &x.NewOnly); err != nil {
-			return err
-		}
-		rules = append(rules, x)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	changed := false
@@ -492,85 +480,6 @@ func (s *service) applyRules(ctx context.Context) error {
 		s.changed("recordings")
 	}
 	return nil
-}
-
-func (s *service) applyRule(ctx context.Context, r Rule, set Settings) (changed bool, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.name, `+programmeColumns+` FROM livetv_programmes p JOIN livetv_channels c ON c.guide_id = p.guide_id JOIN livetv_groups g ON g.id = c.group_id
-		WHERE p.title = ? COLLATE NOCASE AND p.start > ? AND (? = 0 OR c.id = ?) AND (? = 0 OR p.repeat = 0) AND c.hidden = 0 AND g.hidden = 0
-		ORDER BY p.start, g.position, c.position`, r.Title, db.Now()-60_000, r.ChannelID, r.ChannelID, r.NewOnly)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	var list []airing
-	for rows.Next() {
-		var a airing
-		if err := rows.Scan(append([]any{&a.channel, &a.name}, a.fields()...)...); err != nil {
-			return false, err
-		}
-		list = append(list, a)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return false, err
-	}
-	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id, coalesce(rule_id, 0), coalesce(channel_id, 0), subtitle, season, episode, start, status FROM livetv_recordings WHERE title = ? COLLATE NOCASE AND status <> 'failed'`, r.Title)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		have := map[string]bool{}
-		type slot struct{ channel, start int64 }
-		planned := map[slot]int64{}
-		for rows.Next() {
-			var id, rule int64
-			var at slot
-			var subtitle, status string
-			var season, episode int
-			if err := rows.Scan(&id, &rule, &at.channel, &subtitle, &season, &episode, &at.start, &status); err != nil {
-				return err
-			}
-			if rule == r.ID && status == "scheduled" {
-				planned[at] = id
-			} else {
-				have[same(r.Title, subtitle, season, episode, at.start)] = true
-			}
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return err
-		}
-		for _, a := range list {
-			k := same(r.Title, a.Subtitle, a.Season, a.Episode, a.Start)
-			if have[k] {
-				continue
-			}
-			have[k] = true
-			at := slot{a.channel, a.Start}
-			if planned[at] != 0 {
-				if _, err := tx.ExecContext(ctx, `UPDATE livetv_recordings SET stop = ? WHERE id = ?`, a.Stop, planned[at]); err != nil {
-					return err
-				}
-				delete(planned, at)
-				continue
-			}
-			changed = true
-			if _, err := tx.ExecContext(ctx, `INSERT INTO livetv_recordings (user_id, rule_id, channel_id, channel_name, title, subtitle, description, season, episode, start, stop, pad_before, pad_after, status, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?)`, r.user, r.ID, a.channel, a.name, a.Title, a.Subtitle, a.Description, a.Season, a.Episode, a.Start, a.Stop, set.PadBefore, set.PadAfter, db.Now()); err != nil {
-				return err
-			}
-		}
-		for at, id := range planned { // no longer in the guide
-			if at.start < db.Now()+int64(set.PadBefore)*60_000 {
-				continue // about to start, or late to be marked as recording
-			}
-			changed = true
-			if _, err := tx.ExecContext(ctx, `DELETE FROM livetv_recordings WHERE id = ? AND status = 'scheduled'`, id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return changed, err
 }
 
 // files is how a recording is renamed and removed: only ever through the

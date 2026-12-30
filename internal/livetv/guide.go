@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -272,19 +273,23 @@ func (s *service) importGuide(ctx context.Context, src source, cached bool) erro
 		return err
 	}
 	urls := src.guides()
+	var failed []error
 	for i, u := range urls {
 		file := s.guideFile(src.id, i)
 		if _, err := os.Stat(file); cached && err == nil {
 			continue
 		}
 		r, err := s.download(ctx, u, src.agent)
+		if err == nil {
+			err = save(r, file)
+			err = errors.Join(err, r.Close())
+		}
 		if err != nil {
-			return err
+			failed = append(failed, fmt.Errorf("%s: %w", shown(u), err))
 		}
-		err = save(r, file)
-		if err = errors.Join(err, r.Close()); err != nil {
-			return err
-		}
+	}
+	if len(failed) > 0 && len(failed) == len(urls) {
+		return errors.Join(failed...)
 	}
 	s.dropGuides(src.id, len(urls))
 
@@ -292,6 +297,9 @@ func (s *service) importGuide(ctx context.Context, src source, cached bool) erro
 	each := func(channel func(xmlChannel) error, programme func(xmlProgramme) error) error {
 		for i := range urls {
 			f, err := os.Open(s.guideFile(src.id, i))
+			if errors.Is(err, os.ErrNotExist) && len(urls) > 1 {
+				continue // it could not be downloaded
+			}
 			if err != nil {
 				return err
 			}
@@ -395,7 +403,7 @@ func (s *service) importGuide(ctx context.Context, src source, cached bool) erro
 			return err
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 type batch[T any] struct {
@@ -499,7 +507,7 @@ type matcher struct {
 func newMatcher(list []guideChannel) matcher {
 	m := matcher{map[string][]guideChannel{}, map[string][]guideChannel{}}
 	for _, g := range list {
-		l := strings.ToLower(g.ext)
+		l, _, _ := strings.Cut(strings.ToLower(g.ext), "@") // "BBCOne.uk@SD" is one of its feeds
 		m.byID[l] = append(m.byID[l], g)
 		keys := map[string]bool{}
 		for _, n := range g.names {
@@ -520,7 +528,12 @@ func newMatcher(list []guideChannel) matcher {
 	return m
 }
 
-func (m matcher) find(name string, ids []string, sources map[int64]bool) int64 {
+// countrySuffix tells whether a guide id ends in a country, such as ".uk".
+func countrySuffix(id string) bool { return len(id) > 3 && id[len(id)-3] == '.' }
+
+// find takes the country of a channel when it is known. Then a guide of the
+// same name counts only if it is for that country, as names repeat.
+func (m matcher) find(name, known string, ids []string, sources map[int64]bool) int64 {
 	key, country := normal(name)
 	pick := func(list []guideChannel) int64 {
 		best, score := int64(0), -1
@@ -546,7 +559,19 @@ func (m matcher) find(name string, ids []string, sources map[int64]bool) int64 {
 	if key == "" {
 		return 0
 	}
-	return pick(m.byName[key])
+	list := m.byName[key]
+	if known != "" {
+		suffix := "." + strings.ToLower(known)
+		list = slices.DeleteFunc(slices.Clone(list), func(g guideChannel) bool {
+			ext, _, _ := strings.Cut(strings.ToLower(g.ext), "@")
+			// Ids without a country are those of US streaming services.
+			if suffix == ".us" && !countrySuffix(ext) {
+				return false
+			}
+			return !strings.HasSuffix(ext, suffix)
+		})
+	}
+	return pick(list)
 }
 
 // match connects channels to guides, except those a person has set.
@@ -572,7 +597,7 @@ func (s *service) match(ctx context.Context) error {
 		return err
 	}
 	m := newMatcher(guides)
-	rows, err = s.db.QueryContext(ctx, `SELECT c.id, c.name, coalesce(c.guide_id, 0), t.source_id, t.name, t.tvg_id FROM livetv_channels c JOIN livetv_streams t ON t.channel_id = c.id
+	rows, err = s.db.QueryContext(ctx, `SELECT c.id, c.name, c.country, coalesce(c.guide_id, 0), t.source_id, t.name, t.tvg_id FROM livetv_channels c JOIN livetv_streams t ON t.channel_id = c.id
 		WHERE c.guide_manual = 0 ORDER BY c.id, t.position`)
 	if err != nil {
 		return err
@@ -581,26 +606,26 @@ func (s *service) match(ctx context.Context) error {
 	type change struct{ channel, guide int64 }
 	var changes []change
 	var id, was int64
-	var name string
+	var name, country string
 	var ids []string
 	sources := map[int64]bool{}
 	done := func() {
 		if id == 0 {
 			return
 		}
-		if g := m.find(name, ids, sources); g != was {
+		if g := m.find(name, country, ids, sources); g != was {
 			changes = append(changes, change{id, g})
 		}
 	}
 	for rows.Next() {
 		var c, g, src int64
-		var cname, sname, tvg string
-		if err := rows.Scan(&c, &cname, &g, &src, &sname, &tvg); err != nil {
+		var cname, cc, sname, tvg string
+		if err := rows.Scan(&c, &cname, &cc, &g, &src, &sname, &tvg); err != nil {
 			return err
 		}
 		if c != id {
 			done()
-			id, was, name, ids = c, g, cname, nil
+			id, was, name, country, ids = c, g, cname, cc, nil
 			clear(sources)
 		}
 		ids = append(ids, tvg)

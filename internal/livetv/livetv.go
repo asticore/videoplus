@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/asticore/videoplus/internal/auth"
@@ -71,6 +72,9 @@ type service struct {
 	web   *http.Client // lists and guides
 	pics  *http.Client // logos, never from a private address
 
+	catalog string      // where the built-in channels are listed
+	loaded  atomic.Bool // the built-in channels were asked for
+
 	data     string // uploaded lists
 	cache    string // guides, logos and running streams
 	maxHeavy int
@@ -103,7 +107,9 @@ type Settings struct {
 	PadAfter      int    `json:"padAfter"`
 	MarkAds       bool   `json:"markAds"` // look for adverts in recordings
 	NightlyCheck  bool   `json:"nightlyCheck"`
-	LibraryID     int64  `json:"libraryId"`
+	// AutoUpdate downloads lists and guides twice a day.
+	AutoUpdate bool  `json:"autoUpdate"`
+	LibraryID  int64 `json:"libraryId"`
 }
 
 func (s *service) settings(ctx context.Context) (Settings, error) {
@@ -112,7 +118,7 @@ func (s *service) settings(ctx context.Context) (Settings, error) {
 
 func newService(d module.Deps) (*service, error) {
 	s := &service{
-		db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes, media: d.Media,
+		catalog: catalogAPI, db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes, media: d.Media,
 		web: webClient(), pics: publicClient(),
 		data: filepath.Join(d.Config.DataDir, "livetv"), cache: filepath.Join(d.Config.CacheDir(), "livetv"),
 		maxHeavy: max(2, runtime.NumCPU()/2), linger: 20 * time.Second, giveUp: 40 * time.Second,

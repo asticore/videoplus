@@ -1,14 +1,17 @@
 <script lang="ts">
   import { get, message } from '../../lib/api'
   import { onUpdate } from '../../lib/app.svelte'
-  import { channels, chosen, day, query, time, type Channel, type Group, type Listing } from './api'
+  import { channels, chosen, day, query, time, type Channel, type Listing } from './api'
   import Details from './Details.svelte'
   import Empty from './Empty.svelte'
+  import Filter from './Filter.svelte'
   import Logo from './Logo.svelte'
   import Nav from './Nav.svelte'
 
-  let groups = $state<Group[]>([])
   let group = $state(chosen.group)
+  let country = $state(chosen.country)
+  let language = $state(chosen.language)
+  let only = $state(chosen.only)
   let q = $state('')
   let list = $state<Channel[]>([])
   let total = $state(-1)
@@ -22,7 +25,7 @@
     const mine = ++run
     error = ''
     try {
-      const page = await channels({ group, q, offset: more ? list.length : 0, limit: more ? 100 : Math.min(200, Math.max(100, list.length)) })
+      const page = await channels({ group, country, language, only, q, offset: more ? list.length : 0, limit: more ? 100 : Math.min(200, Math.max(100, list.length)) })
       const shows = q.trim().length > 2 && !more ? await get<Listing[]>(`/api/livetv/search?${query({ q })}`) : more ? found : []
       if (mine !== run) return
       list = more ? [...list, ...page.channels] : page.channels
@@ -30,15 +33,11 @@
       found = shows
     } catch (e) { if (mine === run) error = message(e) }
   }
-  async function loadGroups() {
-    try {
-      groups = await get<Group[]>('/api/livetv/groups')
-      if (group && !groups.some((g) => g.id === group)) group = 0
-    } catch (e) { error = message(e) }
-  }
-  void loadGroups()
   $effect(() => {
     chosen.group = group
+    chosen.country = country
+    chosen.language = language
+    chosen.only = only
     void q
     const wait = setTimeout(() => load(), q ? 250 : 0)
     return () => clearTimeout(wait)
@@ -49,7 +48,6 @@
     return () => clearInterval(tick)
   })
   $effect(() => onUpdate((u) => {
-    if (u.type === 'livetv.channels') void loadGroups()
     if (u.type === 'livetv.channels' || u.type === 'livetv.guide') void load()
   }))
 </script>
@@ -57,14 +55,11 @@
 <div class="stack">
   <Nav />
   <div class="filters">
-    <select aria-label="Group" bind:value={group}>
-      <option value={0}>All groups</option>
-      {#each groups as g (g.id)}<option value={g.id}>{g.name} ({g.channels})</option>{/each}
-    </select>
+    <Filter bind:group bind:country bind:language bind:only />
     <input type="search" aria-label="Search channels and programmes" placeholder="Search channels and programmes" bind:value={q} />
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if total === 0 && !found.length}<Empty filtered={!!q || !!group} />{/if}
+  {#if total === 0 && !found.length}<Empty filtered={!!(q || group || country || language || only)} />{/if}
   <ul class="channels">
     {#each list as c (c.id)}
       <li>
@@ -96,7 +91,8 @@
 {#if open}<Details programme={open} channel={{ id: open.channelId, name: open.channel, catchupDays: 0 }} close={() => (open = null)} />{/if}
 
 <style>
-  .filters { display: grid; grid-template-columns: minmax(140px, 260px) minmax(0, 1fr); gap: 12px; }
+  .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+  .filters input { grid-column: 1 / -1; }
   .channels { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
   a { display: flex; gap: 14px; align-items: center; height: 100%; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
   a:hover { background: var(--raised); }

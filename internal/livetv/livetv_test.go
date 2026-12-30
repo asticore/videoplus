@@ -68,7 +68,7 @@ func TestMatch(t *testing.T) {
 		name, id string
 		want     int64
 	}{{"UK: CNN HD", "", 2}, {"US: CNN", "", 1}, {"Anything", "cnn.UK", 2}, {"Sky News HD", "none", 3}, {"Nothing", "", 0}} {
-		if got := m.find(c.name, []string{c.id}, nil); got != c.want {
+		if got := m.find(c.name, "", []string{c.id}, nil); got != c.want {
 			t.Errorf("%q %q matched %d, want %d", c.name, c.id, got, c.want)
 		}
 	}
@@ -303,6 +303,7 @@ func start(t *testing.T) (*client, *service) {
 			return module.Parts{}, err
 		}
 		s.linger, s.giveUp = 2*time.Second, 5*time.Second
+		s.catalog = "http://127.0.0.1:1" // never the real iptv-org
 		return s.parts(), nil
 	}
 	srv, err := server.New(t.Context(), config.Config{DataDir: t.TempDir(), Addr: "127.0.0.1:0"}, slog.New(slog.NewTextHandler(t.Output(), nil)), []module.Module{m})
@@ -324,6 +325,9 @@ func start(t *testing.T) (*client, *service) {
 	var in auth.Login
 	c.call("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
 	c.token = in.Token
+	if _, err := s.db.ExecContext(t.Context(), `UPDATE livetv_sources SET guide_url = '' WHERE url = ?`, catalogMark); err != nil {
+		t.Fatal(err)
+	}
 	return c, s
 }
 

@@ -1,11 +1,13 @@
 <script lang="ts">
   import { api, get, message } from '../../lib/api'
   import { app, onUpdate } from '../../lib/app.svelte'
-  import { day, episode, time, type Recording, type Recordings } from './api'
+  import { canRecord, countryName, day, episode, time, type Recording, type Recordings, type Rule } from './api'
   import Nav from './Nav.svelte'
+  import RuleForm from './RuleForm.svelte'
 
   let data = $state<Recordings | null>(null)
   let error = $state('')
+  let adding = $state(false)
 
   async function load() {
     try { data = await get<Recordings>('/api/livetv/recordings') } catch (e) { error = message(e) }
@@ -27,6 +29,18 @@
   ].filter((s) => s.list.length))
   const remove: Partial<Record<Recording['status'], string>> = { scheduled: 'Cancel', recording: 'Stop', done: 'Remove', failed: 'Clear', cancelled: 'Forget', trashed: 'Delete now' }
 
+  const clock = (m: number) => new Date(2000, 0, 1, 0, m).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const name = (r: Rule) => r.title || r.words || r.category
+  const about = (r: Rule) => [
+    r.title && r.match === 'contains' ? 'Title contains this' : '',
+    r.title && r.words ? `Words: ${r.words}` : '',
+    r.category && name(r) !== r.category ? r.category : '',
+    r.channel || (r.country ? countryName(r.country) : 'Any channel'),
+    r.days ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].filter((_, i) => r.days & (1 << i)).join(', ') : '',
+    r.from !== r.to ? `${clock(r.from)} to ${clock(r.to)}` : '',
+    r.newOnly ? 'New ones only' : '',
+  ].filter(Boolean).join(' · ')
+
   function drop(r: Recording) {
     if (r.status === 'trashed' && !confirm(`Delete ${r.title} for good?`)) return
     if (r.status === 'done' && !confirm(`Remove ${r.title}? You can restore it.`)) return
@@ -38,6 +52,9 @@
   <Nav />
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if data}
+    {#if data.ready && canRecord()}
+      {#if adding}<RuleForm close={() => { adding = false; void load() }} />{:else}<div><button onclick={() => (adding = true)}>New recording rule</button></div>{/if}
+    {/if}
     {#if !data.ready}
       <section class="panel stack">
         <h2>Choose where recordings go</h2>
@@ -72,11 +89,11 @@
     {/each}
     {#if data.rules.length}
       <section class="panel">
-        <h2>Series</h2>
+        <h2>Recording rules</h2>
         <ul class="list">
           {#each data.rules as r (r.id)}
-            <li><span><strong>{r.title}</strong><br /><span class="muted">{r.channel || 'Any channel'}{r.newOnly ? ' · New ones only' : ''}</span></span>
-              <button class="quiet" onclick={() => run('DELETE', `/api/livetv/rules/${r.id}`)}>Stop recording</button></li>
+            <li><span class="break"><strong>{name(r)}</strong><br /><span class="muted">{about(r)}</span></span>
+              <button class="quiet" onclick={() => { if (confirm(`Stop recording ${name(r)}? Its planned recordings are cancelled. What was recorded stays.`)) void run('DELETE', `/api/livetv/rules/${r.id}`) }}>Stop recording</button></li>
           {/each}
         </ul>
       </section>
