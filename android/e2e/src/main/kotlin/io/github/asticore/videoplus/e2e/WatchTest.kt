@@ -101,7 +101,8 @@ class WatchTest {
     }
 
     private fun open(title: String) {
-        val card = find(By.textContains(title))
+        // The card, "Direct 2020". The front page also shows the bare title above its own buttons.
+        val card = find(By.textStartsWith("$title 20"))
         shot("before-$title")
         card.click()
     }
