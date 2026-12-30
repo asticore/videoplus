@@ -90,8 +90,8 @@ func TestSwapAndUndoResume(t *testing.T) {
 			}{
 				{`INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Movies', 'movies', 0)`, nil},
 				{`INSERT INTO files (id, library_id, node_id, root, rel, size, modified_at, added_at) VALUES (1, 1, 1, ?, ?, ?, ?, 0)`, []any{dir, at, len(video), mod}},
-				{`INSERT INTO convert_tasks (id, kind, status, library_id, file_id, node_id, root, rel, out_rel, old_rel, rule, rule_key, size_before, modified, run_at, created_at)
-					VALUES (1, 'convert', ?, 1, 1, 1, ?, ?, 'Heat.mkv', ?, '{}', '', ?, ?, 0, 0)`, []any{c.status, dir, orig, oldRel, len(video), mod}},
+				{`INSERT INTO convert_tasks (id, kind, status, library_id, file_id, node_id, root, rel, out_rel, old_rel, rule, rule_key, size_before, modified, run_at, created_at, approved)
+					VALUES (1, 'convert', ?, 1, 1, 1, ?, ?, 'Heat.mkv', ?, '{}', '', ?, ?, 0, 0, 1)`, []any{c.status, dir, orig, oldRel, len(video), mod}},
 			} {
 				if _, err := s.DB.ExecContext(ctx, q.sql, q.args...); err != nil {
 					t.Fatal(err)

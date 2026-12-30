@@ -131,6 +131,7 @@
             </select></label>
         </div>
         <label class="check"><input type="checkbox" bind:checked={rule.keepBoth} />Keep the original for good, and add the new file as a second version</label>
+        {#if !rule.keepBoth}<label class="check"><input type="checkbox" bind:checked={rule.autoReplace} />Replace originals without asking me</label>{/if}
         <Steps bind:steps={rule.steps} />
       </div>
     </details>
@@ -159,7 +160,7 @@
       {#if current.skipped.length}
         <div><p class="muted">Left alone:</p><ul class="plain muted">{#each current.skipped as s (s.reason)}<li>{files(s.count)}: {s.reason}</li>{/each}</ul></div>
       {/if}
-      {#if current.convert && engine === 'here' && !rule.keepBoth}<p class="muted">Each new file is compared with the original before it takes its place. Until the originals are deleted, you need space for both.</p>{/if}
+      {#if current.convert && engine === 'here' && !rule.keepBoth}<p class="muted">Each new file is compared with the original. Unless you turned asking off, you then see both sizes and choose before anything is replaced. Until the originals are deleted, you need space for both.</p>{/if}
     </div>
   {/if}
   <div class="row">

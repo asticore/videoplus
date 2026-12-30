@@ -5,7 +5,7 @@ export type Options = {
 }
 export type Condition = { field: string; op: string; value: string }
 export type Step = { when: Condition[]; do: string; value: string }
-export type Rule = Options & { preset: string; auto: boolean; keepBoth: boolean; steps: Step[]; tdarrLibrary: string }
+export type Rule = Options & { preset: string; auto: boolean; keepBoth: boolean; autoReplace: boolean; steps: Step[]; tdarrLibrary: string }
 export type Preset = { id: string; name: string; description: string; options: Options }
 export type Library = {
   id: number; name: string; kind: string; files: number; size: number; saved: boolean; rule: Rule

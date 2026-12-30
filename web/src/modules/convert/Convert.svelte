@@ -130,10 +130,14 @@
                 <span class="break">{t.name}</span>
                 {#if t.status === 'running' && t.kind === 'convert'}<progress value={t.progress} aria-label="Converting {t.name}"></progress>{/if}
                 <small class="muted">{[
-                  t.kind === 'check' ? 'Checking for damage' : t.status === 'ready' ? t.note || 'Putting the new file in place' : t.status === 'undoing' ? t.note || 'Putting the original back' : t.progress >= 0.985 ? 'Comparing with the original' : `${Math.round(t.progress * 100)}%`,
+                  t.kind === 'check' ? 'Checking for damage' : t.status === 'ready' ? `${bytes(t.sizeBefore)} now, ${bytes(t.sizeAfter)} new. ${t.note || 'Putting the new file in place'}` : t.status === 'undoing' ? t.note || 'Putting the original back' : t.progress >= 0.985 ? 'Comparing with the original' : `${Math.round(t.progress * 100)}%`,
                   t.kind === 'convert' && t.status === 'running' && left[t.id] > 60000 && `about ${duration(left[t.id])} left`, o.workers.length > 1 && t.worker,
                 ].filter(Boolean).join(' · ')}</small>
               </div>
+              {#if t.status === 'ready' && t.note.startsWith('Waiting for you')}
+                <button class="primary" disabled={busy === t.id} onclick={() => act(t, 'replace')}>Replace original</button>
+                <button class="quiet" disabled={busy === t.id} onclick={() => cancel(t)}>Discard new file</button>
+              {/if}
               {#if t.status === 'running'}<button class="quiet" disabled={busy === t.id} onclick={() => cancel(t)}>Cancel</button>{/if}
             </li>
           {/each}

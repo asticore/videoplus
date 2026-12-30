@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"path"
@@ -142,6 +143,8 @@ func (s *service) routes() []httpx.Route {
 		r("GET", "/tasks", "The queue (view=queue) or the history (view=history)", nil, TaskPage{}, s.handleTasks),
 		r("DELETE", "/tasks", "Empty the queue. Running files finish.", nil, nil, s.handleClear),
 		r("DELETE", "/tasks/{id}", "Cancel one file", nil, nil, s.handleCancel),
+		r("POST", "/tasks/{id}/replace", "Agree to replace the original with the new file", nil, nil, s.handleApprove),
+		r("GET", "/check-libraries", "Libraries whose files can be checked for damage", nil, []Library{}, s.handleCheckLibraries),
 		r("POST", "/tasks/{id}/undo", "Put the original back", nil, nil, s.handleUndo),
 		r("POST", "/tasks/{id}/retry", "Try one file again with the library's current rule", nil, nil, s.handleRetry),
 		r("DELETE", "/originals", "Delete the originals of every converted file, which frees their space and ends undo", nil, Queued{}, s.handleDeleteOriginals),
@@ -408,10 +411,19 @@ func (s *service) handleStart(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *service) handleCheck(w http.ResponseWriter, r *http.Request) error {
-	l, err := s.pathLibrary(r)
+	id, err := httpx.ID(r, "id")
 	if err != nil {
 		return err
 	}
+	libs, err := s.checkable(r.Context())
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(libs, func(l Library) bool { return l.ID == id })
+	if i < 0 {
+		return errNoLibrary
+	}
+	l := libs[i]
 	var in CheckInput
 	if err := httpx.Body(w, r, &in); err != nil {
 		return err
@@ -496,6 +508,8 @@ func (s *service) handleCancel(w http.ResponseWriter, r *http.Request) error {
 	switch {
 	case job != nil:
 		job.cancel(errCancelled)
+	case t.status == "ready":
+		err = s.discard(r.Context(), t)
 	case t.status == "queued" && t.kind == "check":
 		_, err = s.DB.ExecContext(r.Context(), `DELETE FROM convert_tasks WHERE id = ? AND status = 'queued'`, t.id)
 	case t.status == "queued":
@@ -509,6 +523,55 @@ func (s *service) handleCancel(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.changed()
 	return httpx.NoContent(w)
+}
+
+// discard throws away a new file that is waiting, and keeps the original.
+func (s *service) discard(ctx context.Context, t task) error {
+	s.swapping.Lock()
+	defer s.swapping.Unlock()
+	t, err := s.task(ctx, t.id)
+	if err != nil || t.status != "ready" {
+		return err
+	}
+	var approved bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT approved FROM convert_tasks WHERE id = ?`, t.id).Scan(&approved); err != nil {
+		return err
+	}
+	if approved {
+		return httpx.Conflict("It is being replaced now. You can undo it afterwards.")
+	}
+	if err := s.removeIfThere(ctx, t.newFile(path.Ext(t.out))); err != nil {
+		return httpx.Unavailable("The new file could not be removed. %s.", sentence(err))
+	}
+	s.finish(ctx, t, "kept", "You discarded the new file. The original was not touched.")
+	return nil
+}
+
+func (s *service) handleApprove(w http.ResponseWriter, r *http.Request) error {
+	t, err := s.pathTask(r)
+	if err != nil {
+		return err
+	}
+	res, err := s.DB.ExecContext(r.Context(), `UPDATE convert_tasks SET approved = 1, run_at = 0, note = '' WHERE id = ? AND status = 'ready'`, t.id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, httpx.Conflict("This file is not waiting to be replaced."))
+	}
+	if err := s.swap(r.Context(), t.id); err != nil {
+		return err
+	}
+	s.changed()
+	return httpx.NoContent(w)
+}
+
+func (s *service) handleCheckLibraries(w http.ResponseWriter, r *http.Request) error {
+	l, err := s.checkable(r.Context())
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, l)
 }
 
 func (s *service) handleUndo(w http.ResponseWriter, r *http.Request) error {
@@ -610,7 +673,7 @@ const damagedCount = `SELECT count(*)` + healthFrom + ` WHERE h.problem <> ''`
 
 func (s *service) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	out := Health{Damaged: []Damaged{}}
-	libs, err := s.libraries(r.Context())
+	libs, err := s.checkable(r.Context())
 	if err != nil {
 		return err
 	}
