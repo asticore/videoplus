@@ -107,7 +107,7 @@
   </form>
 {:else}<div><button class="primary" onclick={() => edit(null)}>Add a source</button></div>{/if}
 
-{#if list && !list.length && !form}<p class="muted">Add your own IPTV subscription, a list someone shared, or an aerial tuner. Video Plus does not come with channels.</p>{/if}
+{#if list && !list.length && !form}<p class="muted">Add your own IPTV subscription, a list someone shared, or an aerial tuner.</p>{/if}
 {#each list ?? [] as s (s.id)}
   <section class="panel stack">
     <div>

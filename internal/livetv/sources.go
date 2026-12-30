@@ -112,7 +112,7 @@ func (s *service) source(ctx context.Context, id int64) (source, error) {
 
 func (s *service) handleSources(w http.ResponseWriter, r *http.Request) error {
 	rows, err := s.db.QueryContext(r.Context(), `SELECT id, name, kind, url, username, user_agent, guide_url <> '', max_streams, found_max, expires_at, skipped, pick_groups, checked_at, last_error, guide_at, guide_error,
-		(SELECT count(*) FROM livetv_streams t WHERE t.source_id = s.id AND t.missing_at = 0),
+		(SELECT count(DISTINCT t.channel_id) FROM livetv_streams t WHERE t.source_id = s.id AND t.missing_at = 0),
 		(SELECT count(*) FROM livetv_streams t WHERE t.source_id = s.id AND t.missing_at = 0 AND t.fails >= 2)
 		FROM livetv_sources s ORDER BY id`)
 	if err != nil {
