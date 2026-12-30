@@ -68,6 +68,8 @@ func (s *service) routes() []httpx.Route {
 		}},
 		{Method: "GET", Path: "/api/computers/address", Access: httpx.Admin, Summary: "How this server is reached from outside", Resp: Address{}, Handle: s.handleAddress},
 		{Method: "PUT", Path: "/api/computers/address", Access: httpx.Admin, Summary: "Choose how this server is reached from outside", Req: AddressInput{}, Resp: Address{}, Handle: s.handleSaveAddress},
+		{Method: "GET", Path: "/api/computers/record", Access: httpx.Admin, Summary: "The domain record Video Plus looks after", Resp: Record{}, Handle: s.handleRecord},
+		{Method: "PUT", Path: "/api/computers/record", Access: httpx.Admin, Summary: "Point a name at this server, at Cloudflare or DuckDNS", Req: RecordInput{}, Resp: Record{}, Handle: s.handleSaveRecord},
 		{Method: "POST", Path: "/api/computers/address/check", Access: httpx.Admin, Summary: "Test the address, and get a certificate when needed. Can take two minutes", Resp: Check{}, Handle: s.handleCheck},
 	}
 }

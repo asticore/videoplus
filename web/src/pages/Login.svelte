@@ -33,6 +33,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="primary" disabled={busy}>Sign in</button>
     <Options />
+    <a href="/start">I have an access file or a restore code</a>
   </form>
 </main>
 

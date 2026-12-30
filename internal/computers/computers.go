@@ -34,7 +34,7 @@ var Module = module.Module{
 	Migrations:  sub(migrations),
 	Init: func(d module.Deps) (module.Parts, error) {
 		s := &service{db: d.DB, log: d.Log, cfg: d.Config, hub: d.Hub, library: d.Library, nodes: d.Nodes, handler: d.Handler,
-			host: nodes.NewHost(d.Nodes, d.Media, filepath.Join(d.Config.CacheDir(), "convert")), online: map[int64]*link{}, wake: make(chan struct{}, 1)}
+			host: nodes.NewHost(d.Nodes, d.Media, filepath.Join(d.Config.CacheDir(), "convert")), online: map[int64]*link{}, wake: make(chan struct{}, 1), recordWake: make(chan struct{}, 1)}
 		s.address.id = nodes.NewCode()
 		return module.Parts{Routes: s.routes(), Run: s.run}, nil
 	},
@@ -65,8 +65,9 @@ type service struct {
 	ctx    context.Context // while the module is on
 	online map[int64]*link // by node id
 
-	wake    chan struct{} // the address settings changed
-	address address
+	wake       chan struct{} // the address settings changed
+	recordWake chan struct{} // the domain record settings changed
+	address    address
 }
 
 // link is one connected computer.
@@ -109,6 +110,7 @@ func (s *service) run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	wg.Go(func() { s.serveAddress(ctx) })
 	wg.Go(func() { s.stamp(ctx) })
+	wg.Go(func() { s.keepRecord(ctx) })
 	<-ctx.Done()
 	s.mu.Lock()
 	s.ctx = nil
