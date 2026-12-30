@@ -224,7 +224,7 @@ func (e apiError) err() error {
 		return nil
 	case e.Error.Code == "no-such-entity":
 		return errNotFound
-	case e.Error.Code == "maxlag" || e.Error.Code == "ratelimited":
+	case e.Error.Code == "maxlag" || e.Error.Code == "ratelimited" || e.Error.Code == "cirrussearch-too-busy-error":
 		return errBusy
 	}
 	return fmt.Errorf("Wikidata answered %q", e.Error.Code)
@@ -347,6 +347,40 @@ func (w *wikidata) query(ctx context.Context, search string) ([]string, error) {
 	return out, res.err()
 }
 
+// names finds items by their name alone. It is a different service from the
+// full search, so it still answers when that one is too busy.
+func (w *wikidata) names(ctx context.Context, title string) ([]string, error) {
+	q := url.Values{"action": {"wbsearchentities"}, "format": {"json"}, "type": {"item"}, "language": {w.lang}, "uselang": {w.lang}, "search": {title}, "limit": {"20"}}
+	var res struct {
+		apiError
+		Search []struct {
+			ID string `json:"id"`
+		} `json:"search"`
+	}
+	if err := w.get(ctx, w.api+"?"+q.Encode(), &res); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range res.Search {
+		if isQID(r.ID) {
+			out = append(out, r.ID)
+		}
+	}
+	return out, res.err()
+}
+
+// film reports whether an item is one of the kinds in films.
+func (e entity) film() bool {
+	for _, v := range e.values("P31") {
+		if m, ok := v.(map[string]any); ok {
+			if id, _ := m["id"].(string); slices.Contains(films, id) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // words drops what the search would read as an instruction.
 func words(title string) string {
 	var out []string
@@ -364,6 +398,10 @@ func (w *wikidata) search(ctx context.Context, tv bool, title string, year int) 
 		return nil, nil
 	}
 	ids, err := w.query(ctx, text+" haswbstatement:P31="+strings.Join(films, "|P31="))
+	byName := errors.Is(err, errBusy)
+	if byName {
+		ids, err = w.names(ctx, text)
+	}
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
@@ -374,7 +412,7 @@ func (w *wikidata) search(ctx context.Context, tv bool, title string, year int) 
 	out := []Candidate{}
 	for _, id := range ids {
 		e, ok := found[id]
-		if !ok {
+		if !ok || byName && !e.film() { // the search by name finds people and places too
 			continue
 		}
 		c := Candidate{Provider: "wikidata", ID: id, Title: w.pick(e.Labels), Original: cmp.Or(e.Labels["en"].Value, e.Labels["mul"].Value), Overview: w.pick(e.Descriptions)}

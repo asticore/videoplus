@@ -31,7 +31,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <form class="row" onsubmit={(e) => { e.preventDefault(); void find() }}>
   <input aria-label="Title to search for" bind:value={query} />
-  <button disabled={busy}>Search</button>
+  <button disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
   <button type="button" class="quiet" onclick={() => done(null)}>Back</button>
 </form>
 {#if results}
