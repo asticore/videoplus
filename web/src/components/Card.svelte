@@ -2,12 +2,11 @@
   import type { Item } from '../lib/api'
   import { subtitle } from '../lib/format'
 
-  let { item, wide: wantWide = false, remove }: { item: Item; wide?: boolean; remove?: (i: Item) => void } = $props()
+  let { item, wide: wantWide = false }: { item: Item; wide?: boolean } = $props()
   let failed = $state(false)
   const wide = $derived(wantWide || item.type === 'episode')
 </script>
 
-<div class="card">
 <a href="/item/{item.id}">
   <div class={["art", { wide }]}>
     {#if failed}<span aria-hidden="true">{item.title}</span>
@@ -18,12 +17,8 @@
   <strong>{item.parentTitle || item.title}</strong>
   <span class="muted">{subtitle(item)}</span>
 </a>
-{#if remove}<button class="quiet" aria-label="Remove {item.parentTitle || item.title} from Continue watching" onclick={() => remove(item)}>Remove</button>{/if}
-</div>
 
 <style>
-  .card { display: grid; align-content: start; min-width: 0; }
-  button { justify-self: start; min-height: 32px; font-size: 0.8rem; color: var(--muted); }
   a { display: grid; gap: 2px; min-width: 0; align-content: start; border-radius: var(--radius); }
   .art { position: relative; aspect-ratio: 2 / 3; border-radius: var(--radius); overflow: hidden; background: linear-gradient(160deg, var(--raised), var(--panel)); display: grid; place-items: center; margin-bottom: 6px; box-shadow: 0 0 0 0 var(--accent); }
   .art.wide { aspect-ratio: 16 / 9; }

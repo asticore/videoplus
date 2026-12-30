@@ -1,7 +1,7 @@
 <script lang="ts">
   import Backdrop from '../components/Backdrop.svelte'
   import Shelf from '../components/Shelf.svelte'
-  import { api, get, message, type Home } from '../lib/api'
+  import { get, message, type Home } from '../lib/api'
   import { app, isOn, onUpdate } from '../lib/app.svelte'
   import { duration, subtitle } from '../lib/format'
   import Shelves from '../modules/watching/Shelves.svelte'
@@ -11,10 +11,6 @@
   const load = () => get<Home>('/api/home').then((h) => (home = h), (e) => (error = message(e)))
   void load()
   $effect(() => onUpdate((u) => { if (u.type === 'library.scanned') void load() }))
-
-  async function forget(i: { id: number }) {
-    try { await api('DELETE', `/api/items/${i.id}/progress`); await load() } catch (e) { error = message(e) }
-  }
 
   // The newest title with something to say about it.
   const featured = $derived(home?.recent.find((i) => i.overview) ?? home?.recent[0])
@@ -37,7 +33,7 @@
         </div>
       </section>
     {/if}
-    <Shelf title="Continue watching" items={home.continue} wide remove={forget} />
+    <Shelf title="Continue watching" items={home.continue} wide />
     <Shelf title="Next up" items={home.nextUp} wide />
     {#each home.libraries as r (r.libraryId)}<Shelf title="Recently added in {r.title}" items={r.items} href="/library/{r.libraryId}?sort=added" />{/each}
     {#if isOn('watching')}<Shelves />{/if}
