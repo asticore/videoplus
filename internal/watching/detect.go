@@ -41,6 +41,9 @@ func (s *service) nextSeason(ctx context.Context) (bool, error) {
 	if err != nil || !on {
 		return false, err
 	}
+	if !settings.GetBackground(ctx, s.DB).MayRun() {
+		return false, nil
+	}
 	if _, err := s.Media.FFmpeg(); err != nil {
 		return false, nil
 	}

@@ -45,7 +45,6 @@ func (s *session) idle() time.Duration { return time.Since(time.Unix(0, s.touche
 
 // Run removes abandoned sessions, and all of them when ctx ends.
 func (s *Service) Run(ctx context.Context) {
-	go s.encoder(ctx) // so the first viewer does not wait for it
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
 	for {
