@@ -102,7 +102,18 @@ class WatchTest {
 
     private fun open(title: String) {
         // The card, "Direct 2020". The front page also shows the bare title above its own buttons.
-        val card = find(By.textStartsWith("$title 20"))
+        // A link's words may be its text or its description, as in label().
+        val words = Pattern.compile("""$title 20\d\d\s*""")
+        val end = System.currentTimeMillis() + wait
+        var card: UiObject2? = null
+        while (card == null) {
+            closeOtherAppsDialog()
+            card = device.findObject(By.desc(words)) ?: device.findObject(By.text(words))
+            if (card == null) {
+                if (System.currentTimeMillis() > end) throw failure("no card for $title")
+                Thread.sleep(300)
+            }
+        }
         shot("before-$title")
         card.click()
     }
