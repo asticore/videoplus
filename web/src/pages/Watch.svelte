@@ -5,6 +5,7 @@
   import { clock, language } from '../lib/format'
   import { attach, explain, requestPlayback, type Choice, type Playback } from '../lib/player'
   import { go, type Params } from '../lib/router.svelte'
+  import CaptionsPlayer from '../modules/captions/Player.svelte'
   import WatchingPlayer from '../modules/watching/Player.svelte'
 
   let { params }: { params: Params } = $props()
@@ -28,6 +29,12 @@
   let subtitle = $state(-1)
   // ?file= asks for one version of the title.
   let choice = $state<Choice>({ fileId: Number(new URLSearchParams(window.location.search).get('file')) || undefined })
+  // -1 is Auto: the original, stepping down when the connection cannot keep up.
+  let quality = $state(Number(localStorage.getItem('quality') ?? -1))
+  let made = $state<Playback['subtitles']>([])
+  let stalls: number[] = []
+  let smooth = Date.now()
+  let ceiling = Infinity
   let watching = $state<ReturnType<typeof WatchingPlayer>>()
   let idle = $state(false)
 
@@ -50,7 +57,8 @@
     waiting = true
     error = ''
     try {
-      const p = await requestPlayback(params.id, from * 1000, choice, play?.sessionId ?? '')
+      const maxHeight = quality < 0 ? choice.maxHeight : quality || undefined
+      const p = await requestPlayback(params.id, from * 1000, { ...choice, maxHeight }, play?.sessionId ?? '')
       if (mine !== run) { end(p); return }
       release()
       play = p
@@ -87,6 +95,33 @@
     const show = await get<ItemDetail>(`/api/items/${season.parentId}`)
     const later = show.children[show.children.findIndex((s) => s.id === season.id) + 1]
     if (later) next = (await get<ItemDetail>(`/api/items/${later.id}`)).children[0]?.id ?? null
+  }
+
+  /** Auto quality: three waits in a minute go one step down. */
+  function stalled() {
+    waiting = true
+    if (quality >= 0 || !play || !el || el.seeking || el.currentTime < 3) return
+    const now = Date.now()
+    stalls = [...stalls.filter((t) => now - t < 60000), now]
+    smooth = now
+    const lower = ladder.find((h) => h < (choice.maxHeight || play!.height))
+    if (stalls.length < 3 || !lower) return
+    stalls = []
+    ceiling = lower
+    change({ maxHeight: lower })
+  }
+  /** And three smooth minutes go back up, but not past what once failed. */
+  function recover() {
+    if (quality >= 0 || !choice.maxHeight || !play || Date.now() - smooth < 180000) return
+    smooth = Date.now()
+    const higher = [...ladder].reverse().find((h) => h > choice.maxHeight! && h < ceiling)
+    if (higher) change({ maxHeight: higher })
+  }
+  function setQuality(q: number) {
+    quality = q
+    ceiling = Infinity
+    localStorage.setItem('quality', String(q))
+    change({ maxHeight: undefined })
   }
 
   function seek(to: number) {
@@ -128,6 +163,7 @@
     if (!el || waiting && el.currentTime === 0) return
     at = offset + el.currentTime
     if (Date.now() - saved > 10000) save()
+    recover()
   }
   const ping = setInterval(() => { if (play?.sessionId) void api('POST', `/api/streams/${play.sessionId}/ping`).catch(() => {}) }, 30000)
 
@@ -156,9 +192,10 @@
   }
   const leave = () => go(`/item/${params.id}`, true)
 
+  const tracks = $derived([...(play?.subtitles ?? []), ...made])
   // Subtitle times count from the start of the video, so shift them to the stream.
   $effect(() => {
-    const s = play?.subtitles[subtitle]
+    const s = tracks[subtitle]
     if (!el || !s) return
     const track = document.createElement('track')
     track.kind = 'subtitles'
@@ -203,7 +240,8 @@
     else (el as any)?.webkitEnterFullscreen?.() // iPhone
   }
   $effect(() => localStorage.setItem('volume', String(volume)))
-  const heights = $derived([1080, 720, 480].filter((h) => h < (play?.height ?? 0)))
+  const ladder = [1440, 1080, 720, 480, 360]
+  const heights = $derived(ladder.filter((h) => h < (play?.height ?? 0)))
 </script>
 
 <svelte:window onkeydown={keys} onpagehide={() => { save(true); end(play) }} />
@@ -216,7 +254,7 @@
     bind:this={el} bind:volume bind:muted playsinline
     onclick={toggle} ondblclick={fullscreen} ontimeupdate={tick} onended={ended}
     onplay={() => { paused = false; awake() }} onpause={() => { paused = true; idle = false; save() }}
-    onwaiting={() => (waiting = true)} onplaying={() => (waiting = false)} oncanplay={() => (waiting = false)}
+    onwaiting={stalled} onplaying={() => (waiting = false)} oncanplay={() => (waiting = false)}
     onerror={() => { if (el?.error && play) void explain(play.url).then((w) => (error = w)) }}
   ></video>
 
@@ -262,11 +300,12 @@
 
   {#if menu && play}
     <div class="menu stack">
-      <label>Subtitles<select bind:value={subtitle}><option value={-1}>Off</option>{#each play.subtitles as s, i (s.url)}<option value={i}>{name(s, i)}</option>{/each}</select></label>
+      <label>Subtitles<select bind:value={subtitle}><option value={-1}>Off</option>{#each tracks as s, i (s.url)}<option value={i}>{name(s, i)}</option>{/each}</select></label>
+      <CaptionsPlayer fileId={play.fileId} current={tracks[subtitle]} add={(t) => (made = t)} reload={() => open(at)} />
       {#if play.audio.length > 1}
         <label>Audio<select value={play.audioIndex} onchange={(e) => change({ audioIndex: Number(e.currentTarget.value) })}>{#each play.audio as a, i (a.index)}<option value={a.index}>{name(a, i)}</option>{/each}</select></label>
       {/if}
-      <label>Quality<select value={choice.maxHeight ?? 0} onchange={(e) => change({ maxHeight: Number(e.currentTarget.value) })}><option value={0}>Original{play.height ? `, ${play.height}p` : ''}</option>{#each heights as h (h)}<option value={h}>{h}p</option>{/each}</select></label>
+      <label>Quality<select value={quality} onchange={(e) => setQuality(Number(e.currentTarget.value))}><option value={-1}>Auto{quality < 0 && choice.maxHeight ? `, now ${choice.maxHeight}p` : ''}</option><option value={0}>Original{play.height ? `, ${play.height}p` : ''}</option>{#each heights as h (h)}<option value={h}>{h}p</option>{/each}</select></label>
       <label>Speed<select onchange={(e) => { if (el) el.defaultPlaybackRate = el.playbackRate = Number(e.currentTarget.value) }}>{#each [0.5, 0.75, 1, 1.25, 1.5, 2] as r (r)}<option value={r} selected={r === (el?.playbackRate ?? 1)}>{r}×</option>{/each}</select></label>
       {#if play.versions.length > 1}
         <label>Version<select value={play.fileId} onchange={(e) => change({ fileId: Number(e.currentTarget.value), audioIndex: null })}>{#each play.versions as v (v.fileId)}<option value={v.fileId}>{v.name}</option>{/each}</select></label>

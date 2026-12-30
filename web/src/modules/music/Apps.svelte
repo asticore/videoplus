@@ -25,7 +25,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if apps}
     <section class="panel stack">
-      <p>Play your music in any app that works with Subsonic, such as Symfonium, DSub, Amperfy or Feishin. Enter this server address, your Video Plus name and the password made here.</p>
+      <p>The Video Plus app plays your music too. Apps made for Subsonic can also connect, if you prefer one. Enter this server address, your Video Plus name and the password made here.</p>
       <p class="break"><code>{server}</code></p>
       {#if password}<p>Password: <code>{password}</code><br /><span class="muted">It is shown only now.</span></p>{/if}
       <div class="row">

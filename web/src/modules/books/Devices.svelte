@@ -39,12 +39,12 @@
       <div class="row"><button class="primary">Save</button>{#if note}<span role="status">{note}</span>{/if}</div>
     </form>
     <section class="panel stack">
-      <h2>KOReader sync</h2>
-      <p>Keep your place in step between KOReader and Video Plus. In KOReader, open a book, then Tools, Progress sync, Custom sync server. Enter this address, then choose Login.</p>
+      <h2>Progress sync</h2>
+      <p>Keep your place in step between an e-reader app and Video Plus. In an app that has a custom progress sync server setting, enter this address, then choose Login.</p>
       <p class="break"><code>{server}</code></p>
       <p class="muted">The user name is your Video Plus name. For EPUB books the chapter carries over, not the exact line.</p>
       <h2>Reading apps (OPDS)</h2>
-      <p>Browse and download your books in apps such as KOReader, Moon+ Reader or Panels. Add a catalog with this address, your Video Plus name and the password below.</p>
+      <p>Browse and download your books in the Video Plus app. Apps made for OPDS can also connect, if you prefer one. Add a catalog with this address, your Video Plus name and the password below.</p>
       <p class="break"><code>{catalog}</code></p>
       {#if password}<p>Password: <code>{password}</code><br /><span class="muted">It is shown only now.</span></p>{/if}
       <div class="row"><button onclick={() => run(() => api<Devices>('POST', '/api/books/devices/koreader'))}>{devices.koreader ? 'Make a new password' : 'Make a password'}</button></div>

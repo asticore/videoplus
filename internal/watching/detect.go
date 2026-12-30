@@ -37,7 +37,7 @@ type episodeFile struct {
 
 // nextSeason compares the episodes of one season that has new files.
 func (s *service) nextSeason(ctx context.Context) (bool, error) {
-	on, err := settings.Get(ctx, s.DB, detectKey, true)
+	on, err := settings.Get(ctx, s.DB, detectKey, false)
 	if err != nil || !on {
 		return false, err
 	}

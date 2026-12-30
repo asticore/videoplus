@@ -99,6 +99,11 @@ type SubtitlePick struct {
 	Score    int    `json:"score"`
 }
 
+// PlayingFile is a library file as the download engine knows it.
+type PlayingFile struct {
+	ID int64 `json:"id"`
+}
+
 // ShiftInput moves the times of subtitles. Auto lets the sound decide.
 type ShiftInput struct {
 	Ms   int64 `json:"ms"`
@@ -732,6 +737,19 @@ func (s *Service) subtitleRoutes() []httpx.Route {
 		}
 	}
 	return []httpx.Route{
+		{Method: "GET", Path: "/api/arr/playing/{id}", Access: httpx.Admin, Summary: "The id that subtitle searches use for a library file, or 0", Resp: PlayingFile{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
+			id, err := httpx.ID(r, "id")
+			if err != nil {
+				return err
+			}
+			var out PlayingFile
+			err = s.db.QueryRowContext(r.Context(), `SELECT a.id FROM arr_files a JOIN files f ON f.node_id = a.node_id AND f.root = a.root AND f.rel = a.rel
+				WHERE f.id = ?`, id).Scan(&out.ID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			return httpx.JSON(w, out)
+		}},
 		{Method: "GET", Path: "/api/arr/subtitles/settings", Access: httpx.Admin, Summary: "Which subtitles to look for", Resp: SubtitleSettings{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
 			c, err := s.subtitleSettings(r.Context())
 			if err != nil {

@@ -39,6 +39,71 @@ object Server {
 
     fun cookie(): String? = base?.let { CookieManager.getInstance().getCookie(it) }
 
+    /** Every address this server has said it answers on. */
+    var addresses: List<String>
+        get() = prefs.getString("addresses", null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+        set(value) = prefs.edit { putString("addresses", value.joinToString("\n")) }
+
+    /** Signs this phone in with a code made on a signed-in device. */
+    suspend fun restore(origin: String, code: String, device: String) = withContext(Dispatchers.IO) {
+        val c = URL("$origin/api/network/restore/redeem").openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 4000
+            c.readTimeout = 15000
+            c.requestMethod = "POST"
+            c.instanceFollowRedirects = false
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(JSONObject().put("code", code).put("device", device).toString().toByteArray()) }
+            if (c.responseCode == 404) throw ServerError(context.getString(R.string.restore_missing), 404)
+            if (c.responseCode != 200) throw ServerError(context.getString(R.string.restore_bad), c.responseCode)
+            val token = JSONObject(c.inputStream.reader().readText()).getString("token")
+            CookieManager.getInstance().apply {
+                setCookie(origin, "videoplus_session=$token; Path=/; Max-Age=5184000; HttpOnly; SameSite=Lax")
+                flush()
+            }
+        } catch (_: JSONException) {
+            throw ServerError(context.getString(R.string.no_server), 0)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Remembers this server's other addresses, so that a change of one does not cut the phone off. */
+    suspend fun learnAddresses() {
+        val here = base ?: return
+        try {
+            val answer = call("GET", "/api/network/servers")
+            val mine = answer.optString("serverId")
+            val all = answer.optJSONArray("servers") ?: return
+            for (i in 0 until all.length()) {
+                val s = all.getJSONObject(i)
+                if (s.optString("id") != mine) continue
+                val urls = s.getJSONArray("urls")
+                addresses = (listOf(here) + (0 until urls.length()).mapNotNull { Address.origin(urls.getString(it)) }).distinct()
+            }
+        } catch (_: IOException) {
+        } catch (_: JSONException) {
+        }
+    }
+
+    /**
+     * Moves to another known address when the usual one is silent. Only https is moved to,
+     * because the session cookie goes with it.
+     */
+    suspend fun failOver(): Boolean {
+        val old = base ?: return false
+        val session = cookie()?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("videoplus_session=") } ?: return false
+        for (other in addresses) {
+            if (other == old || !other.startsWith("https://")) continue
+            if (find(other) == null) continue
+            CookieManager.getInstance().setCookie(other, "$session; Path=/; Max-Age=5184000; HttpOnly; Secure; SameSite=Lax")
+            base = other
+            return true
+        }
+        return false
+    }
+
     /** Finds the server at a typed address. Returns null when nothing there is Video Plus. */
     suspend fun find(typed: String): String? = withContext(Dispatchers.IO) {
         Address.candidates(typed).firstNotNullOfOrNull { probe(it, true) }

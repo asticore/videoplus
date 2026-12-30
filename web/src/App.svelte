@@ -3,6 +3,7 @@
   import { api, message } from './lib/api'
   import { webModules } from './lib/modules'
   import { go, links, location, match, type Route } from './lib/router.svelte'
+  import GetApp from './components/GetApp.svelte'
   import Login from './pages/Login.svelte'
   import Setup from './pages/Setup.svelte'
   import Settings from './pages/settings/Settings.svelte'
@@ -120,6 +121,7 @@
       {/if}
     </main>
   {/if}
+  <GetApp />
 </div>
 
 <style>

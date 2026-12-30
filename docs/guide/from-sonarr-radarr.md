@@ -27,7 +27,7 @@ Video Plus shows you a list first. You choose which parts to take. The parts are
 
 ## Apps that talk to Sonarr or Radarr
 
-Phone apps such as nzb360 and Ruddarr can use Video Plus instead. Give them the server's address with `/api/arr/sonarr` or `/api/arr/radarr`. Make a key under your account.
+Apps made for Sonarr and Radarr can also connect, if you prefer one. Give them the server's address with `/api/arr/sonarr` or `/api/arr/radarr`. Make a key under your account.
 
 Not tested yet: the move, and the phone apps. The code exists. No one has moved a real Sonarr or Radarr setup.
 

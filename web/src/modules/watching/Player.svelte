@@ -87,6 +87,18 @@
       code = r.code
     } catch (e) { error = message(e) }
   }
+  // Who else may watch this, and asking them to.
+  type Person = { id: number; name: string; online: boolean }
+  let people = $state<Person[]>([])
+  let asked = $state<number[]>([])
+  $effect(() => { if (menu) get<Person[]>(`/api/watching/people/${itemId}`).then((p) => (people = p), () => {}) })
+  async function ask(p: Person) {
+    try {
+      if (!code) await together()
+      await api('POST', `/api/watching/together/${code}/invite`, { userId: p.id })
+      asked = [...asked, p.id]
+    } catch (e) { error = message(e) }
+  }
   const invite = $derived(`${window.location.origin}/watching/together/${code}`)
 
   // Casting. AirPlay comes with Safari. Chromecast needs Google's script, which
@@ -132,6 +144,14 @@
   <div class="extra">
     {#if airplay || chrome}<button onclick={cast}>Cast to a television</button>{/if}
     {#if !code}<button onclick={together}>Watch together</button>{/if}
+    {#if people.length}
+      <details>
+        <summary>People with access</summary>
+        {#each people as p (p.id)}
+          <div><span>{p.name}{p.online ? ' (online)' : ''}</span><button onclick={() => ask(p)} disabled={asked.includes(p.id)}>{asked.includes(p.id) ? 'Asked' : 'Ask to watch'}</button></div>
+        {/each}
+      </details>
+    {/if}
   </div>
 {/if}
 {#if code}
@@ -140,8 +160,10 @@
 {#if error}<p class="group fail" role="alert">{error}</p>{/if}
 
 <style>
+  details { padding: 8px 12px; border-radius: 10px; background: rgb(20 18 21 / 0.9); max-height: 60vh; overflow-y: auto; }
+  details div { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 8px; }
   .skip { position: absolute; right: clamp(12px, 3vw, 32px); bottom: 130px; z-index: 1; }
-  .extra { position: absolute; right: clamp(12px, 3vw, 32px); top: 16px; display: flex; gap: 8px; z-index: 2; }
+  .extra { align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; position: absolute; right: clamp(12px, 3vw, 32px); top: 16px; display: flex; gap: 8px; z-index: 2; }
   .group { position: absolute; left: clamp(12px, 3vw, 32px); top: 84px; max-width: min(90%, 420px); padding: 8px 12px; border-radius: 10px; background: rgb(20 18 21 / 0.85); font-size: 0.875rem; overflow-wrap: anywhere; user-select: text; }
   .group span { color: #b8b0b6; }
   .fail { top: auto; bottom: 190px; color: #ff8b8b; }

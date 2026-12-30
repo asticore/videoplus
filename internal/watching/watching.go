@@ -35,10 +35,11 @@ func sub() fs.FS {
 
 type service struct {
 	module.Deps
-	copies string        // where offline copies are kept
-	wake   chan struct{} // there may be background work
-	rooms  *rooms
-	casts  *casts
+	copies  string        // where offline copies are kept
+	wake    chan struct{} // there may be background work
+	rooms   *rooms
+	invites invites
+	casts   *casts
 }
 
 func start(d module.Deps) (module.Parts, error) {
@@ -48,7 +49,7 @@ func start(d module.Deps) (module.Parts, error) {
 	p.Routes = append(p.Routes, s.extraRoutes()...)
 	p.Routes = append(p.Routes, s.markerRoutes()...)
 	p.Routes = append(p.Routes, s.copyRoutes()...)
-	p.Routes = append(p.Routes, s.togetherRoutes()...)
+	p.Routes = append(append(p.Routes, s.togetherRoutes()...), s.peopleRoutes()...)
 	p.Routes = append(p.Routes, s.castRoutes()...)
 	p.Routes = append(p.Routes, s.statsRoutes()...)
 	return p, nil
