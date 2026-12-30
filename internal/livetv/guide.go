@@ -528,6 +528,9 @@ func newMatcher(list []guideChannel) matcher {
 	return m
 }
 
+// countrySuffix tells whether a guide id ends in a country, such as ".uk".
+func countrySuffix(id string) bool { return len(id) > 3 && id[len(id)-3] == '.' }
+
 // find takes the country of a channel when it is known. Then a guide of the
 // same name counts only if it is for that country, as names repeat.
 func (m matcher) find(name, known string, ids []string, sources map[int64]bool) int64 {
@@ -561,6 +564,10 @@ func (m matcher) find(name, known string, ids []string, sources map[int64]bool) 
 		suffix := "." + strings.ToLower(known)
 		list = slices.DeleteFunc(slices.Clone(list), func(g guideChannel) bool {
 			ext, _, _ := strings.Cut(strings.ToLower(g.ext), "@")
+			// Ids without a country are those of US streaming services.
+			if suffix == ".us" && !countrySuffix(ext) {
+				return false
+			}
 			return !strings.HasSuffix(ext, suffix)
 		})
 	}
