@@ -111,7 +111,9 @@ class WatchTest {
             card = device.findObject(By.desc(words)) ?: device.findObject(By.text(words))
             if (card == null) {
                 if (System.currentTimeMillis() > end) throw failure("no card for $title")
-                Thread.sleep(300)
+                // The shelves below "Continue watching" start off the screen.
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
+                Thread.sleep(700)
             }
         }
         shot("before-$title")
