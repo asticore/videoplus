@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"github.com/asticore/videoplus/internal/settings"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -67,6 +68,9 @@ type follower struct {
 
 // refresh follows changes to the libraries themselves.
 func (f *follower) refresh(ctx context.Context) {
+	if !settings.GetBackground(ctx, f.db).Auto {
+		return
+	}
 	rows, err := f.db.QueryContext(ctx, `SELECT path, library_id FROM library_paths WHERE node_id = ?`, nodes.LocalID)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -166,6 +170,11 @@ func (f *follower) changed(ctx context.Context, e fsnotify.Event) {
 }
 
 func (f *follower) scanQuiet(ctx context.Context) {
+	if !settings.GetBackground(ctx, f.db).Auto {
+		clear(f.first)
+		clear(f.last)
+		return
+	}
 	for lib, last := range f.last {
 		if time.Since(last) < watchQuiet && time.Since(f.first[lib]) < watchLongest {
 			continue

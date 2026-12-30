@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Background from '../../components/Background.svelte'
   import LibraryForm from '../../components/LibraryForm.svelte'
   import { api, get, message, type Library } from '../../lib/api'
   import { app, loadLibraries } from '../../lib/app.svelte'
@@ -34,6 +35,7 @@
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+<Background />
 {#if hidden}
   <p class="panel" role="status">The adult library was added. It is private, so it stays hidden until you <a href="/settings/adult"><u>set a PIN for your account</u></a> and unlock it under Private.</p>
 {/if}

@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"github.com/asticore/videoplus/internal/settings"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -137,15 +138,20 @@ func (s *service) run(ctx context.Context) error {
 		}
 	})
 	defer s.ai.stop()
+	asked := false
 	for {
-		if err := s.work(ctx); err != nil && ctx.Err() == nil {
-			s.log.Error("could not read new photos", "error", err)
+		if b := settings.GetBackground(ctx, s.db); !b.ScanPaused && (asked || b.Auto) {
+			if err := s.work(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("could not read new photos", "error", err)
+			}
+			debug.FreeOSMemory() // pictures take a lot of room while they are read
 		}
-		debug.FreeOSMemory() // pictures take a lot of room while they are read
+		asked = false
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-s.wake:
+			asked = true
 		case <-time.After(time.Hour): // a computer that was offline may be back
 		}
 	}

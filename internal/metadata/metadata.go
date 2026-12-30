@@ -147,7 +147,9 @@ func (s *service) run(ctx context.Context) error {
 		s.images, "%"+filepath.Join("metadata", "images")); err != nil {
 		return err
 	}
-	if err := s.queueAll(ctx); err != nil && ctx.Err() == nil {
+	if !settings.GetBackground(ctx, s.db).Auto {
+		// lookups follow each scan that is asked for
+	} else if err := s.queueAll(ctx); err != nil && ctx.Err() == nil {
 		s.log.Error("could not queue lookups", "error", err)
 	}
 	for {

@@ -23,6 +23,7 @@ import (
 	"github.com/asticore/videoplus/internal/library"
 	"github.com/asticore/videoplus/internal/module"
 	"github.com/asticore/videoplus/internal/server"
+	"github.com/asticore/videoplus/internal/settings"
 )
 
 type app struct {
@@ -401,10 +402,11 @@ func TestWatchedFolderPicksUpNewFile(t *testing.T) {
 		t.Skip("folders are not watched on macOS; the regular scan finds new files")
 	}
 	a, token := start(t)
+	a.do("PUT", "/api/background", token, settings.Background{Auto: true}, 200, nil)
 	dir := filepath.Join(t.TempDir(), "movies")
 	touch(t, dir, "Heat (1995).mkv")
 	lib := a.addLibrary(token, "movies", dir)
-	time.Sleep(time.Second) // the watcher learns about new libraries in the background
+	time.Sleep(11 * time.Second) // the watcher learns about new libraries every 10 seconds
 	touch(t, dir, "Up (2009).mkv")
 
 	for range 240 {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, get, message } from '../lib/api'
 
-  let { id, done }: { id: number; done: () => void } = $props()
+  let { id, movie, done }: { id: number; movie?: { title: string; year: number | null }; done: () => void } = $props()
   type File = { id: number; title: string; rel: string; local: boolean; to: string }
   type Move = { from: string; to: string }
   type Plan = Move & { id: number; sidecars: Move[]; problem: string; done: boolean }
@@ -13,6 +13,13 @@
 
   const changed = () => files!.filter((f) => f.local && f.to !== f.rel).map((f) => ({ id: f.id, to: f.to }))
   const ready = $derived(!!plans && plans.every((p) => !p.problem && !p.done))
+
+  // "Heat (1995)/Heat (1995).mp4", the layout Radarr and Plex use.
+  function suggest() {
+    const name = `${movie!.title}${movie!.year ? ` (${movie!.year})` : ''}`.replace(/[<>:"/\\|?*]/g, '').trim()
+    files = files!.map((f, i) => f.local ? { ...f, to: `${name}/${name}${i ? ` - part ${i + 1}` : ''}${f.rel.match(/\.[^./]+$/)?.[0] ?? ''}` } : f)
+    plans = null
+  }
 
   async function load() {
     try { files = (await get<File[]>(`/api/items/${id}/files`)).map((f) => ({ ...f, to: f.rel })) } catch (e) { error = message(e) }
@@ -42,7 +49,11 @@
       {:else}
         <p>No files.</p>
       {/each}
-      <div class="row"><button disabled={busy}>Preview</button><button type="button" class="quiet" onclick={done}>Close</button></div>
+      {#if files.length && !changed().length}<p class="muted" role="status">Type the new name in the box above, then press Preview.</p>{/if}
+      <div class="row">
+        <button disabled={busy || !changed().length}>Preview</button>
+        {#if movie}<button type="button" onclick={suggest}>Use title and year</button>{/if}<button type="button" class="quiet" onclick={done}>Close</button>
+      </div>
     </form>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}

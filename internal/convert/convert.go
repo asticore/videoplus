@@ -161,7 +161,9 @@ func (s *service) run(ctx context.Context) error {
 			case <-plan:
 			case <-time.After(time.Hour):
 			}
-			s.log(ctx, "could not plan conversions", s.planAll(ctx))
+			if settings.GetBackground(ctx, s.DB).MayRun() {
+				s.log(ctx, "could not plan conversions", s.planAll(ctx))
+			}
 		}
 	})
 	tick := time.NewTicker(5 * time.Second)

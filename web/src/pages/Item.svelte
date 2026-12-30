@@ -53,7 +53,7 @@
       </div>
       {#key item.id}
         {#if tool === 'edit'}<EditDetails {item} done={close} />
-        {:else if tool === 'rename'}<RenameFiles id={item.id} done={close} />
+        {:else if tool === 'rename'}<RenameFiles id={item.id} movie={item.type === 'movie' ? item : undefined} done={close} />
         {:else if tool === 'match'}<section class="panel stack"><h2>Fix match</h2><FixMatch title={item} done={close} /></section>{/if}
       {/key}
       {#if isOn('watching')}{#key item.id}<Actions {item} />{/key}{/if}
