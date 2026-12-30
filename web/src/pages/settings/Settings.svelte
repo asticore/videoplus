@@ -16,6 +16,7 @@
     return [
       ...own,
       section('libraries', 'Library', 'Libraries', () => import('./Libraries.svelte')),
+      section('duplicates', 'Library', 'Duplicates', () => import('./Duplicates.svelte')),
       // A module's sections keep the number they have, shown or not.
       ...on.flatMap((m) => (m.settings ?? []).flatMap((s, i) => (hasKind(s.kinds) ? [section(i ? `${m.id}-${i}` : m.id, m.group ?? 'Library', s.label, s.load)] : []))),
       section('streaming', 'Server', 'Streaming', () => import('./Streaming.svelte')),
