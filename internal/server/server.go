@@ -223,6 +223,7 @@ func (s *Server) Run(ctx context.Context) error {
 	// Requests see ctx end, so live update streams close at shutdown.
 	srv := &http.Server{Handler: s.handler, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return ctx }}
 
+	s.holdScans(settings.GetBackground(ctx, s.db).ScanPaused)
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		if err := s.jobs.Run(ctx, 2); err != nil && ctx.Err() == nil {
@@ -288,8 +289,10 @@ func shutdown(srv *http.Server) error {
 
 func (s *Server) schedule(ctx context.Context) {
 	for {
-		if err := s.library.QueueDue(ctx, scanEvery.Milliseconds()); err != nil && ctx.Err() == nil {
-			s.log.Error("could not schedule scans", "error", err)
+		if settings.GetBackground(ctx, s.db).MayRun() {
+			if err := s.library.QueueDue(ctx, scanEvery.Milliseconds()); err != nil && ctx.Err() == nil {
+				s.log.Error("could not schedule scans", "error", err)
+			}
 		}
 		if err := s.backupDue(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("could not schedule a backup", "error", err)
@@ -328,6 +331,8 @@ func (s *Server) coreRoutes() []httpx.Route {
 		}},
 		{Method: "PUT", Path: "/api/modules/{id}", Access: httpx.Admin, Summary: "Switch a feature area on or off", Req: ModuleInput{}, Resp: []module.Status{}, Handle: s.handleModule},
 		{Method: "GET", Path: "/api/settings", Access: httpx.Admin, Summary: "Server settings", Resp: ServerSettings{}, Handle: s.handleSettings},
+		{Method: "GET", Path: "/api/background", Access: httpx.Admin, Summary: "Whether the server works on its own, and whether scanning is paused", Resp: settings.Background{}, Handle: s.handleBackground},
+		{Method: "PUT", Path: "/api/background", Access: httpx.Admin, Summary: "Turn background work on or off, or pause scanning", Req: settings.Background{}, Resp: settings.Background{}, Handle: s.handleSaveBackground},
 		{Method: "PUT", Path: "/api/settings", Access: httpx.Admin, Summary: "Change server settings", Req: ServerSettings{}, Resp: ServerSettings{}, Handle: s.handleSaveSettings},
 	}, slices.Concat(s.webhookRoutes(), s.backupRoutes(), s.updateRoutes())...)
 }

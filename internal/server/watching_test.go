@@ -12,6 +12,7 @@ import (
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/dlna"
 	"github.com/asticore/videoplus/internal/library"
+	"github.com/asticore/videoplus/internal/settings"
 	"github.com/asticore/videoplus/internal/watching"
 )
 
@@ -107,6 +108,7 @@ func TestSkipIntroAndOfflineCopy(t *testing.T) {
 		t.Skip("ffmpeg is not installed")
 	}
 	a, admin := start(t)
+	a.do("PUT", "/api/background", admin, settings.Background{Auto: true}, 200, nil)
 	dir := t.TempDir()
 	make := func(name string, args ...string) {
 		t.Helper()

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/asticore/videoplus/internal/settings"
 	"io"
 	"slices"
 	"strings"
@@ -160,6 +161,9 @@ func (s *Service) scan(ctx context.Context, lib Library, kind Kind, full bool, r
 		old, exists := have[key]
 		if exists && !full && !old.missing && old.size == f.Size && old.modified == f.Modified && (old.probed || !kind.Probe || noProbe) {
 			continue
+		}
+		if settings.GetBackground(ctx, s.db).ScanPaused {
+			return nil, jobs.ErrPaused // carries on from here: read files are skipped
 		}
 		in := File{Location: nodes.Location{Node: key.node, Root: key.root, Rel: key.rel}, Siblings: f.folder.siblings, Read: f.folder.read, index: f.folder.index}
 		probed := false

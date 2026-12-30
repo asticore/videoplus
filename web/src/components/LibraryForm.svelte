@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, get, message, type Folder, type Library } from '../lib/api'
-  import { isOn, loadLibraries } from '../lib/app.svelte'
+  import { app, isOn, loadLibraries } from '../lib/app.svelte'
+  import { loadAdult, type Status } from '../modules/adult/state.svelte'
   import FolderPicker from './FolderPicker.svelte'
 
   let { library, type, saved, cancel }: { library?: Library; type?: string; saved: (kind: string) => void; cancel?: () => void } = $props()
@@ -23,6 +24,14 @@
   get<{ id: string; name: string }[]>('/api/kinds').then((k) => { kinds = k; kind ||= k.find((x) => x.id === 'movies')?.id ?? k[0]?.id ?? '' }, (e) => (error = message(e)))
   if (isOn('computers')) get<typeof computers>('/api/computers').then((c) => { computers = c }, () => {}) // only this server's folders are offered then
 
+  // A new adult library is hidden until its PIN is typed, so ask for it here.
+  let access = $state<Status | null>(null)
+  let pin = $state('')
+  $effect(() => {
+    if (!library && kind === 'adult') get<Status>('/api/adult/status').then((s) => (access = s), (e) => (error = message(e)))
+  })
+  const needsPin = $derived(!library && kind === 'adult' && !!access && !access.unlocked)
+
   function add(f: Folder) {
     picking = null
     if (!folders.some((x) => x.nodeId === f.nodeId && x.path === f.path)) folders.push(f)
@@ -33,8 +42,12 @@
     error = ''
     try {
       const body = { name: name.trim() || kinds.find((k) => k.id === kind)?.name, kind, folders }
+      if (needsPin) {
+        if (!access!.allowed) await api('PUT', '/api/adult/accounts', { id: app.user!.id, allowed: true, pin })
+        await api('POST', '/api/adult/unlock', { pin })
+      }
       await (library ? api('PUT', `/api/libraries/${library.id}`, body) : api('POST', '/api/libraries', body))
-      await loadLibraries()
+      await (kind === 'adult' ? loadAdult() : loadLibraries())
       saved(kind)
     } catch (e) { error = message(e) } finally { busy = false }
   }
@@ -68,6 +81,11 @@
       <button type="button" onclick={() => (picking = usable.length > 1 ? 'computer' : 1)}>Choose a folder</button>
     {/if}
   </div>
+  {#if needsPin}
+    <label>{access!.allowed ? 'Your private PIN' : 'Choose a PIN for your private area (4 to 12 digits)'}
+      <input type="password" inputmode="numeric" autocomplete="off" pattern={'[0-9]{4,12}'} bind:value={pin} required />
+    </label>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="row">
     <button class="primary" disabled={busy || !folders.length}>{library ? 'Save' : 'Add library'}</button>

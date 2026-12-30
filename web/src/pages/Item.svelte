@@ -65,7 +65,7 @@
       </div>
       {#key item.id}
         {#if tool === 'edit'}<EditDetails {item} done={close} />
-        {:else if tool === 'rename'}<RenameFiles id={item.id} done={close} />
+        {:else if tool === 'rename'}<RenameFiles id={item.id} movie={item.type === 'movie' ? item : undefined} done={close} />
         {:else if tool === 'picture'}<Pictures {item} done={() => location.reload()} />
         {:else if tool === 'match'}<section class="panel stack"><h2>Fix match</h2><FixMatch title={item} done={close} /></section>{/if}
       {/key}

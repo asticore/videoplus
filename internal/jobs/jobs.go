@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/asticore/videoplus/internal/db"
@@ -44,6 +45,7 @@ const keepFinished = 200
 
 // Queue runs jobs with a fixed number of workers.
 type Queue struct {
+	held     atomic.Value // JSON list of job kinds not to start
 	db       *sql.DB
 	log      *slog.Logger
 	hub      *events.Hub
@@ -122,6 +124,16 @@ func (q *Queue) Run(ctx context.Context, workers int) error {
 	return nil
 }
 
+// ErrPaused puts a job back without counting the attempt.
+var ErrPaused = errors.New("paused")
+
+// Hold leaves queued jobs of these kinds waiting. No kinds releases them all.
+func (q *Queue) Hold(kinds ...string) {
+	list, _ := json.Marshal(append([]string{}, kinds...))
+	q.held.Store(string(list))
+	q.signal()
+}
+
 func (q *Queue) signal() {
 	select {
 	case q.wake <- struct{}{}:
@@ -154,11 +166,15 @@ func (q *Queue) claim(ctx context.Context) (Job, error) {
 	var j Job
 	var payload string
 	// Two jobs with the same dedupe key never run at the same time.
+	held, _ := q.held.Load().(string)
+	if held == "" {
+		held = "[]"
+	}
 	err := q.db.QueryRowContext(ctx, `UPDATE jobs SET status = 'running', attempts = attempts + 1
-		WHERE id = (SELECT id FROM jobs j WHERE status = 'queued' AND run_at <= ?
+		WHERE id = (SELECT id FROM jobs j WHERE status = 'queued' AND run_at <= ? AND kind NOT IN (SELECT value FROM json_each(?))
 			AND (dedupe_key = '' OR NOT EXISTS (SELECT 1 FROM jobs r WHERE r.status = 'running' AND r.kind = j.kind AND r.dedupe_key = j.dedupe_key))
 			ORDER BY run_at, id LIMIT 1)
-		RETURNING id, kind, payload, attempts, created_at`, db.Now()).Scan(&j.ID, &j.Kind, &payload, &j.Attempts, &j.CreatedAt)
+		RETURNING id, kind, payload, attempts, created_at`, db.Now(), held).Scan(&j.ID, &j.Kind, &payload, &j.Attempts, &j.CreatedAt)
 	j.Payload, j.Status = json.RawMessage(payload), "running"
 	return j, err
 }
@@ -182,6 +198,12 @@ func (q *Queue) run(ctx context.Context, j Job) {
 	case err == nil:
 		j.Status, j.Progress = "done", 1
 		_, dbErr = q.db.ExecContext(save, `UPDATE jobs SET status = 'done', progress = 1, error = '', message = ?, finished_at = ? WHERE id = ?`, j.Message, db.Now(), j.ID)
+	case errors.Is(err, ErrPaused):
+		j.Status = "queued"
+		_, dbErr = q.db.ExecContext(save, `UPDATE OR IGNORE jobs SET status = 'queued', attempts = attempts - 1, progress = 0 WHERE id = ?`, j.ID)
+		if dbErr == nil { // the same job was asked for again meanwhile
+			_, dbErr = q.db.ExecContext(save, `DELETE FROM jobs WHERE id = ? AND status = 'running'`, j.ID)
+		}
 	case j.Attempts < h.MaxAttempts:
 		j.Status, j.Error = "queued", err.Error()
 		delay := time.Minute << min(j.Attempts-1, 10)
