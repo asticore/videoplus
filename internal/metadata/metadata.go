@@ -71,10 +71,10 @@ type service struct {
 	client *http.Client
 	images string // folder for downloaded pictures
 
-	tmdbAPI, tmdbImages, tvdbAPI         string
-	omdbAPI                              string
+	tmdbAPI, tmdbImages, tvdbAPI string
+	omdbAPI                      string
 
-	scores sync.Map // IMDb id or title to scored
+	scores                               sync.Map // IMDb id or title to scored
 	tvmazeAPI, wikidataAPI, wikipediaAPI string
 }
 
