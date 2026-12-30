@@ -40,6 +40,7 @@ type Service struct {
 	texts    string
 	maxHeavy int
 	encoder  func(context.Context) media.H264
+	tune     func(context.Context) Tune // nil before UseSettings
 
 	mu       sync.Mutex
 	sessions map[string]*session

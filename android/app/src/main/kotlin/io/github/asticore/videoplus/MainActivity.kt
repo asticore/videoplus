@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
         ui.connectButton.setOnClickListener { connect() }
         ui.backup.setOnClickListener { startActivity(Intent(this, BackupActivity::class.java)) }
         ui.address.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_GO).also { if (it) connect() } }
+        ui.restoreCode.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_GO).also { if (it) connect() } }
         ui.list.adapter = rows
         ui.list.setOnItemClickListener { _, _, at, _ -> rows.items[at].let { if (Downloads.state(it).ready) startActivity(PlayerActivity.download(this, it.key)) } }
 
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Progress.send()
+        lifecycleScope.launch { Server.learnAddresses() }
         Backup.now()
         // The page still shows the position from before the video was watched.
         if (PlayerActivity.watched) {
@@ -155,12 +157,19 @@ class MainActivity : ComponentActivity() {
                     val tried = Address.candidates(typed)
                     fail(getString(if ("://" !in typed && tried.all { it.startsWith("https") }) R.string.not_found_public else R.string.not_found, typed.trim()))
                 } else {
+                    val code = ui.restoreCode.text.toString().trim()
+                    if (code.isNotEmpty()) Server.restore(found, code, Build.MODEL)
+                    ui.restoreCode.text.clear()
+                    // Another server's addresses must never get this one's session.
+                    Server.addresses = emptyList()
                     Server.base = found
                     dropWeb()
                     openHome()
                     show(Tab.HOME)
                     WindowInsetsControllerCompat(window, ui.root).hide(WindowInsetsCompat.Type.ime())
                 }
+            } catch (e: ServerError) {
+                fail(e.message.orEmpty())
             } catch (_: Address.Bad) {
                 fail(getString(R.string.address_bad))
             } finally {
@@ -214,6 +223,12 @@ class MainActivity : ComponentActivity() {
                 offline = true
                 ui.offlineText.text = getString(R.string.offline_help, base)
                 show(tab)
+                lifecycleScope.launch {
+                    if (Server.base == base && Server.failOver()) {
+                        dropWeb()
+                        openHome()
+                    }
+                }
             }
         }
         w.webChromeClient = object : WebChromeClient() {

@@ -407,7 +407,7 @@ class PlayerActivity : ComponentActivity() {
         }
         if (p != null) {
             val height = p.optInt("height")
-            val heights = listOf(0) + listOf(1080, 720, 480).filter { it < height }
+            val heights = listOf(0) + listOf(1440, 1080, 720, 480, 360).filter { it < height }
             if (heights.size > 1) list += R.string.quality to {
                 choose(R.string.quality, heights.map { if (it == 0) "${getString(R.string.original)}, ${height}p" else "${it}p" }, heights.indexOf(maxHeight)) { maxHeight = heights[it]; open(now) }
             }

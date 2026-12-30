@@ -5,7 +5,7 @@
 
   let days = $state(30)
   let stats = $state<Stats | null>(null)
-  let detect = $state(true)
+  let detect = $state(false)
   let error = $state('')
   const load = () => get<Stats>(`/api/watching/stats?days=${days}`).then((s) => (stats = s), (e) => (error = message(e)))
   $effect(() => {
@@ -28,7 +28,7 @@
 {/snippet}
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-<label class="check"><input type="checkbox" bind:checked={detect} onchange={save} /> Find intros and credits by comparing the sound of episodes. It runs in the background, one season at a time.</label>
+<label class="check"><input type="checkbox" bind:checked={detect} onchange={save} /> Find intros and credits by comparing the sound of episodes. It runs in the background and uses a lot of processor, so it is off until you turn it on.</label>
 <label>Period<select bind:value={days}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={365}>Last year</option></select></label>
 {#if stats}
   <h2>Watching now</h2>

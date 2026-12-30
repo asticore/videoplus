@@ -175,6 +175,11 @@ func (x *session) begun() bool {
 }
 
 func (s *Service) args(ctx context.Context, input string, pl plan, at time.Duration, enc media.H264) []string {
+	var t Tune
+	if s.tune != nil {
+		t = s.tune(ctx)
+	}
+	enc = t.encoderFor(enc)
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}
 	// Stay a little ahead of the viewer instead of converting the whole file.
 	if s.tools.Has(ctx, "readrate_initial_burst") {
@@ -212,9 +217,9 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 			a = append(a, "-vf", strings.Join(f, ","), "-c:v", enc.Encoder)
 			a = append(a, enc.Output...)
 			if enc.Encoder != media.Software.Encoder {
-				a = append(a, "-b:v", rate(pl))
+				a = append(a, "-b:v", t.rate(rate(pl)))
 			}
-			a = append(a, "-maxrate", rate(pl), "-bufsize", "16M", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", segmentSeconds))
+			a = append(a, "-maxrate", t.rate(rate(pl)), "-bufsize", "16M", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", segmentSeconds))
 		}
 	}
 	if pl.audio != nil {
@@ -236,6 +241,8 @@ func rate(pl plan) string {
 		h = pl.height
 	}
 	switch {
+	case h <= 360:
+		return "1M"
 	case h <= 480:
 		return "2M"
 	case h <= 720:
