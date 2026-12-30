@@ -17,6 +17,9 @@ type entry struct {
 	UserAgent, Referrer                        string
 	Catchup, CatchupSource                     string
 	CatchupDays                                int
+	Country, Languages                         string
+	Join                                       bool // one channel with others of the same TvgID
+	rank                                       int
 }
 
 var (

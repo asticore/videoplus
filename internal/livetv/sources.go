@@ -127,7 +127,9 @@ func (s *service) handleSources(w http.ResponseWriter, r *http.Request) error {
 			&x.CheckedAt, &x.Error, &x.GuideAt, &x.GuideError, &x.Channels, &x.Dead); err != nil {
 			return err
 		}
-		x.Server = shown(address)
+		if x.Server = shown(address); address == catalogMark {
+			x.Server = "iptv-org.github.io"
+		}
 		out = append(out, x)
 	}
 	if err := rows.Err(); err != nil {
@@ -381,7 +383,17 @@ func (s *service) queueRefresh(ctx context.Context, id int64) error {
 	return s.jobs.Add(ctx, "livetv.refresh", fmt.Sprint(id), sourceJob{Source: id})
 }
 
+// queueDue keeps lists and guides fresh, when that is switched on or a series is
+// being recorded.
 func (s *service) queueDue(ctx context.Context) {
+	set, err := s.settings(ctx)
+	if err != nil {
+		return
+	}
+	var rules bool
+	if !set.AutoUpdate && (s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM livetv_rules)`).Scan(&rules) != nil || !rules) {
+		return
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM livetv_sources WHERE max(checked_at, created_at) < ? - CASE WHEN last_error = '' AND guide_error = '' THEN ? ELSE ? END`,
 		db.Now(), refreshEvery.Milliseconds(), retryEvery.Milliseconds())
 	if err != nil {
@@ -462,6 +474,10 @@ func (s *service) importChannels(ctx context.Context, src *source, report func(i
 	case "hdhomerun":
 		err = s.readHDHomeRun(ctx, src, im.add)
 	default:
+		if src.url == catalogMark {
+			err = s.readCatalog(ctx, src, im.add)
+			break
+		}
 		var r io.ReadCloser
 		if src.kind == "file" {
 			if r, err = os.Open(s.uploaded(src.id)); errors.Is(err, os.ErrNotExist) {
@@ -600,7 +616,13 @@ func (im *importer) save(tx *sql.Tx, e entry) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if stream == 0 {
+	if stream == 0 && e.Join {
+		err := tx.QueryRowContext(ctx, `SELECT channel_id FROM livetv_streams WHERE source_id = ? AND tvg_id = ? ORDER BY id LIMIT 1`, im.src.id, e.TvgID).Scan(&channel)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	if stream == 0 && channel == 0 {
 		group, err := im.group(tx, e.Group)
 		if err != nil {
 			return err
@@ -611,15 +633,20 @@ func (im *importer) save(tx *sql.Tx, e entry) error {
 			n = fmt.Sprint(im.number)
 		}
 		im.position++
-		if err := tx.QueryRowContext(ctx, `INSERT INTO livetv_channels (group_id, name, number, logo, position) VALUES (?, ?, ?, ?, ?) RETURNING id`, group, e.Name, n, e.Logo, im.position).Scan(&channel); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO livetv_channels (group_id, name, number, logo, position, country, languages) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, group, e.Name, n, e.Logo, im.position, e.Country, e.Languages).Scan(&channel); err != nil {
 			return err
 		}
+	}
+	if stream == 0 {
 		_, err = tx.ExecContext(ctx, `INSERT INTO livetv_streams (source_id, channel_id, key, name, url, grp, logo, number, tvg_id, user_agent, referrer, catchup, catchup_source, catchup_days, gen)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, im.src.id, channel, e.Key, e.Name, e.URL, e.Group, e.Logo, e.Number, e.TvgID, e.UserAgent, e.Referrer, e.Catchup, e.CatchupSource, e.CatchupDays, im.gen)
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE livetv_streams SET name = ?, url = ?, grp = ?, logo = ?, number = ?, tvg_id = ?, user_agent = ?, referrer = ?, catchup = ?, catchup_source = ?, catchup_days = ?, gen = ?, missing_at = 0 WHERE id = ?`,
 		e.Name, e.URL, e.Group, e.Logo, e.Number, e.TvgID, e.UserAgent, e.Referrer, e.Catchup, e.CatchupSource, e.CatchupDays, im.gen, stream); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE livetv_channels SET country = ?, languages = ? WHERE id = ? AND ? <> ''`, e.Country, e.Languages, channel, e.Country); err != nil {
 		return err
 	}
 	// Follow the source's changes, except where a person chose something else.
@@ -646,7 +673,7 @@ func (im *importer) finish() error {
 	return db.Tx(im.ctx, im.s.db, func(tx *sql.Tx) error {
 		now := db.Now()
 		// The first import decides whether the list is a large one.
-		if im.src.gen == 0 && im.total > largeList {
+		if im.src.gen == 0 && im.total > largeList && im.src.url != catalogMark {
 			im.src.pick = true
 			for _, id := range im.newGroups {
 				if _, err := tx.ExecContext(im.ctx, `UPDATE livetv_groups SET hidden = 1 WHERE id = ?`, id); err != nil {

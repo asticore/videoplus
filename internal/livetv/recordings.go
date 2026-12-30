@@ -43,17 +43,6 @@ type Recordings struct {
 	Rules      []Rule      `json:"rules"`
 }
 
-// Rule records every episode of a series.
-type Rule struct {
-	ID        int64  `json:"id"`
-	Title     string `json:"title"`
-	ChannelID int64  `json:"channelId"` // 0 is any channel
-	Channel   string `json:"channel"`
-	NewOnly   bool   `json:"newOnly"` // skips programmes the guide calls repeats
-
-	user int64
-}
-
 // RecordInput plans one recording, either of a programme or between two times.
 type RecordInput struct {
 	ChannelID   int64  `json:"channelId"`
@@ -63,20 +52,14 @@ type RecordInput struct {
 	Stop        int64  `json:"stop"`
 }
 
-// RuleInput records a series.
-type RuleInput struct {
-	Title     string `json:"title"`
-	ChannelID int64  `json:"channelId"` // 0 is any channel
-	NewOnly   bool   `json:"newOnly"`
-}
-
 func (s *service) recordingRoutes() []httpx.Route {
 	return []httpx.Route{
 		{Method: "GET", Path: "/api/livetv/recordings", Access: httpx.User, Summary: "Planned and finished recordings. Admins see everyone's", Resp: Recordings{}, Handle: s.handleRecordings},
 		{Method: "POST", Path: "/api/livetv/recordings", Access: httpx.User, Summary: "Record a programme, or a channel between two times", Req: RecordInput{}, Resp: Recording{}, Handle: s.handleRecord},
 		{Method: "DELETE", Path: "/api/livetv/recordings/{id}", Access: httpx.User, Summary: "Cancel or stop a recording, or remove a finished one so it can be restored until you delete it for good", Handle: s.handleUnrecord},
 		{Method: "POST", Path: "/api/livetv/recordings/{id}/restore", Access: httpx.User, Summary: "Restore a removed or cancelled recording", Handle: s.handleRestore},
-		{Method: "POST", Path: "/api/livetv/rules", Access: httpx.User, Summary: "Record a series", Req: RuleInput{}, Resp: Rule{}, Handle: s.handleAddRule},
+		{Method: "POST", Path: "/api/livetv/rules", Access: httpx.User, Summary: "Record what matches in the TV guide, such as a series", Req: RuleInput{}, Resp: Rule{}, Handle: s.handleAddRule},
+		{Method: "POST", Path: "/api/livetv/rules/preview", Access: httpx.User, Summary: "What a rule would record from the guide as it is", Req: RuleInput{}, Resp: Preview{}, Handle: s.handlePreviewRule},
 		{Method: "DELETE", Path: "/api/livetv/rules/{id}", Access: httpx.User, Summary: "Stop recording a series. What was recorded stays", Handle: s.handleRemoveRule},
 		{Method: "GET", Path: "/api/livetv/settings", Access: httpx.Admin, Summary: "Live TV settings", Resp: Settings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/livetv/settings", Access: httpx.Admin, Summary: "Change live TV settings", Req: Settings{}, Resp: Settings{}, Handle: s.handleSaveSettings},
@@ -213,7 +196,7 @@ func (s *service) handleRecordings(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	out := Recordings{Rules: []Rule{}}
+	out := Recordings{}
 	if _, _, err := s.folder(ctx, set); err == nil {
 		out.Ready = true
 	}
@@ -223,20 +206,7 @@ func (s *service) handleRecordings(w http.ResponseWriter, r *http.Request) error
 	if err := s.conflicts(ctx, out.Recordings); err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT x.id, x.title, coalesce(x.channel_id, 0), coalesce(c.name, ''), x.new_only FROM livetv_rules x LEFT JOIN livetv_channels c ON c.id = x.channel_id
-		WHERE ? OR x.user_id = ? ORDER BY x.title`, u.Admin(), u.ID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var x Rule
-		if err := rows.Scan(&x.ID, &x.Title, &x.ChannelID, &x.Channel, &x.NewOnly); err != nil {
-			return err
-		}
-		out.Rules = append(out.Rules, x)
-	}
-	if err := rows.Err(); err != nil {
+	if out.Rules, err = s.rules(ctx, `? OR x.user_id = ?`, u.Admin(), u.ID); err != nil {
 		return err
 	}
 	return httpx.JSON(w, out)
@@ -425,42 +395,6 @@ func (s *service) handleRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.changed("recordings")
 	return httpx.NoContent(w)
-}
-
-func (s *service) handleAddRule(w http.ResponseWriter, r *http.Request) error {
-	var in RuleInput
-	if err := httpx.Body(w, r, &in); err != nil {
-		return err
-	}
-	ctx, u := r.Context(), auth.From(r.Context())
-	if _, err := s.mayRecord(ctx, u); err != nil {
-		return err
-	}
-	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" {
-		return httpx.BadRequest("Choose a series to record.")
-	}
-	out := Rule{Title: in.Title, ChannelID: in.ChannelID, NewOnly: in.NewOnly}
-	if in.ChannelID != 0 {
-		c, err := s.channel(ctx, u, in.ChannelID)
-		if err != nil {
-			return err
-		}
-		out.Channel = c.Name
-	}
-	if err := s.db.QueryRowContext(ctx, `SELECT id FROM livetv_rules WHERE title = ? AND coalesce(channel_id, 0) IN (0, ?)`, in.Title, in.ChannelID).Scan(&out.ID); err == nil {
-		return httpx.Conflict("%s is already being recorded.", in.Title)
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if err := s.db.QueryRowContext(ctx, `INSERT INTO livetv_rules (user_id, title, channel_id, new_only, created_at) VALUES (?, ?, nullif(?, 0), ?, ?) RETURNING id`, u.ID, in.Title, in.ChannelID, in.NewOnly, db.Now()).Scan(&out.ID); err != nil {
-		return err
-	}
-	if err := s.applyRules(ctx); err != nil {
-		return err
-	}
-	s.changed("recordings")
-	return httpx.Created(w, out)
 }
 
 func (s *service) handleRemoveRule(w http.ResponseWriter, r *http.Request) error {
