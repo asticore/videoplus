@@ -79,7 +79,7 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "POST", Path: "/api/libraries/{id}/scan", Access: httpx.Admin, Summary: "Scan now. Add ?full=1 to read every file again", Handle: s.handleScan},
 		{Method: "GET", Path: "/api/browse", Access: httpx.Admin, Summary: "Folder picker. Query: node, path", Resp: nodes.Listing{}, Handle: s.handleBrowse},
 		{Method: "GET", Path: "/api/home", Access: httpx.User, Summary: "Continue watching, next up and recently added", Resp: Home{}, Handle: s.handleHome},
-		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, tag, collection, genre, year, decade, rating, watched (yes, no), title, sort (title, added, year, rating), order (asc, desc), offset, limit", Resp: Page{}, Handle: s.handleItems},
+		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, tag, collection, genre, year, decade, rating, watched (yes, no), title, quality (4k, 1080, 720, sd), codec (h264, hevc, av1, other), hdr (yes), missing (poster, match, overview), sort (title, added, year, rating, size), order (asc, desc), offset, limit", Resp: Page{}, Handle: s.handleItems},
 		{Method: "GET", Path: "/api/items/filters", Access: httpx.User, Summary: "Genres, years and ratings to filter by. Query: library", Resp: Filters{}, Handle: s.handleFilters},
 		{Method: "GET", Path: "/api/items/{id}", Access: httpx.User, Summary: "One item with its children and files", Resp: ItemDetail{}, Handle: s.handleItem},
 		{Method: "PUT", Path: "/api/items/{id}/details", Access: httpx.Admin, Summary: "Change an item's details by hand. Changed fields are kept", Req: DetailsInput{}, Handle: s.handleDetails},
@@ -487,6 +487,23 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	case "no":
 		and(unwatched, u.ID, u.ID)
 	}
+	if c, ok := qualities[q.Get("quality")]; ok {
+		and(hasFile(c))
+	}
+	if c, ok := codecs[q.Get("codec")]; ok {
+		and(hasFile(c))
+	}
+	if q.Get("hdr") == "yes" {
+		and(hasFile(`json_extract(f.probe, '$.video.hdr') = 1`))
+	}
+	switch q.Get("missing") {
+	case "poster":
+		and("NOT EXISTS (SELECT 1 FROM item_images p WHERE p.item_id = i.id AND p.kind = 'poster') AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = i.id AND p.kind = 'poster')")
+	case "match":
+		and("NOT EXISTS (SELECT 1 FROM item_external_ids e WHERE e.item_id = i.id)")
+	case "overview":
+		and("i.overview = ''")
+	}
 	order := sortOrder(q.Get("sort"), q.Get("order"))
 	var p Page
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM items i JOIN libraries l ON l.id = i.library_id WHERE `+where, args...).Scan(&p.Total); err != nil {
@@ -581,6 +598,30 @@ const unwatched = `(CASE WHEN i.playable = 1
 		WHERE c.parent_id = i.id AND x.playable = 1 AND x.available = 1
 		AND NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = ? AND w.item_id = x.id AND w.completed = 1)) END)`
 
+// Black bars are often cut from films, so the width counts as much as the height.
+var qualities = map[string]string{
+	"4k":   "(json_extract(f.probe, '$.video.width') >= 3200 OR json_extract(f.probe, '$.video.height') >= 1800)",
+	"1080": "(json_extract(f.probe, '$.video.width') BETWEEN 1800 AND 3199 OR json_extract(f.probe, '$.video.height') BETWEEN 900 AND 1799) AND json_extract(f.probe, '$.video.width') < 3200",
+	"720":  "json_extract(f.probe, '$.video.width') BETWEEN 1100 AND 1799 AND json_extract(f.probe, '$.video.height') < 900",
+	"sd":   "json_extract(f.probe, '$.video.width') < 1100 AND json_extract(f.probe, '$.video.height') < 700",
+}
+
+var codecs = map[string]string{
+	"h264":  "json_extract(f.probe, '$.video.codec') = 'h264'",
+	"hevc":  "json_extract(f.probe, '$.video.codec') = 'hevc'",
+	"av1":   "json_extract(f.probe, '$.video.codec') = 'av1'",
+	"other": "json_extract(f.probe, '$.video.codec') NOT IN ('h264','hevc','av1')",
+}
+
+// below lists an item and everything under it, up to a show's episodes.
+const below = `SELECT i.id UNION ALL SELECT c.id FROM items c WHERE c.parent_id = i.id
+	UNION ALL SELECT e.id FROM items c JOIN items e ON e.parent_id = c.id WHERE c.parent_id = i.id`
+
+// hasFile is true when any file of the item matches.
+func hasFile(condition string) string {
+	return "EXISTS (SELECT 1 FROM item_files x JOIN files f ON f.id = x.file_id WHERE x.item_id IN (" + below + ") AND f.missing_at IS NULL AND " + condition + ")"
+}
+
 // sortOrder returns the ORDER BY for a sort. Each has its usual direction,
 // which order can turn round. Titles without a year or rating come last.
 func sortOrder(sort, order string) string {
@@ -600,6 +641,9 @@ func sortOrder(sort, order string) string {
 		return "age_of(i.rating) < 0, age_of(i.rating) " + dir("asc") + ", i.sort_title, i.id"
 	}
 	d := dir("asc")
+	if sort == "size" {
+		return "(SELECT sum(f.size) FROM item_files x JOIN files f ON f.id = x.file_id WHERE x.item_id IN (" + below + ") AND f.missing_at IS NULL) " + dir("desc") + " NULLS LAST, i.sort_title, i.id"
+	}
 	return "i.sort_title " + d + ", i.year " + d + ", i.id " + d
 }
 

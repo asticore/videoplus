@@ -2,7 +2,7 @@
   import { api, get, message } from '../../lib/api'
   import FixMatch from './FixMatch.svelte'
 
-  type Settings = { tmdb: boolean; tvdb: boolean; tvFirst: string; language: string; folders: boolean }
+  type Settings = { tmdb: boolean; tvdb: boolean; tvFirst: string; language: string; folders: boolean; omdb: boolean }
   type Title = { id: number; type: string; title: string; year: number; status: string; provider: string }
 
   const names: Record<string, string> = { tmdb: 'TMDB', tvdb: 'TheTVDB', tvmaze: 'TVmaze', wikidata: 'Wikipedia' }
@@ -11,6 +11,7 @@
   let tmdbKey = $state('')
   let tvdbKey = $state('')
   let tvdbPin = $state('')
+  let omdbKey = $state('')
   let search = $state('')
   let titles = $state<Title[]>([])
   let chosen = $state<Title | null>(null)
@@ -35,7 +36,7 @@
 
   const save = (body: Record<string, string | boolean>) => run(async () => {
     settings = await api<Settings>('PUT', '/api/metadata/settings', body)
-    tmdbKey = tvdbKey = tvdbPin = ''
+    tmdbKey = tvdbKey = tvdbPin = omdbKey = ''
     note = 'Saved. Titles are being looked up.'
   })
 
@@ -46,6 +47,7 @@
     if (tmdbKey) body.tmdbKey = tmdbKey
     if (tvdbKey) body.tvdbKey = tvdbKey
     if (tvdbPin) body.tvdbPin = tvdbPin
+    if (omdbKey) body.omdbKey = omdbKey
     void save(body)
   }
 
@@ -78,6 +80,9 @@
     </label>
     <label>TheTVDB subscriber PIN, if your key needs one
       <input type="password" autocomplete="off" bind:value={tvdbPin} />
+    </label>
+    <label>OMDb API key, for Rotten Tomatoes and IMDb scores. <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noreferrer">Get a free one</a>
+      <input type="password" autocomplete="off" bind:value={omdbKey} placeholder={settings.omdb ? 'Saved. Type to replace' : ''} />
     </label>
     <label>Ask first about shows
       <select bind:value={settings.tvFirst} onchange={() => (picked = true)}><option value="tmdb">TMDB</option><option value="tvdb">TheTVDB</option></select>

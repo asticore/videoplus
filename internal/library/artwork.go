@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 
 	"github.com/asticore/videoplus/internal/media"
 	"github.com/asticore/videoplus/internal/nodes"
@@ -14,7 +16,15 @@ import (
 // borrow its show's, because the caller can make a better one from the video.
 func (s *Service) Image(ctx context.Context, itemID int64, kind string) (nodes.Location, bool, error) {
 	var l nodes.Location
-	err := s.db.QueryRowContext(ctx, `SELECT node_id, root, rel FROM item_images WHERE item_id = ? AND kind = ?`, itemID, kind).Scan(&l.Node, &l.Root, &l.Rel)
+	err := s.db.QueryRowContext(ctx, `SELECT file FROM item_pictures WHERE item_id = ? AND kind = ?`, itemID, kind).Scan(&l.Rel)
+	if err == nil {
+		l.Node, l.Root = nodes.LocalID, s.Pictures
+		return l, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return l, false, err
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT node_id, root, rel FROM item_images WHERE item_id = ? AND kind = ?`, itemID, kind).Scan(&l.Node, &l.Root, &l.Rel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, false, nil
 	}
@@ -36,4 +46,23 @@ func (s *Service) FirstFile(ctx context.Context, itemID int64) (nodes.Location, 
 		return l, p, false, err
 	}
 	return l, p, true, json.Unmarshal([]byte(raw), &p)
+}
+
+// SetPicture makes a file in the pictures folder the item's picture, or with ""
+// goes back to the one that was found. Only the older choice is removed.
+func (s *Service) SetPicture(ctx context.Context, itemID int64, kind, file string) error {
+	var old string
+	err := s.db.QueryRowContext(ctx, `SELECT file FROM item_pictures WHERE item_id = ? AND kind = ?`, itemID, kind).Scan(&old)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if file == "" {
+		_, err = s.db.ExecContext(ctx, `DELETE FROM item_pictures WHERE item_id = ? AND kind = ?`, itemID, kind)
+	} else {
+		_, err = s.db.ExecContext(ctx, `INSERT INTO item_pictures (item_id, kind, file) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET file = excluded.file`, itemID, kind, file)
+	}
+	if err == nil && old != "" {
+		os.Remove(filepath.Join(s.Pictures, old)) // our own copy, not a person's file
+	}
+	return err
 }

@@ -110,6 +110,8 @@ func (s *Service) Routes() []httpx.Route {
 	return []httpx.Route{
 		{Method: "POST", Path: "/api/items/{id}/playback", Access: httpx.User, Summary: "Start playing. Returns a direct link or a converted stream", Req: Request{}, Resp: Playback{}, Handle: s.handlePlayback},
 		{Method: "GET", Path: "/api/items/{id}/image/{kind}", Access: httpx.User, Summary: "Artwork. kind is poster or backdrop", Handle: s.handleImage},
+		{Method: "POST", Path: "/api/items/{id}/image/{kind}", Access: httpx.Admin, Summary: "Choose a picture. Send an image file, or JSON with the second of the video to use", Handle: s.handleChoose},
+		{Method: "DELETE", Path: "/api/items/{id}/image/{kind}", Access: httpx.Admin, Summary: "Go back to the picture that was found", Handle: s.handleUnchoose},
 		{Method: "GET", Path: "/api/files/{id}/stream", Access: httpx.User, Summary: "The original file. Supports ranges", Handle: s.handleFile},
 		{Method: "GET", Path: "/api/files/{id}/preview/{seconds}", Access: httpx.User, Summary: "A small picture of one moment, for the seek bar", Handle: s.handlePreview},
 		{Method: "GET", Path: "/api/files/{id}/subtitles/{track}", Access: httpx.User, Summary: "A subtitle track as WebVTT", Handle: s.handleSubtitle},

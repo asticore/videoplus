@@ -17,7 +17,7 @@
 
   async function load() {
     try {
-      const [h, l, o] = await Promise.all([get<typeof health>('/api/convert/health'), get<Library[]>('/api/convert/libraries'), get<Overview>('/api/convert/overview')])
+      const [h, l, o] = await Promise.all([get<typeof health>('/api/convert/health'), get<Library[]>('/api/convert/check-libraries'), get<Overview>('/api/convert/overview')])
       health = h; libraries = l; waiting = o.checks + o.running.filter((t) => t.kind === 'check').length
       which ||= l[0]?.id ?? 0
     } catch (e) { error = message(e) }
@@ -53,7 +53,7 @@
       <label class="check"><input type="checkbox" bind:checked={again} />Check files again that were already checked</label>
       <div><button class="primary" disabled={busy}>Check for damage</button></div>
     </form>
-  {:else}<p class="muted">There are no libraries with videos yet.</p>{/if}
+  {:else}<p class="muted">There are no libraries with videos or photos yet.</p>{/if}
 
   {#if health.damaged.length}
     <section class="panel stack">

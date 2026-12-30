@@ -18,6 +18,7 @@ var Module = module.Module{
 		return module.Parts{Kinds: []library.Kind{
 			{ID: "movies", Name: "Movies", Extensions: extensions, Probe: true, Identify: movie},
 			{ID: "tv", Name: "TV shows", Extensions: extensions, Probe: true, Identify: episode},
+			{ID: "other", Name: "Other videos", Extensions: extensions, Probe: true, Identify: other},
 		}}, nil
 	},
 }
@@ -44,6 +45,19 @@ func movie(f library.File) (library.Placement, bool) {
 	sp := library.Spec{Type: "movie", Title: n.Title, Year: n.Year, External: n.External, Images: artwork(f, dir, stem(file))}
 	sp.Key = key(n)
 	readNFO(f, &sp, path.Join(dir, stem(file)+".nfo"), path.Join(dir, "movie.nfo"))
+	return library.Placement{Items: []library.Spec{sp}}, true
+}
+
+// other takes any video as it is: home films, courses, clips. The file name is
+// the title and the top folder is a tag to filter by.
+func other(f library.File) (library.Placement, bool) {
+	dir, file := path.Split(f.Rel)
+	dir = strings.TrimSuffix(dir, "/")
+	title := stem(file)
+	sp := library.Spec{Type: "video", Key: strings.ToLower(f.Rel), Title: title, Images: artwork(f, "", title)}
+	if dir != "" {
+		sp.Genres = []string{strings.Split(dir, "/")[0]}
+	}
 	return library.Placement{Items: []library.Spec{sp}}, true
 }
 

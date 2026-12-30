@@ -2,6 +2,7 @@
   import { api, get, message } from '../../lib/api'
   import { app, onUpdate } from '../../lib/app.svelte'
   import { go, location } from '../../lib/router.svelte'
+  import Search from './Search.svelte'
   import SourceSettings from './SourceSettings.svelte'
   import { state as status, thumbnail, type Source, type Video } from './api'
 
@@ -87,6 +88,9 @@
       <label class="check"><input type="checkbox" bind:checked={kids} /> Show to children and guests</label>
       <button class="primary" disabled={busy}>Add</button>
     </form>
+  {/if}
+  {#if adult}
+    {#key new URLSearchParams(location.search).get('search')}<Search start={new URLSearchParams(location.search).get('search') ?? ''} />{/key}
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 

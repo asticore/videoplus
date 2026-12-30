@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -136,6 +137,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	s.jobs = jobs.New(conn, log, s.hub)
 	registry := nodes.NewRegistry(s.media)
 	s.library = library.New(conn, log, s.hub, s.jobs, registry)
+	s.library.Pictures = filepath.Join(cfg.DataDir, "pictures")
 	s.jobs.Handle("core.webhook", jobs.Handler{MaxAttempts: 5, Run: s.deliverWebhook})
 	s.jobs.Handle("core.backup", jobs.Handler{Run: s.runBackup})
 	fail := func(err error) (*Server, error) { conn.Close(); return nil, err }

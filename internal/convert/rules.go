@@ -58,6 +58,9 @@ type Rule struct {
 	Auto bool `json:"auto"`
 	// KeepBoth saves the new file next to the original as a second version.
 	KeepBoth bool `json:"keepBoth"`
+	// AutoReplace swaps the new file in by itself. Without it, the original is
+	// only replaced after someone has seen the new size and agreed.
+	AutoReplace bool `json:"autoReplace"`
 	Options
 	Steps []Step `json:"steps"`
 	// TdarrLibrary sends new files to this Tdarr library instead.
@@ -107,7 +110,7 @@ func codes(in []string) []string {
 // key changes when the outcome could, so files are looked at again after a
 // real change to a rule and not after switching Auto on.
 func (r Rule) key() string {
-	r.Auto, r.Preset, r.TdarrLibrary = false, "", ""
+	r.Auto, r.AutoReplace, r.Preset, r.TdarrLibrary = false, false, "", ""
 	raw, _ := json.Marshal(r.clean())
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])

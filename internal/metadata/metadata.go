@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,6 +58,8 @@ type options struct {
 	Language string `json:"language"`
 	// NoFolders stops pictures and details being copied next to the media.
 	NoFolders bool `json:"noFolders"`
+	// OMDbKey is free and adds Rotten Tomatoes and IMDb scores.
+	OMDbKey string `json:"omdbKey"`
 }
 
 type service struct {
@@ -69,6 +72,9 @@ type service struct {
 	images string // folder for downloaded pictures
 
 	tmdbAPI, tmdbImages, tvdbAPI         string
+	omdbAPI                              string
+
+	scores sync.Map // IMDb id or title to scored
 	tvmazeAPI, wikidataAPI, wikipediaAPI string
 }
 
@@ -80,7 +86,8 @@ func newService(d module.Deps) (*service, error) {
 	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, images: images,
 		client:    &http.Client{Timeout: 30 * time.Second, Transport: &polite{next: map[string]time.Time{}}},
 		tvmazeAPI: "https://api.tvmaze.com", wikidataAPI: "https://www.wikidata.org/w/api.php", wikipediaAPI: "https://{lang}.wikipedia.org/api/rest_v1",
-		tmdbAPI: "https://api.themoviedb.org/3", tmdbImages: "https://image.tmdb.org/t/p", tvdbAPI: "https://api4.thetvdb.com/v4"}
+		tmdbAPI: "https://api.themoviedb.org/3", tmdbImages: "https://image.tmdb.org/t/p", tvdbAPI: "https://api4.thetvdb.com/v4",
+		omdbAPI: "https://www.omdbapi.com/"}
 	// The keyless services would answer any test that scans a library, and write
 	// pictures beside its files. Tests of this package set their own addresses.
 	if testing.Testing() {

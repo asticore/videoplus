@@ -9,7 +9,8 @@
   let overview = $state<Overview | null>(null)
   let profiles = $state<Profile[]>([])
   let kind = $state('')
-  let term = $state('')
+  // An item's page links here with its name.
+  let term = $state(new URLSearchParams(location.search).get('term') ?? '')
   let found = $state<Lookup[] | null>(null)
   let picked = $state<Lookup | null>(null)
   let busy = $state(false)

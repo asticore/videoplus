@@ -141,7 +141,7 @@ type checkRule struct {
 // queueChecks adds the videos of a library that were not checked since they
 // last changed, or all of them.
 func (s *service) queueChecks(ctx context.Context, lib int64, thorough, onlyNew bool, minAge int64) (int, error) {
-	files, err := s.libraryFiles(ctx, lib)
+	files, err := s.checkFiles(ctx, lib)
 	if err != nil {
 		return 0, err
 	}
@@ -219,6 +219,9 @@ func (s *service) damage(ctx context.Context, l nodes.Location, thorough bool) (
 	node, err := s.Nodes.Get(l.Node)
 	if err != nil {
 		return "", err
+	}
+	if isPicture(l.Rel) {
+		return s.pictureDamage(ctx, l)
 	}
 	p, err := node.Probe(ctx, l.Root, l.Rel)
 	if err != nil {

@@ -138,7 +138,7 @@ func (a *app) rule(id int64, preset string, change func(*convert.Rule)) convert.
 	a.do("GET", "/api/convert/presets", nil, 200, &all)
 	for _, p := range all {
 		if p.ID == preset {
-			r := convert.Rule{Preset: p.ID, Options: p.Options}
+			r := convert.Rule{Preset: p.ID, Options: p.Options, AutoReplace: true}
 			if change != nil {
 				change(&r)
 			}
@@ -482,5 +482,34 @@ func TestJoinedComputers(t *testing.T) {
 	a.do("POST", "/api/convert/tasks/1/undo", nil, 204, nil)
 	if got := listing(t, dir); got != "Heat (1995).mkv" {
 		t.Fatal(got)
+	}
+}
+
+func TestReplacingAsksFirst(t *testing.T) {
+	a := start(t)
+	dir := t.TempDir()
+	video(t, filepath.Join(dir, "Heat (1995).mkv"))
+	l := a.movies(dir, 1)
+	a.rule(l.ID, "save-space", func(r *convert.Rule) { r.AutoReplace = false })
+	start := fmt.Sprintf("/api/convert/libraries/%d/start", l.ID)
+	waiting := func() bool {
+		var o convert.Overview
+		a.do("GET", "/api/convert/overview", nil, 200, &o)
+		return len(o.Running) == 1 && o.Running[0].Status == "ready" && strings.HasPrefix(o.Running[0].Note, "Waiting for you")
+	}
+	a.do("POST", start, nil, 200, nil)
+	a.until("a new file waiting", waiting)
+	if got := listing(t, dir); !strings.Contains(got, "Heat (1995).mkv") || !strings.Contains(got, ".videoplus-new") {
+		t.Fatal("before agreeing: " + got)
+	}
+	a.do("DELETE", "/api/convert/tasks/1", nil, 204, nil)
+	if got := listing(t, dir); got != "Heat (1995).mkv" {
+		t.Fatal("after discarding: " + got)
+	}
+	a.do("POST", "/api/convert/tasks/1/retry", nil, 204, nil)
+	a.until("a new file waiting again", waiting)
+	a.do("POST", "/api/convert/tasks/1/replace", nil, 204, nil)
+	if task := a.finished(1)[0]; task.Status != "done" || !task.CanUndo {
+		t.Fatalf("task = %+v", task)
 	}
 }
