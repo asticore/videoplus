@@ -96,6 +96,7 @@ func (s *service) routes() []httpx.Route {
 		{Method: "PUT", Path: "/api/youtube/sources/{id}", Access: httpx.User, Summary: "Change who sees a source and its download rules", Req: SourceInput{}, Handle: s.handleSource},
 		{Method: "DELETE", Path: "/api/youtube/sources/{id}", Access: httpx.Admin, Summary: "Stop following. Downloaded files stay", Handle: s.handleRemove},
 		{Method: "POST", Path: "/api/youtube/sources/{id}/preview", Access: httpx.Admin, Summary: "Which downloads these rules would remove now", Req: Rules{}, Resp: []Video{}, Handle: s.handlePreview},
+		{Method: "GET", Path: "/api/youtube/search", Access: httpx.User, Summary: "Search YouTube. Query: q", Resp: []Found{}, Handle: s.handleSearch},
 		{Method: "POST", Path: "/api/youtube/refresh", Access: httpx.User, Summary: "Check for new videos now", Handle: s.handleRefresh},
 		{Method: "GET", Path: "/api/youtube/videos", Access: httpx.User, Summary: "Newest videos, filtered by ?source= or ?status=", Resp: []Video{}, Handle: s.handleVideos},
 		{Method: "GET", Path: "/api/youtube/videos/{id}", Access: httpx.User, Summary: "One video", Resp: Video{}, Handle: s.handleVideo},

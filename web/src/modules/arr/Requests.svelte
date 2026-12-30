@@ -27,7 +27,7 @@
 
   let kind = $state('')
   let list = $state('trending')
-  let term = $state('')
+  let term = $state(new URLSearchParams(location.search).get('term') ?? '')
   let titles = $state<Discovered[]>([])
   let page = $state(1)
   let pages = $state(1)
@@ -77,7 +77,7 @@
       }
     } catch (e) { error = message(e) }
   }
-  void load().then(() => { if (home?.discover && kind) void discover() })
+  void load().then(() => { if ((home?.discover || term.trim()) && kind) void discover() })
   $effect(() => onUpdate((u) => { if (u.type === 'arr.requests' || u.type === 'arr.titles') void load() }))
 
   async function discover(more = false) {
@@ -95,6 +95,10 @@
     } catch (e) { error = message(e) }
     looking = false
   }
+  // Coming soon reads as a calendar: soonest first, under its date.
+  const dated = $derived(list === 'soon' && !term.trim())
+  const ordered = $derived(dated ? [...titles].sort((a, b) => (a.released || '9999').localeCompare(b.released || '9999')) : titles)
+  const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : 'No date yet')
   function choose(id: string) {
     list = id
     term = ''
@@ -237,12 +241,14 @@
       </section>
 
       <ul class="results">
-        {#each titles as d (d.kind + JSON.stringify(d.ids))}
+        {#each ordered as d (d.kind + JSON.stringify(d.ids))}
           <li>
             <button onclick={() => openTitle(d)}>
               <Poster src={d.poster} title={d.title} />
               <span class="text">
                 <strong>{d.title}{yearOf(d.year)}</strong>
+                {#if dated}<small>{day(d.released)}</small>{/if}
+                {#if !stateText[d.state]}<small class="warn">Not in the library. Open to request it.</small>{/if}
                 <small class="muted">{[d.by, d.status, d.genres?.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}</small>
                 {#if stateText[d.state]}<small class="have">{stateText[d.state]}</small>{/if}
                 <span class="muted clamp">{d.overview}</span>

@@ -22,9 +22,9 @@
     go(location.path + (next.size ? `?${next}` : ''), true)
   }
   const decades = $derived([...new Set(filters.years.map((y) => Math.floor(Number(y.value) / 10) * 10))])
-  const narrowed = $derived(['title', 'genre', 'decade', 'year', 'watched', 'rating'].some((n) => chosen.has(n)))
+  const narrowed = $derived(['title', 'genre', 'decade', 'year', 'watched', 'rating', 'quality', 'codec', 'hdr', 'missing'].some((n) => chosen.has(n)))
   // Newest first is the usual way for dates, A to Z for the rest.
-  const usual = $derived(['added', 'year'].includes(value('sort')) ? 'desc' : 'asc')
+  const usual = $derived(['added', 'year', 'size'].includes(value('sort')) ? 'desc' : 'asc')
   const order = $derived(value('order') || usual)
 
   let timer = 0
@@ -56,11 +56,23 @@
         <option value="">Any rating</option>{#each filters.ratings as r (r.value)}<option value={r.value}>{r.value}</option>{/each}
       </select>
     {/if}
+    <select aria-label="Picture quality" value={value('quality')} onchange={(e) => set({ quality: e.currentTarget.value })}>
+      <option value="">Any quality</option><option value="4k">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="sd">Below 720p</option>
+    </select>
+    <select aria-label="Video format" value={value('codec')} onchange={(e) => set({ codec: e.currentTarget.value })}>
+      <option value="">Any format</option><option value="h264">H.264</option><option value="hevc">HEVC</option><option value="av1">AV1</option><option value="other">Older formats</option>
+    </select>
+    <select aria-label="HDR" value={value('hdr')} onchange={(e) => set({ hdr: e.currentTarget.value })}>
+      <option value="">HDR or not</option><option value="yes">HDR only</option>
+    </select>
+    <select aria-label="Missing details" value={value('missing')} onchange={(e) => set({ missing: e.currentTarget.value })}>
+      <option value="">Complete or not</option><option value="match">Not matched online</option><option value="poster">No poster</option><option value="overview">No description</option>
+    </select>
     <select aria-label="Sort by" value={value('sort') || 'title'} onchange={(e) => set({ sort: e.currentTarget.value === 'title' ? '' : e.currentTarget.value, order: '' })}>
-      <option value="title">Sort: Title</option><option value="added">Sort: Date added</option><option value="year">Sort: Year</option><option value="rating">Sort: Content rating</option>
+      <option value="title">Sort: Title</option><option value="added">Sort: Date added</option><option value="year">Sort: Year</option><option value="rating">Sort: Content rating</option><option value="size">Sort: File size</option>
     </select>
     <button aria-label={order === 'asc' ? 'Ascending. Reverse the order' : 'Descending. Reverse the order'} onclick={() => set({ order: order === 'asc' ? (usual === 'desc' ? '' : 'desc') : usual === 'asc' ? '' : 'asc' })}>{order === 'asc' ? '↑' : '↓'}</button>
-    {#if narrowed}<button class="quiet" onclick={() => set({ title: '', genre: '', decade: '', year: '', watched: '', rating: '' })}>Clear filters</button>{/if}
+    {#if narrowed}<button class="quiet" onclick={() => set({ title: '', genre: '', decade: '', year: '', watched: '', rating: '', quality: '', codec: '', hdr: '', missing: '' })}>Clear filters</button>{/if}
   </div>
   <ItemGrid query="library={params.id}&{chosen}" empty={narrowed ? 'No titles match these filters.' : 'Nothing here yet.'} bind:total />
 </div>

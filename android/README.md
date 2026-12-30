@@ -1,6 +1,6 @@
 # Video Plus for Android
 
-Connects to your server, shows its web app, and plays video with the phone's own player. Works on Android 8 and later.
+Connects to your server, shows its web app, and plays video with the phone's own player. Works on Android 8 and later. It also installs on Android TV, which is untested there.
 
 | File | What it does |
 |---|---|

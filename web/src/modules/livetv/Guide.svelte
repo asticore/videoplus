@@ -1,9 +1,10 @@
 <script lang="ts">
   import { get, message } from '../../lib/api'
   import { onUpdate } from '../../lib/app.svelte'
-  import { chosen, day, query, time, type Channel, type Group, type Programme } from './api'
+  import { chosen, day, query, time, type Channel, type Programme } from './api'
   import Details from './Details.svelte'
   import Empty from './Empty.svelte'
+  import Filter from './Filter.svelte'
   import Logo from './Logo.svelte'
   import Nav from './Nav.svelte'
 
@@ -12,8 +13,10 @@
   const HOURS = 4
   const start = () => Math.floor(Date.now() / (HOUR / 2)) * (HOUR / 2)
 
-  let groups = $state<Group[]>([])
   let group = $state(chosen.group)
+  let country = $state(chosen.country)
+  let language = $state(chosen.language)
+  let only = $state(chosen.only)
   let from = $state(start())
   let rows = $state<Row[]>([])
   let total = $state(-1)
@@ -30,14 +33,13 @@
     const mine = ++run
     error = ''
     try {
-      const page = await get<{ rows: Row[]; total: number }>(`/api/livetv/guide?${query({ from, to, group, offset: more ? rows.length : 0, limit: 50 })}`)
+      const page = await get<{ rows: Row[]; total: number }>(`/api/livetv/guide?${query({ from, to, group, country, language, only, offset: more ? rows.length : 0, limit: 50 })}`)
       if (mine !== run) return
       rows = more ? [...rows, ...page.rows] : page.rows
       total = page.total
     } catch (e) { if (mine === run) error = message(e) }
   }
-  void get<Group[]>('/api/livetv/groups').then((g) => { groups = g; if (group && !g.some((x) => x.id === group)) group = 0 }, (e) => (error = message(e)))
-  $effect(() => { chosen.group = group; void from; void load() })
+  $effect(() => { chosen.group = group; chosen.country = country; chosen.language = language; chosen.only = only; void from; void load() })
   $effect(() => {
     const tick = setInterval(() => (now = Date.now()), 30000)
     return () => clearInterval(tick)
@@ -53,10 +55,7 @@
 <div class="stack">
   <Nav />
   <div class="row">
-    <select aria-label="Group" bind:value={group}>
-      <option value={0}>All groups</option>
-      {#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-    </select>
+    <Filter bind:group bind:country bind:language bind:only />
     <select aria-label="Day" value={today} onchange={(e) => pick(Number(e.currentTarget.value))}>
       {#each days as d (d)}<option value={d}>{day(d)}</option>{/each}
     </select>
@@ -65,7 +64,7 @@
     <button onclick={() => (from += 2 * HOUR)} aria-label="Later">→</button>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if total === 0}<Empty />{:else if rows.length}
+  {#if total === 0}<Empty filtered={!!(group || country || language || only)} />{:else if rows.length}
     <div class="guide">
       <div class="head">
         <span></span>
@@ -78,7 +77,7 @@
             {#each r.programmes as p (p.id)}
               <button class={{ on: p.start <= now && p.stop > now, past: p.stop <= now }} style:left="{at(p.start)}%" style:width="{at(p.stop) - at(p.start)}%"
                 title="{time(p.start)} {p.title}" onclick={() => (open = { p, c: r.channel })}><span>{p.title}</span></button>
-            {:else}<span class="muted none">No guide for this channel</span>{/each}
+            {:else}<span class="muted none">No guide data for this channel</span>{/each}
             {#if now > from && now < to}<i style:left="{at(now)}%"></i>{/if}
           </div>
         </div>
@@ -90,7 +89,7 @@
 {#if open}<Details programme={open.p} channel={open.c} close={() => (open = null)} />{/if}
 
 <style>
-  .row select { width: auto; max-width: 220px; }
+  .row :global(select) { width: auto; max-width: 220px; }
   .guide { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
   .head, .line { display: grid; grid-template-columns: 190px minmax(760px, 1fr); }
   .line { border-top: 1px solid var(--line); height: 60px; }

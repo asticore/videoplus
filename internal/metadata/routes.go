@@ -18,6 +18,7 @@ type Settings struct {
 	TVFirst  string `json:"tvFirst"`
 	Language string `json:"language"`
 	Folders  bool   `json:"folders"` // copy pictures and details next to the media
+	OMDb     bool   `json:"omdb"`
 }
 
 // SettingsInput changes what it names. An empty key removes it.
@@ -28,6 +29,7 @@ type SettingsInput struct {
 	TVFirst  *string `json:"tvFirst"`
 	Language *string `json:"language"`
 	Folders  *bool   `json:"folders"`
+	OMDbKey  *string `json:"omdbKey"`
 }
 
 // Title is a movie or show and where its details came from.
@@ -50,6 +52,7 @@ func (s *service) routes() []httpx.Route {
 	return []httpx.Route{
 		{Method: "GET", Path: "/api/metadata/settings", Access: httpx.Admin, Summary: "Which providers are set up", Resp: Settings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/metadata/settings", Access: httpx.Admin, Summary: "Change provider keys and language", Req: SettingsInput{}, Resp: Settings{}, Handle: s.handleSave},
+		{Method: "GET", Path: "/api/metadata/scores/{id}", Access: httpx.User, Summary: "Rotten Tomatoes and IMDb scores of a movie or show", Resp: Scores{}, Handle: s.handleScores},
 		{Method: "GET", Path: "/api/metadata/titles", Access: httpx.Admin, Summary: "Movies and shows without a match, or those matching ?search=", Resp: []Title{}, Handle: s.handleTitles},
 		{Method: "GET", Path: "/api/metadata/search", Access: httpx.Admin, Summary: "Search the providers. Query: type (movie or show), title, year", Resp: []Candidate{}, Handle: s.handleSearch},
 		{Method: "PUT", Path: "/api/metadata/titles/{id}", Access: httpx.Admin, Summary: "Use a search result for a movie or show", Req: Choice{}, Handle: s.handleChoose},
@@ -61,7 +64,7 @@ func (s *service) handleSettings(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.JSON(w, Settings{c.TMDBKey != "", c.TVDBKey != "", c.TVFirst, c.Language, !c.NoFolders})
+	return httpx.JSON(w, Settings{c.TMDBKey != "", c.TVDBKey != "", c.TVFirst, c.Language, !c.NoFolders, c.OMDbKey != ""})
 }
 
 func (s *service) handleSave(w http.ResponseWriter, r *http.Request) error {
@@ -74,7 +77,7 @@ func (s *service) handleSave(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	for _, f := range []struct{ to, from *string }{{&c.TMDBKey, in.TMDBKey}, {&c.TVDBKey, in.TVDBKey}, {&c.TVDBPin, in.TVDBPin}, {&c.TVFirst, in.TVFirst}, {&c.Language, in.Language}} {
+	for _, f := range []struct{ to, from *string }{{&c.TMDBKey, in.TMDBKey}, {&c.TVDBKey, in.TVDBKey}, {&c.TVDBPin, in.TVDBPin}, {&c.TVFirst, in.TVFirst}, {&c.Language, in.Language}, {&c.OMDbKey, in.OMDbKey}} {
 		if f.from != nil {
 			*f.to = strings.TrimSpace(*f.from)
 		}

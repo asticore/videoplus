@@ -101,7 +101,21 @@ class WatchTest {
     }
 
     private fun open(title: String) {
-        val card = find(By.textContains(title))
+        // The card, "Direct 2020". The front page also shows the bare title above its own buttons.
+        // A link's words may be its text or its description, as in label().
+        val words = Pattern.compile("""$title 20\d\d\s*""")
+        val end = System.currentTimeMillis() + wait
+        var card: UiObject2? = null
+        while (card == null) {
+            closeOtherAppsDialog()
+            card = device.findObject(By.desc(words)) ?: device.findObject(By.text(words))
+            if (card == null) {
+                if (System.currentTimeMillis() > end) throw failure("no card for $title")
+                // The shelves below "Continue watching" start off the screen.
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
+                Thread.sleep(700)
+            }
+        }
         shot("before-$title")
         card.click()
     }

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -136,6 +137,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	s.jobs = jobs.New(conn, log, s.hub)
 	registry := nodes.NewRegistry(s.media)
 	s.library = library.New(conn, log, s.hub, s.jobs, registry)
+	s.library.Pictures = filepath.Join(cfg.DataDir, "pictures")
 	s.jobs.Handle("core.webhook", jobs.Handler{MaxAttempts: 5, Run: s.deliverWebhook})
 	s.jobs.Handle("core.backup", jobs.Handler{Run: s.runBackup})
 	fail := func(err error) (*Server, error) { conn.Close(); return nil, err }
@@ -155,6 +157,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	s.routes = append(s.routes, s.auth.Routes()...)
 	s.routes = append(s.routes, s.library.Routes()...)
 	s.routes = append(s.routes, s.play.Routes()...)
+	s.routes = append(s.routes, s.play.UseSettings(conn)...)
 	s.routes = append(s.routes, extra...)
 	s.handler = s.build()
 	return s, nil
@@ -177,13 +180,13 @@ func (s *Server) build() http.Handler {
 	mux.Handle("/", web.Handler())
 	// Stops other websites from acting as a signed-in visitor.
 	safe := http.NewCrossOriginProtection().Handler(mux)
-	return s.watchUse(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.watchUse(httpx.Compress(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("Referrer-Policy", "same-origin")
 		safe.ServeHTTP(w, r)
-	}))
+	})))
 }
 
 func (s *Server) guard(rt httpx.Route) func(http.ResponseWriter, *http.Request) error {

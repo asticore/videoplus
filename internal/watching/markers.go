@@ -153,7 +153,7 @@ func (s *service) handleSetMarker(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (s *service) handleSettings(w http.ResponseWriter, r *http.Request) error {
-	on, err := settings.Get(r.Context(), s.DB, detectKey, true)
+	on, err := settings.Get(r.Context(), s.DB, detectKey, false)
 	if err != nil {
 		return err
 	}

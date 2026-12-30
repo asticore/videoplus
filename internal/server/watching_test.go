@@ -122,6 +122,8 @@ func TestSkipIntroAndOfflineCopy(t *testing.T) {
 			"-f", "lavfi", "-i", "anoisesrc=d=20:seed=1:a=0.3", "-f", "lavfi", "-i", rest,
 			"-filter_complex", "[1:a][2:a]concat=n=2:v=0:a=1[a]", "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest")
 	}
+	// Comparing sound is heavy, so it is off until an admin turns it on.
+	a.do("PUT", "/api/watching/settings", admin, map[string]bool{"detect": true}, 204, nil)
 	a.addLibrary(admin, "tv", dir)
 	var markers []watching.Marker
 	for range 300 {

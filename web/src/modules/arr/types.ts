@@ -79,7 +79,7 @@ export type Settings = {
 }
 
 // Requests (Requests.svelte and RequestLimits.svelte)
-export type Discovered = Info & { kind: string; state: string; itemId: number }
+export type Discovered = Info & { released: string; kind: string; state: string; itemId: number }
 export type DiscoverPage = { titles: Discovered[]; pages: number }
 export type SeasonState = { number: number; units: number; have: number; coming: boolean }
 export type DiscoverDetail = Discovered & { seasons: SeasonState[] }

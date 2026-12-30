@@ -180,6 +180,9 @@ type Service struct {
 	scanning sync.RWMutex
 	moved    []func(ctx context.Context, tx *sql.Tx, root, from, to string) error
 
+	// Pictures is the folder of pictures people chose, see item_pictures.
+	Pictures string
+
 	// Enabled reports whether a module is switched on.
 	Enabled func(module string) bool
 }

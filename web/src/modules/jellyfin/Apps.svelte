@@ -3,11 +3,7 @@
   import { app } from '../../lib/app.svelte'
 
   type Device = { app: string; device: string }
-  const apps = [
-    { on: 'iPhone, iPad and Apple TV', names: 'Swiftfin or Infuse' },
-    { on: 'Android phones and tablets', names: 'Findroid' },
-    { on: 'Android TV, Google TV and Fire TV', names: 'Jellyfin for Android TV' },
-  ]
+  const releases = 'https://github.com/asticore/videoplus/releases/latest'
   const address = window.location.origin
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
 
@@ -38,13 +34,15 @@
 
 <div class="stack page">
   <h1>Watch on your phone or TV</h1>
-  <p class="muted">Video Plus works with apps made for Jellyfin. Install one, then connect it to this server.</p>
+  <p class="muted">The Video Plus app is the one to use on your phone or TV. Install it, then connect it to this server.</p>
 
-  <section class="panel">
-    <h2>1. Install an app</h2>
+  <section class="panel stack">
+    <h2>1. Install the Video Plus app</h2>
     <ul class="list">
-      {#each apps as a (a.on)}<li><span>{a.on}</span><strong>{a.names}</strong></li>{/each}
+      <li><span>Android phone, tablet or Android TV</span><a href={releases} target="_blank" rel="noopener">Get the Video Plus app</a></li>
+      <li><span>iPhone or iPad</span><strong>Open this server's address in Safari, tap Share, then Add to Home Screen</strong></li>
     </ul>
+    <p class="muted">Apps made for Jellyfin can also connect to this server, if you prefer one. Enter the same address, then use Quick Connect in step 3.</p>
   </section>
 
   <section class="panel stack">

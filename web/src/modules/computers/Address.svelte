@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, get, message } from '../../lib/api'
+  import DomainRecord from './Record.svelte'
 
   type Mode = '' | 'domain' | 'other' | 'tunnel'
   type Address = { mode: Mode; domain: string; port: number; url: string; hasToken: boolean; ready: boolean; problem: string; lanIp: string; localUrl: string }
@@ -59,7 +60,28 @@
     {#if form.mode === 'domain'}
       <section class="panel stack">
         <label>1. Your domain<input bind:value={form.domain} required placeholder="media.example.com" autocapitalize="off" spellcheck="false" /></label>
-        <p class="muted">Use a name you own. You add one record for it where you bought the domain. If the record is missing, the test tells you exactly what to add.</p>
+        <p class="muted">Use a name you own, or get a free one. It needs one record that points here. Video Plus can write it for you below, or the test tells you what to add.</p>
+        <details class="muted">
+          <summary>Get a free name</summary>
+          <ul>
+            <li><a class="link" href="https://www.duckdns.org" target="_blank" rel="noreferrer">DuckDNS</a>: free, no renewal. Video Plus can set it for you.</li>
+            <li><a class="link" href="https://www.dynu.com" target="_blank" rel="noreferrer">Dynu</a>: free names. Add the record on their site.</li>
+            <li><a class="link" href="https://www.noip.com" target="_blank" rel="noreferrer">No-IP</a>: free, but you confirm the name every 30 days.</li>
+          </ul>
+        </details>
+        <details class="muted">
+          <summary>Point the name here automatically</summary>
+          <DomainRecord onSaved={(d) => (form.domain = d)} />
+        </details>
+        <details class="muted">
+          <summary>Paid domain, by hand</summary>
+          <ol>
+            <li>Buy a domain from any registrar, such as Cloudflare, Namecheap or Porkbun.</li>
+            <li>Open its DNS page and add a record: type A, name media (or what you like), value your public IP address. The test below shows that address.</li>
+            <li>At Cloudflare, set the record to "DNS only" (grey cloud).</li>
+            <li>Forward the port on your router as described below, then Save and test.</li>
+          </ol>
+        </details>
         <label>2. Port on this computer<input type="number" min="1" max="65535" bind:value={form.port} required /></label>
         <p class="muted">On your router, look for port forwarding. Forward outside port <strong>443</strong> (TCP) to <strong class="break">{saved.lanIp || 'this computer'}</strong>, port <strong>{form.port}</strong>.</p>
         <details class="muted">
@@ -69,6 +91,7 @@
             <li>Network Center, Local Network, DHCP Reservation: reserve {saved.lanIp || 'the address of this computer'}, so it does not change.</li>
             <li>Network Center, Port Forwarding, Create: public port 443, private address {saved.lanIp || 'this computer'}, private port {form.port}, protocol TCP. Save.</li>
             <li>If your provider gave you another router in front, forward port 443 there to the Synology router first.</li>
+            <li>A Synology NAS uses port 443 for its own pages, which is why the outside port goes to {form.port} here.</li>
           </ol>
           <p>On another brand, find "Port forwarding" and enter the same numbers.</p>
         </details>
@@ -80,6 +103,34 @@
         <p class="muted">Only for your own devices: <code class="break">tailscale serve --bg {saved.localUrl}</code></p>
         <p class="muted">For anyone you give the address to: <code class="break">tailscale funnel --bg {saved.localUrl}</code></p>
         <p><strong>Reverse proxy:</strong> <span class="muted">send your domain to <code class="break">{saved.localUrl}</code>. Turn on WebSocket support, pass on the visitor's address in X-Forwarded-For, and set X-Forwarded-Proto. Synology has this in Control Panel, Login Portal, Advanced.</span></p>
+        <details class="muted">
+          <summary>Synology reverse proxy, step by step</summary>
+          <ol>
+            <li>Control Panel, Login Portal, Advanced, Reverse Proxy, Create.</li>
+            <li>Source: HTTPS, your domain, port 443. Destination: HTTP, localhost, port {saved.localUrl.split(':').pop()}.</li>
+            <li>On the Custom Header tab choose Create, WebSocket.</li>
+            <li>Control Panel, Security, Certificate: add a Let's Encrypt certificate for the domain.</li>
+            <li>On your router, forward outside port 443 to the NAS port 443.</li>
+          </ol>
+        </details>
+        <details class="muted">
+          <summary>Caddy or nginx</summary>
+          <p>Caddy gets the certificate itself. This is the whole file:</p>
+          <pre>media.example.com {'{'}
+  reverse_proxy {saved.localUrl}
+{'}'}</pre>
+          <p>nginx, inside a server block that has your certificate:</p>
+          <pre>location / {'{'}
+  proxy_pass {saved.localUrl};
+  proxy_http_version 1.1;
+  proxy_set_header Host $host;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto https;
+  client_max_body_size 0;
+{'}'}</pre>
+        </details>
         <label>The address<input type="url" bind:value={form.url} required placeholder="https://media.example.com" /></label>
       </section>
     {:else if form.mode === 'tunnel'}
@@ -114,6 +165,7 @@
   .way { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; }
   .way input { width: 20px; min-height: 20px; height: 20px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); flex: none; }
   .link { text-decoration: underline; }
+  pre { overflow-x: auto; }
   .step { display: flex; gap: 12px; }
   .ok { color: var(--good); } .failed { color: var(--bad); } .unsure { color: var(--muted); }
   .step > span { font-weight: 700; width: 1em; flex: none; }

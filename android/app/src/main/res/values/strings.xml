@@ -8,6 +8,9 @@
     <string name="connect_help">Enter the address you use to open Video Plus in a browser, such as 192.168.1.20 or video.example.com.</string>
     <string name="address">Server address</string>
     <string name="connect">Connect</string>
+    <string name="restore_code">Restore code (optional)</string>
+    <string name="restore_bad">That code is not right or has expired. Make a new one on a device that is signed in.</string>
+    <string name="restore_missing">This server is too old for restore codes. Leave the code empty and sign in.</string>
     <string name="connecting">Connecting…</string>
     <string name="address_empty">Enter an address first.</string>
     <string name="address_bad">That does not look like an address. Try something like 192.168.1.20 or video.example.com.</string>

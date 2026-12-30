@@ -376,6 +376,7 @@ func (s *service) handleCheck(w http.ResponseWriter, r *http.Request) error {
 		if err := settings.Set(ctx, s.db, settings.PublicURL, publicURL(now)); err != nil {
 			return err
 		}
+		s.changed()
 	}
 	return httpx.JSON(w, out)
 }

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -108,7 +109,8 @@ func WithUser(ctx context.Context, u User) context.Context {
 
 // Service is the only code that touches the account tables.
 type Service struct {
-	db *sql.DB
+	db    *sql.DB
+	Hooks Hooks
 
 	// hashing uses about 19 MB each time, so only two run at once.
 	hashSlots chan struct{}
@@ -168,6 +170,7 @@ func (s *Service) Authenticate(r *http.Request) (User, bool, error) {
 		err = s.db.QueryRowContext(ctx, `SELECT id, user_id, last_seen_at FROM sessions WHERE token_hash = ? AND expires_at > ?`, hashToken(token), now).Scan(&session, &id, &seen)
 		if err == nil && now-seen > time.Hour.Milliseconds() {
 			_, err = s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?`, now, now+sessionLength.Milliseconds(), session)
+			s.seen(id)
 		}
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -217,6 +220,9 @@ func (s *Service) newSession(ctx context.Context, userID int64, device string) (
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, device, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		hashToken(token), userID, device, now, now, now+sessionLength.Milliseconds())
+	if err == nil {
+		s.seen(userID)
+	}
 	return token, err
 }
 
@@ -288,6 +294,8 @@ func (s *Service) verify(ctx context.Context, encoded, password string) (bool, e
 	got := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1 && known, nil
 }
+
+func itoa(i int) string { return strconv.Itoa(i) }
 
 func newToken() string {
 	b := make([]byte, 32)

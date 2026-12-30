@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path"
 	"time"
 
@@ -85,6 +86,19 @@ func (s *service) swap(ctx context.Context, id int64) error {
 			}
 			if taken(names, t.out, t.at.Rel) {
 				return giveUp(fmt.Sprintf("There is already a file called %s, so the original was kept.", path.Base(t.out)))
+			}
+			// Asked here, before anything moves. A swap that already began
+			// is always finished.
+			if !rule.KeepBoth && !rule.AutoReplace {
+				var approved bool
+				if err := s.DB.QueryRowContext(ctx, `SELECT approved FROM convert_tasks WHERE id = ?`, t.id).Scan(&approved); err != nil {
+					return err
+				}
+				if !approved {
+					s.save(ctx, t, `run_at = ?, note = ?`, int64(math.MaxInt64), "Waiting for you: replace the original with the new file, or discard it.")
+					s.changed()
+					return nil
+				}
 			}
 			if !rule.KeepBoth {
 				if err := m.Rename(ctx, t.at.Root, t.at.Rel, old.Rel); err != nil {

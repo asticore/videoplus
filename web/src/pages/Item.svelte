@@ -1,5 +1,6 @@
 <script lang="ts">
   import EditDetails from '../components/EditDetails.svelte'
+  import Pictures from '../components/Pictures.svelte'
   import RenameFiles from '../components/RenameFiles.svelte'
   import Backdrop from '../components/Backdrop.svelte'
   import Card from '../components/Card.svelte'
@@ -15,7 +16,12 @@
   let item = $state<ItemDetail | null>(null)
   let error = $state('')
   let noArt = $state(false)
-  let tool = $state<'' | 'edit' | 'rename' | 'match'>('')
+  let scores = $state({ rottenTomatoes: '', imdb: '' })
+  $effect(() => {
+    scores = { rottenTomatoes: '', imdb: '' }
+    if (isOn('metadata')) void get<typeof scores>(`/api/metadata/scores/${params.id}`).then((s) => (scores = s), () => {})
+  })
+  let tool = $state<'' | 'edit' | 'rename' | 'match' | 'picture'>('')
   $effect(() => { void params.id; tool = '' })
   const close = () => { tool = ''; void load() }
   const load = () => get<ItemDetail>(`/api/items/${params.id}`).then((i) => (item = i), (e) => (error = message(e)))
@@ -40,6 +46,9 @@
       <p class="muted">
         {[item.type === 'episode' ? `Season ${item.season}, episode ${item.number}` : item.year || '', item.durationMs ? duration(item.durationMs) : '', item.rating, item.genres.join(', ')].filter(Boolean).join(' · ')}
       </p>
+      {#if scores.rottenTomatoes || scores.imdb}
+        <p>{[scores.rottenTomatoes && `Rotten Tomatoes ${scores.rottenTomatoes}`, scores.imdb && `IMDb ${scores.imdb}`].filter(Boolean).join(' · ')}</p>
+      {/if}
       <div class="row">
         {#if item.playable}<a class="button primary" href="/watch/{item.id}">{item.position ? 'Resume' : 'Play'}</a>{/if}
         {#if item.playable && inApp && !app.user?.limits.noDownloads}<button onclick={() => download(item!.id)}>Download</button>{/if}
@@ -48,12 +57,16 @@
         {#if app.user?.role === 'admin'}
           <button onclick={() => (tool = 'edit')}>Edit details</button>
           <button onclick={() => (tool = 'rename')}>Rename files</button>
+          <button onclick={() => (tool = 'picture')}>Choose picture</button>
+          {#if isOn('arr') && (item.type === 'movie' || item.type === 'show')}<a class="button" href="/arr/add?term={encodeURIComponent(item.title)}">Find downloads</a>{/if}
+          {#if isOn('youtube')}<a class="button" href="/youtube?search={encodeURIComponent(`${item.title} ${item.year || ''}`.trim())}">Find on YouTube</a>{/if}
           {#if isOn('metadata') && (item.type === 'movie' || item.type === 'show')}<button onclick={() => (tool = 'match')}>Fix match</button>{/if}
         {/if}
       </div>
       {#key item.id}
         {#if tool === 'edit'}<EditDetails {item} done={close} />
         {:else if tool === 'rename'}<RenameFiles id={item.id} movie={item.type === 'movie' ? item : undefined} done={close} />
+        {:else if tool === 'picture'}<Pictures {item} done={() => location.reload()} />
         {:else if tool === 'match'}<section class="panel stack"><h2>Fix match</h2><FixMatch title={item} done={close} /></section>{/if}
       {/key}
       {#if isOn('watching')}{#key item.id}<Actions {item} />{/key}{/if}
