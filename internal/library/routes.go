@@ -751,8 +751,10 @@ func (s *Service) handleProgress(w http.ResponseWriter, r *http.Request) error {
 	if done {
 		position = 0
 	}
+	// Nothing is remembered about what is watched in a closed (adult) library.
 	// Reaching the end counts as one play, however often the end is reported.
-	_, err = s.db.ExecContext(ctx, `INSERT INTO progress (user_id, item_id, position, length, completed, plays, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO progress (user_id, item_id, position, length, completed, plays, updated_at) SELECT ?1, ?2, ?3, ?4, ?5, ?5, ?6
+		WHERE NOT EXISTS (SELECT 1 FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?2 AND l.closed = 1)
 		ON CONFLICT DO UPDATE SET position = excluded.position, length = excluded.length, updated_at = excluded.updated_at,
 			plays = progress.plays + (excluded.completed = 1 AND progress.position > 0),
 			completed = max(excluded.completed, progress.completed AND excluded.position * 20 < excluded.length)`,
@@ -779,7 +781,7 @@ func (s *Service) handleWatched(w http.ResponseWriter, r *http.Request) error {
 	const below = `WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT i.id FROM items i JOIN t ON i.parent_id = t.id) `
 	if in.Completed {
 		_, err = s.db.ExecContext(ctx, below+`INSERT INTO progress (user_id, item_id, length, completed, plays, updated_at)
-			SELECT ?2, i.id, i.duration_ms, 1, 1, ?3 FROM items i JOIN t ON t.id = i.id WHERE i.playable = 1
+			SELECT ?2, i.id, i.duration_ms, 1, 1, ?3 FROM items i JOIN t ON t.id = i.id JOIN libraries l ON l.id = i.library_id AND l.closed = 0 WHERE i.playable = 1
 			ON CONFLICT DO UPDATE SET completed = 1, position = 0, plays = max(progress.plays, 1), updated_at = excluded.updated_at`, id, u.ID, db.Now())
 	} else {
 		_, err = s.db.ExecContext(ctx, below+`DELETE FROM progress WHERE user_id = ?2 AND item_id IN (SELECT id FROM t)`, id, u.ID)

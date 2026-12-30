@@ -235,6 +235,11 @@ func (s *Service) handlePassword(w http.ResponseWriter, r *http.Request) error {
 	if err := checkPassword(in.New); err != nil {
 		return err
 	}
+	if s.Hooks.CheckPassword != nil {
+		if err := s.Hooks.CheckPassword(r.Context(), u.ID, in.New); err != nil {
+			return err
+		}
+	}
 	hash, err := s.hash(r.Context(), in.New)
 	if err != nil {
 		return err
@@ -250,6 +255,9 @@ func (s *Service) handlePassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Audit(r, u.Name, "Changed their password", "")
+	if s.Hooks.PasswordChanged != nil {
+		s.Hooks.PasswordChanged(r.Context(), u.ID, in.Current, in.New)
+	}
 	return httpx.NoContent(w)
 }
 

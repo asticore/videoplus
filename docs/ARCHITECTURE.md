@@ -17,6 +17,7 @@ One Go program holds the server, the web app and a SQLite database. FFmpeg is th
 | `internal/media` | Finds and runs FFmpeg |
 | `internal/module` | The boundary between the core and feature areas |
 | `internal/computers` | Joining computers, the owner's domain and other ways in |
+| `internal/network` | Accounts that work on several servers. Servers only talk when a person does something |
 | `internal/video` | Movies and TV. The smallest complete example of a module |
 | `internal/all` | One file per module in the build |
 | `web/src` | The Svelte web app |
