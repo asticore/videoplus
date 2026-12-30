@@ -86,6 +86,7 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "GET", Path: "/api/items/{id}/files", Access: httpx.Admin, Summary: "Files of an item and everything below it", Resp: []TitleFile{}, Handle: s.handleTitleFiles},
 		{Method: "POST", Path: "/api/files/rename", Access: httpx.Admin, Summary: "Preview, or with apply carry out, new names for files on the main server", Req: RenameInput{}, Resp: []RenamePlan{}, Handle: s.handleRename},
 		{Method: "PUT", Path: "/api/items/{id}/progress", Access: httpx.User, Summary: "Save where you are", Req: ProgressInput{}, Handle: s.handleProgress},
+		{Method: "DELETE", Path: "/api/items/{id}/progress", Access: httpx.User, Summary: "Take an item out of Continue watching", Handle: s.handleForgetPlace},
 		{Method: "PUT", Path: "/api/items/{id}/watched", Access: httpx.User, Summary: "Mark an item, or everything below it, as watched or not", Req: WatchedInput{}, Handle: s.handleWatched},
 	}
 }
@@ -785,6 +786,23 @@ func (s *Service) handleWatched(w http.ResponseWriter, r *http.Request) error {
 		_, err = s.db.ExecContext(ctx, below+`DELETE FROM progress WHERE user_id = ?2 AND item_id IN (SELECT id FROM t)`, id, u.ID)
 	}
 	if err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+// handleForgetPlace drops where you were. Whether you watched it, and how often,
+// is kept.
+func (s *Service) handleForgetPlace(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpx.ID(r, "id")
+	if err != nil {
+		return err
+	}
+	ctx, u := r.Context(), auth.From(r.Context())
+	if _, err := s.Item(ctx, u, id); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE progress SET position = 0 WHERE user_id = ? AND item_id = ?`, u.ID, id); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)
