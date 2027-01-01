@@ -107,7 +107,7 @@ func newService(d module.Deps) *Service {
 func initModule(d module.Deps) (module.Parts, error) {
 	s := newService(d)
 	d.Library.OnMove(followMove)
-	d.Library.Namer = s.names
+	d.Library.Namer, d.Library.Pattern = s.names, s.pattern
 	return module.Parts{
 		Jobs: map[string]jobs.Handler{
 			"arr.search":  {MaxAttempts: 2, Run: s.runSearch},

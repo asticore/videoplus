@@ -41,7 +41,7 @@ type ListInput struct {
 	Rules *library.Query `json:"rules"`
 }
 
-// OrderInput is the whole list in its new order.
+// OrderInput is the whole list in its new order, or the titles to add to it.
 type OrderInput struct {
 	Items []int64 `json:"items"`
 }
@@ -71,6 +71,7 @@ func (s *service) listRoutes() []httpx.Route {
 		{Method: "GET", Path: "/api/watching/lists/{id}", Access: httpx.User, Summary: "One list and its titles", Resp: ListDetail{}, Handle: s.handleList},
 		{Method: "PUT", Path: "/api/watching/lists/{id}", Access: httpx.User, Summary: "Rename a list, or change what a list that fills itself holds", Req: ListInput{}, Handle: s.handleChangeList},
 		{Method: "DELETE", Path: "/api/watching/lists/{id}", Access: httpx.User, Summary: "Delete a list. Titles and files are not touched", Handle: s.handleDeleteList},
+		{Method: "POST", Path: "/api/watching/lists/{id}/items", Access: httpx.User, Summary: "Add many titles to a list", Req: OrderInput{}, Handle: s.handleAddMany},
 		{Method: "PUT", Path: "/api/watching/lists/{id}/order", Access: httpx.User, Summary: "Put a list in a new order", Req: OrderInput{}, Handle: s.handleOrder},
 		{Method: "PUT", Path: "/api/watching/lists/{id}/items/{item}", Access: httpx.User, Summary: "Add a title to a list", Handle: s.handleAdd},
 		{Method: "DELETE", Path: "/api/watching/lists/{id}/items/{item}", Access: httpx.User, Summary: "Take a title off a list", Handle: s.handleRemove},
@@ -319,6 +320,30 @@ func (s *service) handleAdd(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := s.add(r.Context(), id, item); err != nil {
 		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func (s *service) handleAddMany(w http.ResponseWriter, r *http.Request) error {
+	id, err := s.change(r)
+	if err != nil {
+		return err
+	}
+	var in OrderInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	if len(in.Items) == 0 || len(in.Items) > 2000 {
+		return httpx.BadRequest("Choose from 1 to 2000 titles to add to a list.")
+	}
+	items, err := s.Library.Select(r.Context(), auth.From(r.Context()), in.Items)
+	if err != nil {
+		return err
+	}
+	for _, i := range items {
+		if err := s.add(r.Context(), id, i.ID); err != nil {
+			return err
+		}
 	}
 	return httpx.NoContent(w)
 }

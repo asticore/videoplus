@@ -3,6 +3,7 @@ package music
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -107,7 +108,7 @@ func (s *service) routes() []httpx.Route {
 		{Method: "GET", Path: "/api/music/albums/{id}", Access: httpx.User, Summary: "An album with its songs", Resp: AlbumDetail{}, Handle: s.handleAlbum},
 		{Method: "GET", Path: "/api/music/albums/{id}/candidates", Access: httpx.Admin, Summary: "What an album may be on MusicBrainz. Query: term", Resp: []Candidate{}, Handle: s.handleCandidates},
 		{Method: "PUT", Path: "/api/music/albums/{id}/match", Access: httpx.Admin, Summary: "Say which album on MusicBrainz it is", Req: MatchInput{}, Handle: s.handleMatch},
-		{Method: "GET", Path: "/api/music/songs", Access: httpx.User, Summary: "Songs. Query: search, artist, rules, sort (also artist and album), order, seed, offset, limit, only=ids", Resp: SongPage{}, Handle: s.handleSongs},
+		{Method: "GET", Path: "/api/music/songs", Access: httpx.User, Summary: "Songs. Query: search, artist, ids (such as 1,2), rules, sort (also artist and album), order, seed, offset, limit, only=ids", Resp: SongPage{}, Handle: s.handleSongs},
 		{Method: "GET", Path: "/api/music/songs/{id}/lyrics", Access: httpx.User, Summary: "The text of a song, with times when known", Resp: Lyrics{}, Handle: s.handleLyrics},
 		{Method: "POST", Path: "/api/music/songs/{id}/played", Access: httpx.User, Summary: "Count one play", Handle: s.handlePlayed},
 		{Method: "GET", Path: "/api/music/files/{id}/parts", Access: httpx.User, Summary: "Where the pieces of a song are, to play songs without gaps", Resp: Parts{}, Handle: s.handleParts},
@@ -334,6 +335,12 @@ func (s *service) handleSongs(w http.ResponseWriter, r *http.Request) error {
 	f := see(u, "track").search(q.Get("search"), "i.title", "a.title", "b.title", "coalesce(json_extract(i.extra, '$.artist'), '')")
 	if id := httpx.QueryInt(r, "artist", 0, 0, 1<<31-1); id > 0 {
 		f.and("a.id = ?", id)
+	}
+	if ids := q.Get("ids"); ids != "" {
+		f.and("i.id IN (SELECT value FROM json_each(?))", "["+ids+"]")
+		if !json.Valid([]byte("[" + ids + "]")) {
+			return httpx.BadRequest("Name the songs by their numbers, such as 1,2.")
+		}
 	}
 	if err := s.chosen(r, f); err != nil {
 		return err

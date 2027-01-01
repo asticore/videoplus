@@ -370,6 +370,17 @@ func (s *Service) handleTakeAway(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, out)
 }
 
+func (s *Service) handlePattern(w http.ResponseWriter, r *http.Request) error {
+	if s.Pattern == nil {
+		return httpx.Unavailable("This build has no naming patterns.")
+	}
+	p, err := s.Pattern(r.Context(), r.URL.Query().Get("kind"))
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, p)
+}
+
 func (s *Service) handleNames(w http.ResponseWriter, r *http.Request) error {
 	var in NamesInput
 	if err := httpx.Body(w, r, &in); err != nil {

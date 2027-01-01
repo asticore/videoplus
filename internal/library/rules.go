@@ -29,6 +29,7 @@ type Rules struct {
 // Query chooses and orders titles. A list that fills itself is a stored Query.
 type Query struct {
 	Library int    `json:"library,omitempty"` // 0 looks in all of them
+	Kind    string `json:"kind,omitempty"`    // or in those of one kind, such as music
 	Type    string `json:"type,omitempty"`    // season, episode and so on, empty for the top level
 	Rules
 	Sort  string `json:"sort,omitempty"`
@@ -124,6 +125,7 @@ const (
 
 var fields = []Field{
 	{ID: "title", Name: "Title", Type: "text", SQL: "i.title"},
+	{ID: "letter", Name: "First letter", Type: "tag", SQL: "CASE WHEN upper(substr(i.sort_title, 1, 1)) BETWEEN 'A' AND 'Z' THEN upper(substr(i.sort_title, 1, 1)) ELSE '#' END"},
 	tagged("genre", "Genre", "genre"),
 	{ID: "year", Name: "Year", Type: "number", SQL: "nullif(i.year, 0)"},
 	{ID: "decade", Name: "Decade", Type: "tag", SQL: "CASE WHEN i.year > 0 THEN (i.year / 10 * 10) || 's' END"},
@@ -347,6 +349,8 @@ func (s *Service) scope(u auth.User, q Query) (string, []any, error) {
 	where, args := s.visible(u)
 	if q.Library > 0 {
 		where, args = where+" AND i.library_id = ?", append(args, q.Library)
+	} else if q.Kind != "" {
+		where, args = where+" AND l.kind = ?", append(args, q.Kind)
 	} else {
 		hide, kinds := s.without(ownPage)
 		where, args = where+" AND "+hide, append(args, kinds...)

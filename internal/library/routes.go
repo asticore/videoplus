@@ -94,6 +94,7 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "POST", Path: "/api/items/edit", Access: httpx.Admin, Summary: "Change the details of many items at once", Req: ManyEdits{}, Resp: Changed{}, Handle: s.handleManyEdits},
 		{Method: "POST", Path: "/api/items/refresh", Access: httpx.Admin, Summary: "Fetch the details of items again, or with again look for a new match", Req: RefreshInput{}, Resp: Changed{}, Handle: s.handleRefresh},
 		{Method: "POST", Path: "/api/items/remove", Access: httpx.Admin, Summary: "List, or with apply set aside, the files of items. They can be restored under Duplicates", Req: TakeAway{}, Resp: Removal{}, Handle: s.handleTakeAway},
+		{Method: "GET", Path: "/api/files/names", Access: httpx.Admin, Summary: "The naming patterns set for a kind of library. Query: kind", Resp: NamePattern{}, Handle: s.handlePattern},
 		{Method: "POST", Path: "/api/files/names", Access: httpx.Admin, Summary: "Suggest names for the files of items by a pattern. Nothing is changed", Req: NamesInput{}, Resp: Names{}, Handle: s.handleNames},
 		{Method: "GET", Path: "/api/items/{id}", Access: httpx.User, Summary: "One item with its children and files", Resp: ItemDetail{}, Handle: s.handleItem},
 		{Method: "PUT", Path: "/api/items/{id}/details", Access: httpx.Admin, Summary: "Change an item's details by hand. Changed fields are kept", Req: DetailsInput{}, Handle: s.handleDetails},

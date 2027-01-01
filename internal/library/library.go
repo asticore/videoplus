@@ -196,7 +196,9 @@ type Service struct {
 
 	// Namer suggests names for files by the patterns in Settings. It is nil
 	// without the module that has them.
-	Namer func(ctx context.Context, files []int64, p NamePattern) ([]RenameRow, error)
+	// Pattern returns the naming patterns set for a kind of library.
+	Pattern func(ctx context.Context, kind string) (NamePattern, error)
+	Namer   func(ctx context.Context, files []int64, p NamePattern) ([]RenameRow, error)
 
 	// Pictures is the folder of pictures people chose, see item_pictures.
 	Pictures string

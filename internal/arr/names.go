@@ -213,3 +213,9 @@ func (s *Service) fileOf(ctx context.Context, k Kind, t Title, node int64, root,
 	}
 	return f, nil
 }
+
+func (s *Service) pattern(ctx context.Context, kind string) (library.NamePattern, error) {
+	conf, err := s.Settings(ctx)
+	n := conf.Naming[kind]
+	return library.NamePattern{Folder: n.Folder, Season: n.Season, File: n.File}, err
+}

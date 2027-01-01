@@ -1,18 +1,20 @@
 <script lang="ts">
+  import Pick from '../../components/Pick.svelte'
+  import type { Chosen } from '../../lib/chosen.svelte'
   import type { Album } from './api'
   import Cover from './Cover.svelte'
 
   /** by shows the artist under each title, and otherwise the year. */
-  let { albums, by = true }: { albums: Album[]; by?: boolean } = $props()
+  let { albums, by = true, chosen }: { albums: Album[]; by?: boolean; chosen?: Chosen } = $props()
 </script>
 
 <div class="grid">
   {#each albums as a (a.id)}
-    <a href="/music/album/{a.id}">
+    <Pick {chosen} id={a.id} name={a.title}><a href="/music/album/{a.id}">
       <Cover id={a.id} title={a.title} has={a.image} />
       <strong>{a.title}</strong>
       <span class="muted">{by ? a.artist : a.year || ''}</span>
-    </a>
+    </a></Pick>
   {/each}
 </div>
 

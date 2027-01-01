@@ -19,7 +19,7 @@
   $effect(() => {
     void loadMine()
     get<Extras>(path + '/extras').then((x) => (extras = x), () => {})
-    get<List[]>('/api/watching/lists').then((l) => (lists = l), () => {})
+    get<List[]>('/api/watching/lists').then((l) => (lists = l.filter((x) => !x.rules)), () => {})
   })
 
   async function send(method: 'PUT' | 'POST' | 'DELETE', to: string, body?: unknown) {
