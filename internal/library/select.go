@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"strings"
 
 	"github.com/asticore/videoplus/internal/auth"
 )
@@ -14,15 +15,25 @@ func (s *Service) Select(ctx context.Context, u auth.User, ids []int64) ([]Item,
 // Mixed is Select for lists that mix libraries, such as Home and history. It
 // leaves out kinds with their own page and those kept out of search.
 func (s *Service) Mixed(ctx context.Context, u auth.User, ids []int64) ([]Item, error) {
-	return s.pick(ctx, u, ids, func(k Kind) bool { return k.Page != "" || k.NoSearch })
+	return s.pick(ctx, u, ids, mixed)
 }
 
-func (s *Service) pick(ctx context.Context, u auth.User, ids []int64, hide func(Kind) bool) ([]Item, error) {
+// Remembered is Mixed, and also keeps titles whose files are gone, for history.
+func (s *Service) Remembered(ctx context.Context, u auth.User, ids []int64) ([]Item, error) {
+	return s.pick(ctx, u, ids, mixed, true)
+}
+
+func mixed(k Kind) bool { return k.Page != "" || k.NoSearch }
+
+func (s *Service) pick(ctx context.Context, u auth.User, ids []int64, hide func(Kind) bool, gone ...bool) ([]Item, error) {
 	out := []Item{}
 	if len(ids) == 0 {
 		return out, nil
 	}
 	where, args := s.visible(u)
+	if len(gone) > 0 {
+		where = strings.TrimPrefix(where, "i.available = 1 AND ")
+	}
 	not, kinds := s.without(hide)
 	args = append(args, kinds...)
 	marks := ""

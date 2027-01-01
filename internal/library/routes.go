@@ -106,6 +106,8 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "GET", Path: "/api/duplicates/removed", Access: httpx.Admin, Summary: "Copies set aside", Resp: []Removed{}, Handle: s.handleRemoved},
 		{Method: "POST", Path: "/api/duplicates/removed/{id}/restore", Access: httpx.Admin, Summary: "Put a copy back", Handle: func(w http.ResponseWriter, r *http.Request) error { return s.finishRemoved(w, r, true) }},
 		{Method: "DELETE", Path: "/api/duplicates/removed/{id}", Access: httpx.Admin, Summary: "Delete a copy set aside, for good", Handle: func(w http.ResponseWriter, r *http.Request) error { return s.finishRemoved(w, r, false) }},
+		{Method: "GET", Path: "/api/cleanup/files", Access: httpx.Admin, Summary: "Files with who watched them, for freeing space. Query: library, show (all, never, watched), idle (days not played), sort (size, added, played)", Resp: CleanupList{}, Handle: s.handleCleanupList},
+		{Method: "POST", Path: "/api/cleanup/remove", Access: httpx.Admin, Summary: "Set files aside. They can be restored", Req: CleanupInput{}, Handle: s.handleCleanupRemove},
 		{Method: "PUT", Path: "/api/items/{id}/progress", Access: httpx.User, Summary: "Save where you are", Req: ProgressInput{}, Handle: s.handleProgress},
 		{Method: "DELETE", Path: "/api/items/{id}/progress", Access: httpx.User, Summary: "Take an item out of Continue watching", Handle: s.handleForgetPlace},
 		{Method: "PUT", Path: "/api/items/{id}/watched", Access: httpx.User, Summary: "Mark an item, or everything below it, as watched or not", Req: WatchedInput{}, Handle: s.handleWatched},
