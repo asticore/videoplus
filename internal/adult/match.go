@@ -51,7 +51,7 @@ func (s *service) runMatch(ctx context.Context, _ json.RawMessage, report jobs.R
 		if st == nil {
 			continue
 		}
-		found, err := s.scenes(ctx, st.ID, x.date, 1)
+		found, err := s.scenes(ctx, "studios", st.ID, x.date, 1)
 		if err != nil {
 			return err
 		}

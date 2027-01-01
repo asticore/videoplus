@@ -460,11 +460,17 @@ func (s *Service) block(ctx context.Context, title int64, p Pick, why string) er
 type searchPayload struct {
 	Title int64   `json:"title"`
 	Units []int64 `json:"units"`
+	Asked bool    `json:"asked"` // also when they are not followed
 }
 
 // QueueSearch looks for units in the background. No units means all wanted ones.
 func (s *Service) QueueSearch(ctx context.Context, title int64, units []int64) error {
-	return s.jobs.Add(ctx, "arr.search", fmt.Sprint(title, units), searchPayload{title, units})
+	return s.jobs.Add(ctx, "arr.search", fmt.Sprint(title, units), searchPayload{title, units, false})
+}
+
+// queueAsked looks for units a person named, followed or not.
+func (s *Service) queueAsked(ctx context.Context, title int64, units []int64) error {
+	return s.jobs.Add(ctx, "arr.search", fmt.Sprint(title, units, " asked"), searchPayload{title, units, len(units) > 0})
 }
 
 func (s *Service) runSearch(ctx context.Context, raw json.RawMessage, report jobs.Report) error {
@@ -484,7 +490,7 @@ func (s *Service) runSearch(ctx context.Context, raw json.RawMessage, report job
 		name = "a title"
 	}
 	report(0, "Searching for "+name)
-	n, err := s.searchAndGrab(ctx, t, p.Units)
+	n, err := s.searchAndGrab(ctx, t, p.Units, p.Asked)
 	if err != nil {
 		return err
 	}

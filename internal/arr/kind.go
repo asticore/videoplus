@@ -163,6 +163,8 @@ type Title struct {
 	Tags        []string `json:"tags"`
 	AddedAt     int64    `json:"addedAt"`
 	RefreshedAt int64    `json:"refreshedAt"`
+	Flat        bool     `json:"flat"`      // no folder per season
+	Available   string   `json:"available"` // when a movie may be looked for: "" (out at home), cinema or announced
 
 	Units  int   `json:"units"`  // released and monitored, or with a file
 	Have   int   `json:"have"`   // of those, how many have a file

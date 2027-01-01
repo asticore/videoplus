@@ -123,10 +123,37 @@ func (s *service) studio(ctx context.Context, by, value string) (*stashStudio, e
 	return out.Studio, err
 }
 
-// scenes returns one page of a studio's scenes, newest first, on one date when
-// date is given.
-func (s *service) scenes(ctx context.Context, studio, date string, page int) ([]stashScene, error) {
-	input := map[string]any{"studios": map[string]any{"value": []string{studio}, "modifier": "INCLUDES"}, "page": page, "per_page": 100, "sort": "DATE", "direction": "DESC"}
+type stashPerformer struct {
+	ID     string       `json:"id"`
+	Name   string       `json:"name"`
+	Hint   string       `json:"disambiguation"` // tells two people with a name apart
+	Images []stashImage `json:"images"`
+}
+
+func (s *service) performers(ctx context.Context, term string) ([]stashPerformer, error) {
+	var out struct {
+		Q struct {
+			Performers []stashPerformer `json:"performers"`
+		} `json:"queryPerformers"`
+	}
+	err := s.ask(ctx, `query($input: PerformerQueryInput!) { queryPerformers(input: $input) { performers { id name disambiguation images { url } } } }`,
+		map[string]any{"input": map[string]any{"names": term, "per_page": 20}}, &out)
+	return out.Q.Performers, err
+}
+
+// performer returns nil when there is no one with that id.
+func (s *service) performer(ctx context.Context, id string) (*stashPerformer, error) {
+	var out struct {
+		Performer *stashPerformer `json:"findPerformer"`
+	}
+	err := s.ask(ctx, `query($v: ID!) { findPerformer(id: $v) { id name disambiguation images { url } } }`, map[string]any{"v": id}, &out)
+	return out.Performer, err
+}
+
+// scenes returns one page of the scenes of a studio, or when by is performers
+// of a performer, newest first, on one date when date is given.
+func (s *service) scenes(ctx context.Context, by, id, date string, page int) ([]stashScene, error) {
+	input := map[string]any{by: map[string]any{"value": []string{id}, "modifier": "INCLUDES"}, "page": page, "per_page": 100, "sort": "DATE", "direction": "DESC"}
 	if date != "" {
 		input["date"] = map[string]any{"value": date, "modifier": "EQUALS"}
 	}
