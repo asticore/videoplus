@@ -46,6 +46,13 @@
   })
   // A movie has one unit without a number.
   const several = $derived((detail?.unitList ?? []).some((u) => u.number > 0))
+  // What both paths start with is left out of the second one.
+  const short = (r: SortRow) => {
+    const [a, b] = [r.source.split('/'), r.target.split('/')]
+    let i = 0
+    while (i < b.length - 1 && a[i] === b[i]) i++
+    return i > 1 ? `…/${b.slice(i).join('/')}` : r.target
+  }
   const base = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 </script>
 
@@ -64,7 +71,7 @@
         <input type="checkbox" checked={picks[r.source] ?? false} disabled={busy || !!r.problem} aria-label="Move {base(r.source)}" onchange={(e) => (picks[r.source] = e.currentTarget.checked)} />
         <div class="grow">
           <span class="break">{r.source}</span>
-          {#if r.problem}<small class="error">{r.problem}</small>{:else}<small class="break">Goes to: {r.target}</small>{/if}
+          {#if r.problem}<small class="error">{r.problem}</small>{:else}<small class="break" title={r.target}>{r.source.slice(0, r.source.lastIndexOf('/')) === r.target.slice(0, r.target.lastIndexOf('/')) ? 'New name' : 'Goes to'}: {short(r)}</small>{/if}
           <small class="muted">{[r.label, bytes(r.size), r.sure || r.problem ? '' : 'Title taken from the name only'].filter(Boolean).join(' · ')}</small>
           {#if fixing === r.source}
             <form class="stack" onsubmit={(e) => { e.preventDefault(); void save() }}>

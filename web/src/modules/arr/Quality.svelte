@@ -95,10 +95,10 @@
   <h2>Quality profiles</h2>
   <p class="muted">A profile says what is good enough, and when to stop looking for something better.</p>
   {#key guideRound}
-  <Docs path="profiles" one="a profile" empty="No profiles." name={(p: Profile) => p.name} detail={(p) => [kinds.find((k) => k.id === p.kind)?.name, p.upgrades ? `up to ${p.cutoff}` : 'no upgrades'].filter(Boolean).join(' · ')} blank={() => newProfile(kinds[0])} changed={(l: Profile[]) => (profiles = l)}>
+  <Docs path="profiles" one="a profile" empty="No profiles." name={(p: Profile) => p.name} detail={(p) => [kinds.find((k) => k.id === p.kind)?.name, p.upgrades ? `up to ${p.cutoff}` : 'no upgrades'].filter(Boolean).join(' · ')} blank={() => newProfile(kinds[0])} show={(p: Profile) => !kinds.length || kinds.some((k) => k.id === p.kind)} changed={(l: Profile[]) => (profiles = l)}>
     {#snippet start(open)}
       <div class="row">{#each kinds as k (k.id)}<button onclick={() => open(newProfile(k))}>Add a profile for {k.name.toLowerCase()}</button>{/each}
-        {#if profiles.length}<select class="fit" aria-label="Copy a profile" onchange={(e) => { const p = profiles.find((x) => x.id === Number(e.currentTarget.value)); e.currentTarget.value = ''; if (p) open({ ...p, id: 0, name: `${p.name} copy`, guide: '' }) }}><option value="">Copy a profile…</option>{#each profiles as p (p.id)}<option value={p.id}>{p.name} ({kindName(p.kind)})</option>{/each}</select>{/if}
+        {#if profiles.length}<select class="fit" aria-label="Copy a profile" onchange={(e) => { const p = profiles.find((x) => x.id === Number(e.currentTarget.value)); e.currentTarget.value = ''; if (p) open({ ...p, id: 0, name: `${p.name} copy`, guide: '' }) }}><option value="">Copy a profile…</option>{#each profiles.filter((p) => kinds.some((k) => k.id === p.kind)) as p (p.id)}<option value={p.id}>{p.name} ({kindName(p.kind)})</option>{/each}</select>{/if}
       </div>
     {/snippet}
     {#snippet form(p)}
