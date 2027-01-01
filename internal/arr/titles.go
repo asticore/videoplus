@@ -30,10 +30,13 @@ type NewTitle struct {
 	Root      string            `json:"root"`
 	ProfileID int64             `json:"profileId"`
 	Series    string            `json:"series"`
-	// Monitor picks the units to follow: all, missing, future, first, latest or none.
-	Monitor string   `json:"monitor"`
-	Tags    []string `json:"tags"`
-	Search  bool     `json:"search"` // look for it right away
+	// Monitor picks the units to follow: all, missing, future, first, latest,
+	// pilot or none.
+	Monitor   string   `json:"monitor"`
+	Tags      []string `json:"tags"`
+	Search    bool     `json:"search"` // look for it right away
+	Flat      bool     `json:"flat"`   // no folder per season
+	Available string   `json:"available"`
 }
 
 // Add starts following a title. When it is already followed, that one is
@@ -42,6 +45,9 @@ func (s *Service) Add(ctx context.Context, u auth.User, in NewTitle) (Title, err
 	k, ok := kindOf(in.Kind)
 	if !ok {
 		return Title{}, httpx.BadRequest("Choose what kind of title it is.")
+	}
+	if !slices.Contains(availability, in.Available) {
+		return Title{}, httpx.BadRequest("Choose released, in cinemas or announced.")
 	}
 	if t, err := s.byID(ctx, k.ID, in.IDs); err == nil {
 		return t, httpx.Conflict("%s is already on the list.", t.Title)
@@ -82,7 +88,7 @@ func (s *Service) Add(ctx context.Context, u auth.User, in NewTitle) (Title, err
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return t, err
 	}
-	t := Title{Info: info, Kind: k.ID, LibraryID: lib, Root: root, Monitored: in.Monitor != "none", MonitorNew: in.Monitor != "none" && in.Monitor != "first", ProfileID: in.ProfileID, Tags: in.Tags, RefreshedAt: db.Now()}
+	t := Title{Info: info, Kind: k.ID, LibraryID: lib, Root: root, Monitored: in.Monitor != "none", MonitorNew: in.Monitor != "none" && in.Monitor != "first", ProfileID: in.ProfileID, Tags: in.Tags, RefreshedAt: db.Now(), AddedAt: db.Now(), Flat: in.Flat, Available: in.Available}
 	if in.Series != "" {
 		t.Series = in.Series
 	}
@@ -111,6 +117,9 @@ func (s *Service) Add(ctx context.Context, u auth.User, in NewTitle) (Title, err
 			return t, err
 		}
 	}
+	if err := s.tagAll(ctx, []Title{t}); err != nil {
+		return t, err
+	}
 	if in.Monitor == "missing" {
 		if _, err := s.db.ExecContext(ctx, `UPDATE arr_units SET monitored = 0 WHERE title_id = ? AND file_id IS NOT NULL`, t.ID); err != nil {
 			return t, err
@@ -125,7 +134,9 @@ func (s *Service) Add(ctx context.Context, u auth.User, in NewTitle) (Title, err
 	return t, nil
 }
 
-// follow sets which units of a new title are monitored.
+var availability = []string{"", "cinema", "announced"}
+
+// follow sets which units of a title are monitored.
 func follow(units []Unit, how string) {
 	today, last := time.Now().Format(time.DateOnly), 0
 	for _, u := range units {
@@ -142,6 +153,12 @@ func follow(units []Unit, how string) {
 			u.Monitored = u.Season == 1
 		case "latest":
 			u.Monitored = u.Season == last
+		case "pilot":
+			u.Monitored = u.Season == 1 && u.Number == 1
+		case "have":
+			u.Monitored = u.FileID != nil
+		case "missing":
+			u.Monitored = u.FileID == nil && (u.Season > 0 || last == 0)
 		default:
 			u.Monitored = u.Season > 0 || last == 0 // specials only when asked
 		}
@@ -158,6 +175,9 @@ func (s *Service) saveUnits(ctx context.Context, q db.Querier, k Kind, t Title, 
 		keep[[2]int{u.Season, u.Number}] = true
 		if u.Extra == nil {
 			u.Extra = map[string]string{}
+		}
+		if k.Single && k.video() && t.Available != "" {
+			u.Released = t.from()
 		}
 		monitored := u.Monitored
 		if !fresh { // a new episode follows its season
@@ -217,6 +237,7 @@ func (s *Service) Refresh(ctx context.Context, id int64) error {
 
 type refreshPayload struct {
 	Title int64 `json:"title"`
+	Scan  bool  `json:"scan"` // also look for files that are new on the disk
 }
 
 func (s *Service) runRefresh(ctx context.Context, raw json.RawMessage, report jobs.Report) error {
@@ -233,6 +254,16 @@ func (s *Service) runRefresh(ctx context.Context, raw json.RawMessage, report jo
 			return e
 		}
 		return err
+	}
+	if t, err := s.Title(ctx, p.Title); err == nil {
+		if err := s.tagAll(ctx, []Title{t}); err != nil {
+			return err
+		}
+		if p.Scan {
+			if err := s.scan(ctx, t.LibraryID); err != nil {
+				return err
+			}
+		}
 	}
 	s.changed("arr.titles")
 	return nil
@@ -260,7 +291,7 @@ func (s *Service) refreshDue(ctx context.Context) error {
 		return err
 	}
 	for _, id := range ids {
-		if err := s.jobs.Add(ctx, "arr.refresh", fmt.Sprint(id), refreshPayload{id}); err != nil {
+		if err := s.jobs.Add(ctx, "arr.refresh", fmt.Sprint(id), refreshPayload{id, false}); err != nil {
 			return err
 		}
 	}

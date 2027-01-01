@@ -3,13 +3,15 @@
   import { api, get, message } from '../../lib/api'
 
   // A list that an admin manages: rows, and a form to add or change one.
-  let { path, one, empty, name, detail, blank, form, start, tests = false, changed = () => {} }: {
+  let { path, one, empty, name, detail, blank, form, start, tests = false, changed = () => {}, show = () => true }: {
     path: string; one: string; empty: string
     name: (x: T) => string; detail: (x: T) => string
     blank: () => T; form: Snippet<[T]>
     /** Shown instead of the add button, to choose what to add first. It gets a function that opens the form. */
     start?: Snippet<[(x: T) => void]>
     tests?: boolean; changed?: (all: T[]) => void
+    /** Leaves rows out of the list. */
+    show?: (x: T) => boolean
   } = $props()
 
   let all = $state<T[]>([])
@@ -61,7 +63,7 @@
 {/snippet}
 
 <ul class="list">
-  {#each all as x (x.id)}
+  {#each all.filter(show) as x (x.id)}
     <li>
       {#if open?.id === x.id}<div class="grow">{@render editor()}</div>
       {:else if removing === x.id}

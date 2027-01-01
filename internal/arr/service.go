@@ -114,6 +114,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 			"arr.import":  {MaxAttempts: 1, Run: s.runImport},
 			"arr.refresh": {MaxAttempts: 2, Run: s.runRefresh},
 			"arr.sort":    {MaxAttempts: 1, Run: s.runSort},
+			"arr.follow":  {MaxAttempts: 1, Run: s.runFollow},
 			"arr.subs":    {MaxAttempts: 1, Run: s.runSubtitles},
 			"arr.move":    {MaxAttempts: 1, Run: s.runMove},
 			"arr.watched": {MaxAttempts: 1, Run: s.runWatched},

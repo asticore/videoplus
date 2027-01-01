@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,7 +39,8 @@ type SortRow struct {
 	Size    int64  `json:"size"`
 	Problem string `json:"problem"`
 	// Sure is false when the title was only taken from the name.
-	Sure bool `json:"sure"`
+	Sure   bool `json:"sure"`
+	Season int  `json:"season"`
 
 	lib    int64
 	fileID int64 // when renaming
@@ -50,6 +52,16 @@ type SortPlan struct {
 	How  string    `json:"how"`
 	Rows []SortRow `json:"rows"`
 	made time.Time
+	// homes are the new folders of titles, once their files are there.
+	homes []home
+}
+
+// home is the folder of a title.
+type home struct {
+	Title int64  `json:"title"`
+	Root  string `json:"root"`
+	Path  string `json:"path"`
+	From  string `json:"from"` // the library folder it was in
 }
 
 // SortRun starts a plan. Sources names the rows to do.
@@ -294,19 +306,25 @@ func (s *Service) planFile(ctx context.Context, u auth.User, conf Settings, in S
 			return nil
 		}
 	}
+	return s.aim(conf, k, *t, mine, r, row, ext)
+}
+
+// aim fills in where a file of these units goes.
+func (s *Service) aim(conf Settings, k Kind, t Title, mine []Unit, r release.Release, row *SortRow, ext string) error {
+	name := release.Base(row.Source)
 	f := File{Quality: r.Quality.Name, Revision: r.Revision, Group: r.Group, Edition: r.Edition, Languages: r.Languages, Scene: name}
 	if f.Quality == release.Unknown || f.Quality == "" {
 		f.Quality = "" // better no quality in the name than a wrong one
 	}
 	at := t.Path
 	if at == "" {
-		at = conf.Naming[k.ID].folder(k, *t)
+		at = conf.Naming[k.ID].folder(k, t)
 	}
 	file := ""
 	if k.Loose != nil {
 		file = path.Join(at, filepath.Base(row.Source))
 	} else {
-		file = path.Join(at, conf.Naming[k.ID].target(k, *t, mine, f)) + ext
+		file = path.Join(at, conf.Naming[k.ID].target(k, t, mine, f)) + ext
 	}
 	to, err := below(t.Root, file)
 	if err != nil {
@@ -314,6 +332,9 @@ func (s *Service) planFile(ctx context.Context, u auth.User, conf Settings, in S
 		return nil
 	}
 	row.Target, row.Label, row.lib = to, t.Label(mine), t.LibraryID
+	if len(mine) > 0 {
+		row.Season = mine[0].Season
+	}
 	return nil
 }
 
@@ -350,7 +371,7 @@ func (s *Service) planRename(ctx context.Context, titles []Title) (*SortPlan, er
 			if to == u.File.Rel {
 				continue
 			}
-			row := SortRow{Source: filepath.Join(u.File.Root, filepath.FromSlash(u.File.Rel)), Target: filepath.Join(u.File.Root, filepath.FromSlash(to)), Kind: t.Kind, Label: t.Label(mine), Size: u.File.Size, Sure: true, lib: t.LibraryID, fileID: u.File.ID}
+			row := SortRow{Source: filepath.Join(u.File.Root, filepath.FromSlash(u.File.Rel)), Target: filepath.Join(u.File.Root, filepath.FromSlash(to)), Kind: t.Kind, Label: t.Label(mine), Size: u.File.Size, Sure: true, Season: u.Season, lib: t.LibraryID, fileID: u.File.ID}
 			if exists(row.Target) && !strings.EqualFold(row.Source, row.Target) {
 				row.Problem = "There is already a file with that name"
 			}
@@ -361,8 +382,9 @@ func (s *Service) planRename(ctx context.Context, titles []Title) (*SortPlan, er
 }
 
 type sortPayload struct {
-	How  string    `json:"how"`
-	Rows []sortJob `json:"rows"`
+	How   string    `json:"how"`
+	Rows  []sortJob `json:"rows"`
+	Homes []home    `json:"homes"`
 }
 
 type sortJob struct {
@@ -380,13 +402,13 @@ func (s *Service) startSort(ctx context.Context, in SortRun) error {
 	if p == nil {
 		return httpx.NotFound("That preview is too old. Make a new one.")
 	}
-	out := sortPayload{How: p.How}
+	out := sortPayload{How: p.How, Homes: p.homes}
 	for _, r := range p.Rows {
 		if r.Problem == "" && slices.Contains(in.Sources, r.Source) {
 			out.Rows = append(out.Rows, sortJob{r.Source, r.Target, r.lib, r.fileID})
 		}
 	}
-	if len(out.Rows) == 0 {
+	if len(out.Rows) == 0 && len(out.Homes) == 0 {
 		return httpx.BadRequest("Choose at least one file.")
 	}
 	return s.jobs.Add(ctx, "arr.sort", in.ID, out)
@@ -416,6 +438,12 @@ func (s *Service) runSort(ctx context.Context, raw json.RawMessage, report jobs.
 			continue
 		}
 		libs[r.Lib] = true
+	}
+	emptied(p.Homes, p.Rows)
+	for _, h := range p.Homes {
+		if err := s.settle(ctx, h); err != nil {
+			return err
+		}
 	}
 	for id := range libs {
 		if err := s.scan(ctx, id); err != nil {
@@ -470,11 +498,11 @@ func (s *Service) sortOne(ctx context.Context, conf Settings, batch int64, how s
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(f.Root, r.Target)
+		root, rel, err := s.rootOf(ctx, f.Root, r.Target)
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.ExecContext(ctx, `UPDATE arr_files SET rel = ? WHERE id = ?`, filepath.ToSlash(rel), r.File); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE arr_files SET root = ?, rel = ? WHERE id = ?`, root, rel, r.File); err != nil {
 			return err
 		}
 		pruneDirs(f.Root, filepath.Dir(r.Source))
@@ -598,7 +626,7 @@ func (s *Service) sortRoutes() []httpx.Route {
 			}
 			return httpx.JSON(w, p)
 		}},
-		{Method: "GET", Path: "/api/arr/rename/preview", Access: httpx.Admin, Summary: "Show which files the naming patterns would rename. Query: titles (ids, or none for all)", Resp: SortPlan{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
+		{Method: "GET", Path: "/api/arr/rename/preview", Access: httpx.Admin, Summary: "Show which files the naming patterns would rename. Query: titles (ids, or none for all), season", Resp: SortPlan{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
 			ids, err := queryIDs(r, "titles")
 			if err != nil {
 				return err
@@ -610,6 +638,9 @@ func (s *Service) sortRoutes() []httpx.Route {
 			p, err := s.planRename(r.Context(), l)
 			if err != nil {
 				return err
+			}
+			if n, err := strconv.Atoi(r.URL.Query().Get("season")); err == nil {
+				p.Rows = slices.DeleteFunc(p.Rows, func(x SortRow) bool { return x.Season != n })
 			}
 			return httpx.JSON(w, p)
 		}},

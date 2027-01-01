@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/jobs"
 	"github.com/asticore/videoplus/internal/library"
 )
@@ -51,7 +50,7 @@ func (s *service) runMatch(ctx context.Context, _ json.RawMessage, report jobs.R
 		if st == nil {
 			continue
 		}
-		found, err := s.scenes(ctx, st.ID, x.date, 1)
+		found, err := s.scenes(ctx, "studios", st.ID, x.date, 1)
 		if err != nil {
 			return err
 		}
@@ -63,8 +62,8 @@ func (s *service) runMatch(ctx context.Context, _ json.RawMessage, report jobs.R
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.ExecContext(ctx, `UPDATE items SET title = ?, sort_title = ?, overview = ?, extra = ?, updated_at = ? WHERE id = ?`,
-			m.Title, library.SortTitle(m.Title), m.Details, string(extra), db.Now(), x.id); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE items SET title = ?, sort_title = ?, overview = ?, extra = ? WHERE id = ?`,
+			m.Title, library.SortTitle(m.Title), m.Details, string(extra), x.id); err != nil {
 			return err
 		}
 	}
