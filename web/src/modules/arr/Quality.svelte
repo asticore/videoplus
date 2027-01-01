@@ -2,6 +2,8 @@
   import { api, get, message } from '../../lib/api'
   import { language } from '../../lib/format'
   import Docs from './Docs.svelte'
+  import Sizes from './Sizes.svelte'
+  import TryName from './TryName.svelte'
   import { split, words, type Condition, type Delay, type Format, type GuideProfile, type Indexer, type Kind, type Overview, type Profile, type Rule } from './types'
 
   let kinds = $state<Kind[]>([])
@@ -31,6 +33,48 @@
   }
   const kindName = (id: string) => kinds.find((k) => k.id === id)?.name ?? id
 
+  let profiles = $state<Profile[]>([])
+  // Qualities in one step count as equal, so neither is replaced by the other.
+  function join(p: Profile, name: string) {
+    const i = p.steps.findIndex((s) => s.name === name)
+    if (i < 1) return
+    const [low, high] = [p.steps[i - 1], p.steps[i]]
+    const qualities = [...low.qualities, ...high.qualities]
+    const s = { name: qualities.join(' / '), qualities, allowed: low.allowed || high.allowed }
+    if (p.cutoff === low.name || p.cutoff === high.name) p.cutoff = s.name
+    p.steps.splice(i - 1, 2, s)
+  }
+  function part(p: Profile, name: string) {
+    const i = p.steps.findIndex((s) => s.name === name)
+    const s = p.steps[i]
+    p.steps.splice(i, 1, ...s.qualities.map((q) => ({ name: q, qualities: [q], allowed: s.allowed })))
+    if (p.cutoff === name) p.cutoff = s.qualities[s.qualities.length - 1]
+  }
+
+  // Custom formats as text, in the form the other apps read and write too.
+  let round = $state(0)
+  let text = $state('')
+  let forKind = $state('')
+  let sharing = $state('')
+  let formatError = $state('')
+  let formatSaid = $state('')
+  async function bring() {
+    formatError = formatSaid = ''
+    try {
+      const names = await api<string[]>('POST', '/api/arr/formats/import', { kind: forKind || kinds[0].id, text })
+      formatSaid = `Added ${words(names)}.`
+      text = sharing = ''
+      round++
+    } catch (e) { formatError = message(e) }
+  }
+  function save(name: string, list: Format[]) {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(list.map((f) => ({ name: f.name, conditions: f.conditions, inNames: f.inNames })), null, 2)], { type: 'application/json' }))
+    a.download = name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+
   const newProfile = (k: Kind | undefined): Profile => ({ id: 0, name: '', kind: k?.id ?? '', steps: (k?.qualities ?? []).map((q) => ({ name: q.name, qualities: [q.name], allowed: false })), upgrades: true, cutoff: '', scores: {}, minScore: 0, cutoffScore: 10000, minStep: 1, language: 'any', guide: '' })
   const newCondition = (): Condition => ({ name: '', type: 'title', value: '', negate: false, required: false })
   const best = (p: Profile) => [...p.steps].reverse()
@@ -51,9 +95,11 @@
   <h2>Quality profiles</h2>
   <p class="muted">A profile says what is good enough, and when to stop looking for something better.</p>
   {#key guideRound}
-  <Docs path="profiles" one="a profile" empty="No profiles." name={(p: Profile) => p.name} detail={(p) => [kinds.find((k) => k.id === p.kind)?.name, p.upgrades ? `up to ${p.cutoff}` : 'no upgrades'].filter(Boolean).join(' · ')} blank={() => newProfile(kinds[0])}>
+  <Docs path="profiles" one="a profile" empty="No profiles." name={(p: Profile) => p.name} detail={(p) => [kinds.find((k) => k.id === p.kind)?.name, p.upgrades ? `up to ${p.cutoff}` : 'no upgrades'].filter(Boolean).join(' · ')} blank={() => newProfile(kinds[0])} changed={(l: Profile[]) => (profiles = l)}>
     {#snippet start(open)}
-      <div class="row">{#each kinds as k (k.id)}<button onclick={() => open(newProfile(k))}>Add a profile for {k.name.toLowerCase()}</button>{/each}</div>
+      <div class="row">{#each kinds as k (k.id)}<button onclick={() => open(newProfile(k))}>Add a profile for {k.name.toLowerCase()}</button>{/each}
+        {#if profiles.length}<select class="fit" aria-label="Copy a profile" onchange={(e) => { const p = profiles.find((x) => x.id === Number(e.currentTarget.value)); e.currentTarget.value = ''; if (p) open({ ...p, id: 0, name: `${p.name} copy`, guide: '' }) }}><option value="">Copy a profile…</option>{#each profiles as p (p.id)}<option value={p.id}>{p.name} ({kindName(p.kind)})</option>{/each}</select>{/if}
+      </div>
     {/snippet}
     {#snippet form(p)}
       {#if p.guide}<p class="muted">This profile follows TRaSH Guides. Your changes stay until the next update.</p>{/if}
@@ -61,13 +107,14 @@
       <fieldset>
         <legend>What to accept, best first</legend>
         <ul class="steps">
-          {#each best(p) as s (s.name)}
+          {#each best(p) as s, i (s.name)}
             <li>
               <label class="check"><input type="checkbox" bind:checked={s.allowed} />{s.name}</label>
-              <span><button type="button" class="quiet" aria-label="Move {s.name} up" onclick={() => move(p, s.name, 1)}>↑</button><button type="button" class="quiet" aria-label="Move {s.name} down" onclick={() => move(p, s.name, -1)}>↓</button></span>
+              <span>{#if s.qualities.length > 1}<button type="button" class="quiet" aria-label="Split {s.name}" onclick={() => part(p, s.name)}>Split</button>{/if}{#if i < p.steps.length - 1}<button type="button" class="quiet" title="Count it as equal to the one below" aria-label="Join {s.name} with the one below" onclick={() => join(p, s.name)}>Join</button>{/if}<button type="button" class="quiet" aria-label="Move {s.name} up" onclick={() => move(p, s.name, 1)}>↑</button><button type="button" class="quiet" aria-label="Move {s.name} down" onclick={() => move(p, s.name, -1)}>↓</button></span>
             </li>
           {/each}
         </ul>
+        <small class="muted">Join counts a quality as equal to the one below it, so that one does not replace the other.</small>
       </fieldset>
       <label class="check"><input type="checkbox" bind:checked={p.upgrades} />Replace a file when something better appears</label>
       {#if p.upgrades}<label>Stop at<select bind:value={p.cutoff}>{#each best(p).filter((s) => s.allowed) as s (s.name)}<option value={s.name}>{s.name}</option>{/each}</select></label>{/if}
@@ -97,7 +144,16 @@
 <section class="panel stack">
   <h2>Custom formats</h2>
   <p class="muted">Recognise releases by their name, group, size and more. Give them points in a profile.</p>
+  {#key round}
   <Docs path="formats" one="a custom format" empty="No custom formats." name={(f: Format) => f.name} detail={(f) => [f.guide ? 'TRaSH Guides' : '', `${f.conditions.length} ${f.conditions.length === 1 ? 'condition' : 'conditions'}`].filter(Boolean).join(' · ')} blank={(): Format => ({ id: 0, name: '', conditions: [newCondition()], inNames: false, guide: '' })} changed={(l: Format[]) => (formats = l)}>
+    {#snippet start(open)}
+      <div class="row">
+        <button onclick={() => open({ id: 0, name: '', conditions: [newCondition()], inNames: false, guide: '' })}>Add a custom format</button>
+        {#if formats.length}<select class="fit" aria-label="Copy a custom format" onchange={(e) => { const f = formats.find((x) => x.id === Number(e.currentTarget.value)); e.currentTarget.value = ''; if (f) open({ ...f, id: 0, name: `${f.name} copy`, guide: '' }) }}><option value="">Copy one…</option>{#each formats as f (f.id)}<option value={f.id}>{f.name}</option>{/each}</select>{/if}
+        <button class="quiet" aria-expanded={sharing === 'in'} onclick={() => (sharing = sharing ? '' : 'in')}>Import</button>
+        {#if formats.length}<select class="fit" aria-label="Export" onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v === 'all') save('custom-formats.json', formats); else if (v) save(`${v}.json`, formats.filter((f) => f.name === v)) }}><option value="">Export…</option><option value="all">All of them</option>{#each formats as f (f.id)}<option value={f.name}>{f.name}</option>{/each}</select>{/if}
+      </div>
+    {/snippet}
     {#snippet form(f)}
       <label>Name<input bind:value={f.name} required /></label>
       <p class="muted">Of each type, at least one condition has to be true. Required ones always have to be.</p>
@@ -118,6 +174,28 @@
       <label class="check"><input type="checkbox" bind:checked={f.inNames} />Put its name in file names, where the pattern has {'{Custom Formats}'}</label>
     {/snippet}
   </Docs>
+  {/key}
+  {#if formatSaid}<p role="status">{formatSaid}</p>{/if}
+  {#if sharing}
+    <form class="stack" onsubmit={(e) => { e.preventDefault(); void bring() }}>
+      <label>Paste what Sonarr, Radarr, TRaSH Guides or Video Plus exported<textarea rows="6" bind:value={text} required></textarea></label>
+      <label>It was made for<select bind:value={() => forKind || kinds[0]?.id, (v) => (forKind = v)}>{#each kinds as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select></label>
+      {#if formatError}<p class="error" role="alert">{formatError}</p>{/if}
+      <div class="row"><button class="primary" disabled={!text.trim()}>Import</button><button type="button" class="quiet" onclick={() => (sharing = '')}>Cancel</button></div>
+    </form>
+  {/if}
+</section>
+
+<section class="panel stack">
+  <h2>Size limits</h2>
+  <p class="muted">Releases outside these limits are refused. In MB per minute of running time. 0 is no limit.</p>
+  <details><summary>Show the limits</summary><Sizes {kinds} /></details>
+</section>
+
+<section class="panel stack">
+  <h2>Try a release name</h2>
+  <p class="muted">See what Video Plus reads from a name, and what it would be used for.</p>
+  <TryName {kinds} />
 </section>
 
 <section class="panel stack">
@@ -183,5 +261,7 @@
   .steps button { padding: 0 12px; }
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; align-items: end; }
   .cond { border-left: 3px solid var(--line); padding-left: 16px; }
+  .fit { width: auto; max-width: 100%; }
+  textarea { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: inherit; font: inherit; }
   summary { cursor: pointer; padding: 10px 0; }
 </style>
