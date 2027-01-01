@@ -35,6 +35,7 @@ type Filter struct {
 	Text     string   `json:"text,omitempty"`
 	Favorite bool     `json:"favorite,omitempty"`
 	NoPlace  bool     `json:"noPlace,omitempty"`
+	Missing  string   `json:"missing,omitempty"` // date, album, description or picture: what the photos do not have
 	South    *float64 `json:"south,omitempty"`
 	West     *float64 `json:"west,omitempty"`
 	North    *float64 `json:"north,omitempty"`
@@ -46,7 +47,7 @@ func parseFilter(r *http.Request) (Filter, error) {
 	q := r.URL.Query()
 	id := func(name string) int64 { n, _ := strconv.ParseInt(q.Get(name), 10, 64); return n }
 	f := Filter{Library: id("library"), Album: id("album"), From: q.Get("from"), To: q.Get("to"), Country: q.Get("country"), City: q.Get("city"), Tag: q.Get("tag"),
-		Camera: q.Get("camera"), Type: q.Get("type"), Text: strings.TrimSpace(q.Get("text")), Favorite: q.Get("favorite") == "1", NoPlace: q.Get("noPlace") == "1", trash: q.Get("trash") == "1"}
+		Camera: q.Get("camera"), Type: q.Get("type"), Missing: q.Get("missing"), Text: strings.TrimSpace(q.Get("text")), Favorite: q.Get("favorite") == "1", NoPlace: q.Get("noPlace") == "1", trash: q.Get("trash") == "1"}
 	for _, p := range q["person"] {
 		if n, err := strconv.ParseInt(p, 10, 64); err == nil {
 			f.People = append(f.People, n)
@@ -75,6 +76,11 @@ func (f Filter) check() error {
 	case "", "photo", "video", "live", "raw":
 	default:
 		return httpx.BadRequest("type must be photo, video, live or raw.")
+	}
+	switch f.Missing {
+	case "", "date", "album", "description", "picture":
+	default:
+		return httpx.BadRequest("missing must be date, album, description or picture.")
 	}
 	if len(f.Text) > 200 || len(f.People) > 20 {
 		return httpx.BadRequest("That is too much to search for at once.")
@@ -170,6 +176,16 @@ func (f Filter) match(c *clause, u auth.User) {
 		c.and("p.motion_id IS NOT NULL OR p.motion_at > 0")
 	case "raw":
 		c.and("p.raw = 1")
+	}
+	switch f.Missing {
+	case "date": // the time of the file is only a guess
+		c.and("p.state > 0 AND p.dated = 0 AND p.fixed_taken IS NULL")
+	case "album":
+		c.and("p.item_id NOT IN (SELECT x.item_id FROM photos_album_items x JOIN photos_albums a ON a.id = x.album_id WHERE a.owner_id = ?)", u.ID)
+	case "description":
+		c.and("p.description = ''")
+	case "picture":
+		c.and("p.state = 2")
 	}
 	if f.Favorite {
 		c.and("p.item_id IN (SELECT item_id FROM photos_favorites WHERE user_id = ?)", u.ID)

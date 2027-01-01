@@ -11,10 +11,10 @@ Video Plus can also take over your watch history, ratings and collections from P
 
 ## What is different
 
-Some Plex features are not built yet in Video Plus. Check [the Plex feature check](../PLEX.md) before you switch. Examples:
+Some Plex features are not in Video Plus. Check [the comparison](../COMPARE.md) before you switch. Examples:
 
-- Plex Home profiles. Planned, not built.
-- Live TV and recording. Planned, not built.
+- Apps of its own for iPhone and TVs. Use the web app or a Jellyfin app.
+- Radio and mixes for music.
 - Remote streaming. Video Plus has this through your own domain, a tunnel or Tailscale. The setup is yours to do.
 
 Other features are built but not tested on real devices, such as casting and DLNA.

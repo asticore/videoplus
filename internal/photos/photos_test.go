@@ -308,6 +308,13 @@ func TestTimelinePlacesAndMap(t *testing.T) {
 		t.Errorf("places: %+v", places)
 	}
 	a.until(admin, "country=FR", func(p photos.PhotoPage) bool { return p.Total == 2 })
+	for missing, want := range map[string]int{"date": 1, "picture": 1, "album": 5, "description": 5} {
+		a.until(admin, "missing="+missing, func(p photos.PhotoPage) bool { return p.Total == want })
+	}
+	var cameras []photos.Camera
+	if a.do("GET", "/api/photos/cameras", admin, nil, 200, &cameras); len(cameras) != 1 || cameras[0].Count != 3 {
+		t.Errorf("cameras: %+v", cameras)
+	}
 	a.until(admin, "text=france+2020", func(p photos.PhotoPage) bool { return p.Total == 2 })
 	a.until(admin, "text=testcam+january", func(p photos.PhotoPage) bool { return p.Total == 1 })
 
