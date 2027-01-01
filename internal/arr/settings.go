@@ -143,6 +143,7 @@ type env struct {
 	formats  []Format
 	delays   []Delay
 	rules    []Rule
+	minAge   int // see DownloadSettings
 }
 
 func (s *Service) env(ctx context.Context) (*env, error) {
@@ -160,6 +161,11 @@ func (s *Service) env(ctx context.Context) (*env, error) {
 	if e.delays, err = delays.list(ctx, s.db); err != nil {
 		return nil, err
 	}
+	own, err := s.downloadSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	e.minAge = own.MinAge
 	e.rules, err = rules.list(ctx, s.db)
 	return &e, err
 }

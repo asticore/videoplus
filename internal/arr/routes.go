@@ -1,6 +1,7 @@
 package arr
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -391,7 +392,8 @@ func (s *Service) routes() []httpx.Route {
 			return httpx.NoContent(w)
 		})},
 
-		{Method: "GET", Path: "/api/arr/history", Access: httpx.Admin, Summary: "What happened. Query: title, event, before (id), limit", Resp: []HistoryEntry{}, Handle: s.handleHistory},
+		{Method: "GET", Path: "/api/arr/history", Access: httpx.Admin, Summary: "What happened. Query: title, event, kind, q, before (id), limit", Resp: []HistoryEntry{}, Handle: s.handleHistory},
+		{Method: "POST", Path: "/api/arr/history/{id}/failed", Access: httpx.Admin, Summary: "Say that a downloaded release was bad: it is blocked and another one is looked for", Handle: id(s.handleMarkFailed)},
 		{Method: "GET", Path: "/api/arr/blocklist", Access: httpx.Admin, Summary: "Releases that are not downloaded again", Resp: []Blocked{}, Handle: s.handleBlocklist},
 		{Method: "DELETE", Path: "/api/arr/blocklist/{id}", Access: httpx.Admin, Summary: "Allow a release again. 0 clears the list", Handle: func(w http.ResponseWriter, r *http.Request) error {
 			if _, err := s.db.ExecContext(r.Context(), `DELETE FROM arr_blocklist WHERE id = ?1 OR ?1 = '0'`, r.PathValue("id")); err != nil {
@@ -429,7 +431,7 @@ func (s *Service) routes() []httpx.Route {
 			return httpx.NoContent(w)
 		}},
 	}
-	return slices.Concat(out, s.sortRoutes(), s.listRoutes(), s.requestRoutes(), s.cleanupRoutes(), s.guideRoutes(), s.subtitleRoutes(), s.moveRoutes(), s.watchedRoutes(), s.compatRoutes(),
+	return slices.Concat(out, s.downloadRoutes(), s.finderRoutes(), s.sourceRoutes(), s.sortRoutes(), s.listRoutes(), s.requestRoutes(), s.cleanupRoutes(), s.guideRoutes(), s.subtitleRoutes(), s.moveRoutes(), s.watchedRoutes(), s.compatRoutes(),
 		crud(s, indexers, "indexers", "a source", "sources"),
 		crud(s, clients, "clients", "a download program", "download programs"),
 		crud(s, profiles, "profiles", "a quality profile", "quality profiles"),
@@ -473,9 +475,11 @@ func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) error {
 	if o.Health, o.Ready, err = s.health(ctx); err != nil {
 		return err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM arr_grabs WHERE state <> 'imported'`).Scan(&o.Queue); err != nil {
+	queue, err := s.queue(ctx, `g.state <> 'imported'`)
+	if err != nil {
 		return err
 	}
+	o.Queue = len(queue)
 	return httpx.JSON(w, o)
 }
 
@@ -538,6 +542,17 @@ func (s *Service) health(ctx context.Context) ([]Problem, bool, error) {
 		ready = ready || have[p]
 		if !have[p] && len(have) > 0 {
 			out = append(out, Problem{fmt.Sprintf("You have %s sources, but no %s program to download with.", p, p), "downloads"})
+		}
+	}
+	if len(use) > 0 {
+		cover, err := s.coverage(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, c := range cover {
+			if c.Libraries > 0 && len(c.Sources) == 0 {
+				out = append(out, Problem{"None of your sources has " + strings.ToLower(c.Name) + ".", "sources"})
+			}
 		}
 	}
 	targets, err := s.targets(ctx, everyone)
@@ -694,6 +709,11 @@ func (s *Service) handleTestIndexer(w http.ResponseWriter, r *http.Request) erro
 	}
 	if err != nil {
 		out.Message = sentence(err)
+	} else if c.ID != 0 { // it works again, so use it again
+		if _, err := s.db.ExecContext(r.Context(), `INSERT INTO arr_indexer_state (indexer_id, caps, caps_at) VALUES (?,?,?)
+			ON CONFLICT DO UPDATE SET failures = 0, until = 0, error = '', caps = excluded.caps, caps_at = excluded.caps_at`, c.ID, toJSON(caps), db.Now()); err != nil {
+			return err
+		}
 	}
 	return httpx.JSON(w, out)
 }
@@ -1045,64 +1065,13 @@ func (s *Service) handleDeleteFile(w http.ResponseWriter, r *http.Request, id in
 }
 
 func (s *Service) handleQueue(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	out := QueueView{Waiting: []Waiting{}}
+	var out QueueView
 	var err error
-	if out.Downloads, err = s.grabs(ctx, `g.state <> 'imported'`); err != nil {
+	if out.Downloads, err = s.queue(r.Context(), `g.state <> 'imported'`); err != nil {
 		return err
 	}
-	titles, err := s.titles(ctx, auth.From(ctx), `t.id IN (SELECT title_id FROM arr_grabs UNION SELECT title_id FROM arr_pending)`)
-	if err != nil {
+	if out.Waiting, err = s.waiting(r.Context()); err != nil {
 		return err
-	}
-	label := func(id int64, units []int64) (Title, string, error) {
-		i := slices.IndexFunc(titles, func(t Title) bool { return t.ID == id })
-		if i < 0 {
-			return Title{}, "", nil
-		}
-		all, err := s.unitsBare(ctx, s.db, id)
-		return titles[i], titles[i].Label(pickUnits(all, units)), err
-	}
-	for i := range out.Downloads {
-		g := &out.Downloads[i]
-		t, l, err := label(g.TitleID, g.Units)
-		if err != nil {
-			return err
-		}
-		g.Kind, g.Label = t.Kind, l
-		if l == "" {
-			g.Label = g.Release.Name
-		}
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title_id, units, release, until FROM arr_pending ORDER BY until`)
-	if err != nil {
-		return err
-	}
-	var units []string
-	for rows.Next() {
-		var x Waiting
-		var u, rel string
-		if err := rows.Scan(&x.ID, &x.TitleID, &u, &rel, &x.Until); err != nil {
-			rows.Close()
-			return err
-		}
-		if x.Release, err = decode[Pick](rel); err != nil {
-			rows.Close()
-			return err
-		}
-		out.Waiting, units = append(out.Waiting, x), append(units, u)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	for i := range out.Waiting {
-		ids, err := decode[[]int64](units[i])
-		if err != nil {
-			return err
-		}
-		if _, out.Waiting[i].Label, err = label(out.Waiting[i].TitleID, ids); err != nil {
-			return err
-		}
 	}
 	return httpx.JSON(w, out)
 }
@@ -1123,6 +1092,9 @@ func (s *Service) removeGrab(ctx context.Context, id int64, in RemoveInput) erro
 	if err != nil {
 		return missing(err, "download")
 	}
+	if err := s.mayTouch(ctx, g.ClientID, g.DownloadID); err != nil {
+		return err
+	}
 	if !in.Keep {
 		c, err := clients.get(ctx, s.db, g.ClientID)
 		if err == nil {
@@ -1131,7 +1103,7 @@ func (s *Service) removeGrab(ctx context.Context, id int64, in RemoveInput) erro
 				err = cl.Remove(ctx, g.DownloadID, g.State != stateImported)
 			}
 		}
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, download.ErrFilesStay) {
 			return httpx.Unavailable("Could not remove it from %s: %s", g.Client, sentence(err))
 		}
 	}
@@ -1163,6 +1135,9 @@ func (s *Service) handleImportFiles(w http.ResponseWriter, r *http.Request, id i
 	if err != nil {
 		return missing(err, "download")
 	}
+	if err := s.mayTouch(ctx, g.ClientID, g.DownloadID); err != nil {
+		return err
+	}
 	t, _, err := s.about(ctx, g)
 	if err != nil {
 		return err
@@ -1192,6 +1167,13 @@ func (s *Service) handleImport(w http.ResponseWriter, r *http.Request, id int64)
 	if err := httpx.Body(w, r, &in); err != nil {
 		return err
 	}
+	g, err := s.grabByID(r.Context(), id)
+	if err != nil {
+		return missing(err, "download")
+	}
+	if err := s.mayTouch(r.Context(), g.ClientID, g.DownloadID); err != nil {
+		return err
+	}
 	var choices []Choice
 	if len(in.Files) > 0 {
 		choices = in.Files
@@ -1204,11 +1186,11 @@ func (s *Service) handleImport(w http.ResponseWriter, r *http.Request, id int64)
 
 func (s *Service) handleHistory(w http.ResponseWriter, r *http.Request) error {
 	title, before := httpx.QueryInt(r, "title", 0, 0, math.MaxInt32), httpx.QueryInt(r, "before", 0, 0, math.MaxInt32)
-	event := r.URL.Query().Get("event")
+	event, kind, term := r.URL.Query().Get("event"), r.URL.Query().Get("kind"), strings.TrimSpace(r.URL.Query().Get("q"))
 	filter, args := auth.From(r.Context()).LibraryFilter("t.library_id")
 	rows, err := s.db.QueryContext(r.Context(), `SELECT h.id, h.at, h.event, h.title_id, h.title, h.name, h.data FROM arr_history h LEFT JOIN arr_titles t ON t.id = h.title_id
-		WHERE (? = 0 OR h.title_id = ?) AND (? = 0 OR h.id < ?) AND (? = '' OR h.event = ?) AND (t.id IS NULL OR `+filter+`) ORDER BY h.id DESC LIMIT ?`,
-		append(append([]any{title, title, before, before, event, event}, args...), httpx.QueryInt(r, "limit", 50, 1, 500))...)
+		WHERE (? = 0 OR h.title_id = ?) AND (? = 0 OR h.id < ?) AND (? = '' OR h.event = ?) AND (? = '' OR t.kind = ?) AND (instr(lower(h.title || ' ' || h.name), lower(?)) > 0 OR ? = '') AND (t.id IS NULL OR `+filter+`) ORDER BY h.id DESC LIMIT ?`,
+		append(append([]any{title, title, before, before, event, event, kind, kind, term, term}, args...), httpx.QueryInt(r, "limit", 50, 1, 500))...)
 	if err != nil {
 		return err
 	}
@@ -1227,6 +1209,51 @@ func (s *Service) handleHistory(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.JSON(w, out)
+}
+
+// handleMarkFailed blocks a release that turned out to be bad and looks for
+// another one. The file that came from it stays until the new one is in.
+func (s *Service) handleMarkFailed(w http.ResponseWriter, r *http.Request, id int64) error {
+	ctx := r.Context()
+	var title sql.NullInt64
+	var units, name, data, event string
+	if err := s.db.QueryRowContext(ctx, `SELECT title_id, units, name, data, event FROM arr_history WHERE id = ?`, id).Scan(&title, &units, &name, &data, &event); err != nil {
+		return missing(err, "entry")
+	}
+	l, err := s.titles(ctx, auth.From(ctx), `t.id = ?`, title.Int64)
+	if err != nil {
+		return err
+	}
+	if len(l) == 0 || event != "grabbed" {
+		return httpx.BadRequest("Only a download of a title on the list can be marked as failed.")
+	}
+	d, err := decode[struct{ Indexer, Hash, DownloadID string }](data)
+	if err != nil {
+		return err
+	}
+	ids, err := decode[[]int64](units)
+	if err != nil {
+		return err
+	}
+	all, err := s.unitsBare(ctx, s.db, l[0].ID)
+	if err != nil {
+		return err
+	}
+	why := "You marked it as failed."
+	if err := s.block(ctx, l[0].ID, Pick{Name: name, Indexer: d.Indexer, Hash: cmp.Or(d.Hash, strings.ToLower(d.DownloadID))}, why); err != nil {
+		return err
+	}
+	// A quality of Unknown lets any allowed release take the file's place.
+	if _, err := s.db.ExecContext(ctx, `UPDATE arr_files SET quality = 'Unknown', revision = 1, hash = '' WHERE title_id = ? AND scene = ?`, l[0].ID, name); err != nil {
+		return err
+	}
+	if err := s.note(ctx, s.db, "failed", l[0], pickUnits(all, ids), name, map[string]any{"reason": why, "indexer": d.Indexer}); err != nil {
+		return err
+	}
+	if err := s.QueueSearch(ctx, l[0].ID, ids); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
 }
 
 func (s *Service) handleBlocklist(w http.ResponseWriter, r *http.Request) error {

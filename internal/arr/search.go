@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -32,6 +33,19 @@ var indexers = document[indexer.Config]{kind: "indexer", id: func(c *indexer.Con
 	}
 	if c.Priority == 0 {
 		c.Priority = 25
+	}
+	switch c.Kind {
+	case indexer.Torznab, indexer.Feed:
+	case indexer.Archive:
+		c.Protocol, c.RSS = indexer.Torrent, false
+	default:
+		return httpx.BadRequest("Choose what kind of source this is.")
+	}
+	if _, err := url.ParseQuery(strings.TrimLeft(c.Extra, "?&")); err != nil {
+		return httpx.BadRequest("Write the additional parameters as name=value&name=value.")
+	}
+	if c.PackRatio < 0 || c.PackHours < 0 || c.SeedRatio < 0 || c.SeedHours < 0 {
+		return httpx.BadRequest("A sharing goal can't be below 0.")
 	}
 	if c.Proxy != "" && c.Proxy != secretMask {
 		if _, err := fetch.Client(c.Proxy, time.Second); err != nil {
@@ -204,12 +218,16 @@ func (s *Service) Search(ctx context.Context, t Title, ids []int64, manual bool)
 	}
 	var use []indexer.Config
 	for _, c := range r.indexers {
-		if c.Enabled && (c.Search || manual) && tagged(c.Tags, t.Tags) {
+		st, err := s.indexerState(ctx, c.ID)
+		if err != nil {
+			return Results{}, err
+		}
+		if c.Enabled && (c.Search || manual) && tagged(c.Tags, t.Tags) && c.Serves(r.kind.ID, r.kind.Categories, st.caps) {
 			use = append(use, c)
 		}
 	}
 	if len(use) == 0 {
-		return Results{}, httpx.BadRequest("Add an indexer first, under Settings, Sources.")
+		return Results{}, httpx.BadRequest("None of your sources has %s. Add one under Settings, Sources.", strings.ToLower(r.kind.Name))
 	}
 	queries := r.kind.Queries(t, want)
 	for i := range queries {
@@ -449,7 +467,9 @@ func (s *Service) rss(ctx context.Context) error {
 						}
 					}
 					for i := range hits {
-						found[i] = append(found[i], r)
+						if k, _ := kindOf(titles[i].Kind); c.Serves(k.ID, k.Categories, caps) {
+							found[i] = append(found[i], r)
+						}
 					}
 				}
 				if old {
