@@ -3,7 +3,7 @@
 export type Role = 'admin' | 'member' | 'child' | 'guest'
 export type User = { id: number; name: string; role: Role; allLibraries: boolean; libraries: number[]; twoFactor: boolean; limits: Limits }
 export type Limits = {
-  maxAge: number; hideUnrated: boolean; blockedGenres: string[] | null; blockedModules: string[] | null; noDownloads: boolean; maxHeight: number
+  maxAge: number; hideUnrated: boolean; blockedGenres: string[] | null; blockedModules: string[] | null; noDownloads: boolean; downloadGb: number; maxHeight: number
 }
 export type Status = { version: string; needsSetup: boolean; signedIn: boolean; joined: boolean }
 export type Folder = { nodeId: number; path: string }

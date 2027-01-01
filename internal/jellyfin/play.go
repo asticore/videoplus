@@ -426,7 +426,11 @@ func (s *service) file(c *call) error {
 	if err != nil {
 		return err
 	}
-	return s.pass(c, fmt.Sprintf("/api/files/%d/stream", f.ID))
+	at := fmt.Sprintf("/api/files/%d/stream", f.ID)
+	if strings.HasSuffix(strings.ToLower(c.r.URL.Path), "/download") {
+		at += "?download=1"
+	}
+	return s.pass(c, at)
 }
 
 func (s *service) image(c *call) error {

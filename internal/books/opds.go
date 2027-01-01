@@ -209,10 +209,7 @@ func (s *service) handleOPDSBooks(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (s *service) handleOPDSFile(w http.ResponseWriter, r *http.Request) error {
-	if auth.From(r.Context()).Limits.NoDownloads {
-		return httpx.Forbidden("Downloads are switched off for your account.")
-	}
-	return s.handleFile(w, r)
+	return s.sendFile(w, r, true)
 }
 
 func (s *service) handleOPDSCover(w http.ResponseWriter, r *http.Request) error {

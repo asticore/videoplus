@@ -99,6 +99,8 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **N-05 Play files from a joined computer,** including converting them on the main host when needed.
 - [x] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
 - [x] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
+- [x] **N-09 Copies between linked servers.** A server fetches titles from another owner's server for its own people, within the libraries, weekly amount and speed that owner allows. Members ask and an admin allows it.
+- [x] **N-10 Download limits:** GB in 7 days for each person, and for each linked server.
 - [x] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
 
 ## Phase 2: Servarr features in one place

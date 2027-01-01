@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -418,6 +419,11 @@ var fileContent = map[string]string{
 }
 
 func (s *service) handleFile(w http.ResponseWriter, r *http.Request) error {
+	return s.sendFile(w, r, r.URL.Query().Get("download") != "")
+}
+
+// sendFile sends a book to read, or to keep.
+func (s *service) sendFile(w http.ResponseWriter, r *http.Request, keep bool) error {
 	b, err := s.load(r)
 	if err != nil {
 		return err
@@ -438,7 +444,12 @@ func (s *service) handleFile(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Cache-Control", "private, no-cache")
-	if r.URL.Query().Get("download") != "" {
+	if keep {
+		if r.Method == http.MethodGet {
+			if err := s.auth.Download(r.Context(), auth.From(r.Context()), fmt.Sprintf("file:%d", f.ID), info.Size); err != nil {
+				return err
+			}
+		}
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
 	}
 	http.ServeContent(w, r, "", time.UnixMilli(info.Modified), body)

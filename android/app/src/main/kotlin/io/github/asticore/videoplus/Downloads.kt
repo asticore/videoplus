@@ -71,7 +71,7 @@ object Downloads {
             val id = file.getLong("id")
             val name = "$item-$id-${System.currentTimeMillis()}." + file.getString("name").substringAfterLast('.', "mp4")
             val go = {
-                val request = DownloadManager.Request("$server/api/files/$id/stream".toUri())
+                val request = DownloadManager.Request("$server/api/files/$id/stream?download=1".toUri())
                     .addRequestHeader("Cookie", Server.cookie().orEmpty())
                     .setTitle(listOf(title, detail).filter { it.isNotEmpty() }.joinToString(" · "))
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
