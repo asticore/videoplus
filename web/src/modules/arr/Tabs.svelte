@@ -12,7 +12,7 @@
   $effect(() => onUpdate((u) => { if (admin && u.type === 'arr.queue') void count() }))
 
   const tabs = [
-    ['/arr', 'Following'], ['/arr/add', 'Add'], ['/arr/requests', 'Requests'], ['/arr/queue', 'Queue'], ['/arr/calendar', 'Calendar'],
+    ['/arr', 'Following'], ['/arr/add', 'Add'], ['/arr/library', 'In your libraries'], ['/arr/collections', 'Collections'], ['/arr/requests', 'Requests'], ['/arr/queue', 'Queue'], ['/arr/calendar', 'Calendar'],
     ['/arr/wanted', 'Wanted'], ['/arr/history', 'History'], ['/arr/sort', 'Sort'],
   ]
 </script>

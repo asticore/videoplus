@@ -85,6 +85,14 @@ func TestPrivate(t *testing.T) {
 		switch q := string(raw); {
 		case strings.Contains(q, "findStudio"):
 			io.WriteString(w, `{"data":{"findStudio":{"id":"s1","name":"Sample Studio","images":[]}}}`)
+		case strings.Contains(q, "queryStudios"):
+			io.WriteString(w, `{"data":{"queryStudios":{"studios":[]}}}`)
+		case strings.Contains(q, "queryPerformers"):
+			io.WriteString(w, `{"data":{"queryPerformers":{"performers":[{"id":"p1","name":"Sample Person","images":[]}]}}}`)
+		case strings.Contains(q, "findPerformer"):
+			io.WriteString(w, `{"data":{"findPerformer":{"id":"p1","name":"Sample Person","images":[]}}}`)
+		case strings.Contains(q, `"performers":{`):
+			io.WriteString(w, `{"data":{"queryScenes":{"scenes":[{"id":"c2","title":"Other Title","release_date":"2024-04-16","studio":{"id":"s2","name":"Second Studio"},"performers":[{"performer":{"name":"Sample Person"}}]}]}}}`)
 		default:
 			io.WriteString(w, `{"data":{"queryScenes":{"scenes":[{"id":"c1","title":"Some Title","release_date":"2024-03-15","performers":[]}]}}}`)
 		}
@@ -132,14 +140,26 @@ func TestPrivate(t *testing.T) {
 	if got := a.do(boss, "GET", "/api/arr/titles?kind=adult", nil, 200, nil); !strings.Contains(got, "Sample Studio") {
 		t.Fatalf("the studio is not followed: %s", got)
 	}
+	// A performer is followed like a studio, across the studios.
+	if got := a.do(boss, "GET", "/api/arr/lookup?kind=adult&term=sample", nil, 200, nil); !strings.Contains(got, "stash-performer") {
+		t.Fatalf("the performer is not found: %s", got)
+	}
+	a.do(boss, "POST", "/api/arr/titles", map[string]any{"kind": "adult", "ids": map[string]string{"stash-performer": "p1"}, "libraryId": lib.ID, "profileId": profile, "monitor": "all"}, 201, nil)
+	var seen struct {
+		TitleID int64 `json:"titleId"`
+	}
+	a.do(boss, "POST", "/api/arr/parse", map[string]string{"name": "SecondStudio.24.04.16.Sample.Person.Other.Title.XXX.1080p.WEB.x264-GRP"}, 200, &seen)
+	if seen.TitleID == 0 {
+		t.Error("a release of the performer is not recognised")
+	}
 	// Editing an account through the core leaves the access alone, both ways.
 	a.do(boss, "PUT", "/api/users/"+strconv.FormatInt(kid.ID, 10), auth.UserInput{Name: "Kid", Role: auth.RoleChild, AllLibraries: true, Libraries: []int64{lib.ID}}, 200, nil)
 	hidden(child.Token, "a child given it by hand")
 
 	a.do(boss, "POST", "/api/adult/lock", nil, 204, nil)
 	hidden(boss, "an admin who locked it")
-	for _, path := range []string{"/api/arr/titles?kind=adult", "/api/arr/wanted", "/api/arr/history"} {
-		if got := a.do(boss, "GET", path, nil, 200, nil); strings.Contains(got, "Sample Studio") || strings.Contains(got, "Some Title") {
+	for _, path := range []string{"/api/arr/titles?kind=adult", "/api/arr/wanted", "/api/arr/history", "/api/arr/loose", "/api/arr/roots", "/api/arr/collections"} {
+		if got := a.do(boss, "GET", path, nil, 200, nil); strings.Contains(got, "Sample") || strings.Contains(got, "Some Title") || strings.Contains(got, "Placeholder") {
 			t.Errorf("a locked admin sees it in %s: %s", path, got)
 		}
 	}

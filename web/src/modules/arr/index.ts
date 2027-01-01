@@ -6,6 +6,8 @@ export default {
   nav: [{ label: 'Find', href: '/arr' }, { label: 'Requests', href: '/arr/requests' }],
   routes: [
     { path: '/arr', load: () => import('./Titles.svelte') },
+    { path: '/arr/library', load: () => import('./Library.svelte') },
+    { path: '/arr/collections', load: () => import('./Collections.svelte') },
     { path: '/arr/add', load: () => import('./Add.svelte') },
     { path: '/arr/title/:id', load: () => import('./Title.svelte') },
     { path: '/arr/queue', load: () => import('./Queue.svelte') },
@@ -26,5 +28,6 @@ export default {
     { label: 'Cleanup rules', load: () => import('./Cleanup.svelte') },
     { label: 'Subtitles', load: () => import('./Subtitles.svelte') },
     { label: 'Move from another app', load: () => import('./Move.svelte') },
+    { label: 'Tags', load: () => import('./Tags.svelte') },
   ],
 } satisfies WebModule

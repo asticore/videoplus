@@ -47,18 +47,9 @@ func (s *Service) compatRoutes() []httpx.Route {
 		add := func(method, p, summary string, f func(w http.ResponseWriter, r *http.Request, u auth.User) (any, error)) {
 			out = append(out, httpx.Route{Method: method, Path: "/api/arr/" + c.app + "/api/v3/" + p, Access: httpx.Public, Summary: c.app + " compatible: " + summary,
 				Handle: func(w http.ResponseWriter, r *http.Request) error {
-					if k := r.URL.Query().Get("apikey"); k != "" && r.Header.Get("X-Api-Key") == "" {
-						r.Header.Set("X-Api-Key", k)
-					}
-					u, ok, err := s.auth.Authenticate(r)
+					u, err := s.keyUser(r)
 					if err != nil {
 						return err
-					}
-					if !ok {
-						return httpx.Unauthorized("Use an API key from Your account.")
-					}
-					if !u.Admin() {
-						return httpx.Forbidden("Only an admin can manage downloads.")
 					}
 					res, err := f(w, r.WithContext(auth.WithUser(r.Context(), u)), u)
 					if err != nil {
@@ -817,7 +808,7 @@ func (c compat) activity(add adder) {
 				if _, e := c.one(r.Context(), u, id); e != nil {
 					return nil, e
 				}
-				if err = s.jobs.Add(r.Context(), "arr.refresh", strconv.FormatInt(id, 10), refreshPayload{id}); err != nil {
+				if err = s.jobs.Add(r.Context(), "arr.refresh", strconv.FormatInt(id, 10), refreshPayload{id, true}); err != nil {
 					break
 				}
 			}
@@ -871,7 +862,7 @@ func (c compat) activity(add adder) {
 				}
 			}
 		}
-		res, err := s.Search(r.Context(), t, units, true)
+		res, err := s.Search(r.Context(), t, units, true, false)
 		if err != nil {
 			return nil, unavailable(r.Context(), err)
 		}
