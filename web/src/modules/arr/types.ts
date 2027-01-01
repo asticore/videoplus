@@ -1,9 +1,10 @@
 // Types mirror internal/arr. The full reference is at /api/openapi.json.
+import { bytes } from '../../lib/format'
 
 export type Quality = { name: string; source: string; resolution: number; minMb: number; maxMb: number }
 export type Kind = { id: string; name: string; one: string; unit: string; single: boolean; qualities: Quality[] }
 export type Target = { id: number; name: string; kind: string; roots: string[] }
-export type ClientKind = { id: string; name: string; protocol: 'torrent' | 'usenet'; url: string; auth: 'user' | 'password' | 'key' | 'none' }
+export type ClientKind = { id: string; name: string; protocol: 'torrent' | 'usenet'; url: string; auth: 'user' | 'password' | 'key' | 'folder' | 'none' }
 export type Overview = {
   kinds: Kind[]; targets: Target[]; clients: ClientKind[]; events: string[]; tags: string[]
   health: { text: string; link: string }[]; ready: boolean; queue: number
@@ -39,6 +40,41 @@ export type Grab = {
   label: string; kind: string; client: string
 }
 export type QueueView = { downloads: Grab[]; waiting: { id: number; titleId: number; label: string; release: Pick; until: number }[] }
+
+// Downloads (Queue.svelte, Transfer.svelte and AddDownload.svelte)
+export type Speed = { down: number; up: number }
+export type Transfer = {
+  id: string; name: string; state: string; size: number; left: number; speed: number; eta: number; path: string; message: string; ratio: number
+  up: number; seeds: number; peers: number; place: number; addedAt: number; clientId: number; label: string; grab: Grab | null
+}
+export type Program = {
+  id: number; name: string; kind: string; protocol: string; can: string[]; error: string
+  status: { down: number; up: number; limit: Speed; free: number }
+}
+export type DownloadsView = { programs: Program[]; downloads: Transfer[]; waiting: QueueView['waiting'] }
+export type TransferOptions = Speed & { ratio: number; hours: number; sequential: boolean }
+export type TransferDetail = {
+  files: { index: number; name: string; size: number; done: number; priority: number }[]
+  peers: { address: string; client: string; done: number; down: number; up: number }[]
+  trackers: { host: string; message: string }[]; options: TransferOptions
+}
+export type DownloadSettings = { watch: string; to: string; library: number; refuse: string; minAge: number }
+export type EngineOptions = {
+  limit: Speed; scheduled: boolean; other: Speed; from: number; to: number; days: number[]; active: number; ratio: number; hours: number
+  connections: number; endsFirst: boolean; port: number; dht: boolean; pex: boolean; forward: boolean; encryption: string
+}
+
+// Searching for anything (Search.svelte) and the sources (Sources.svelte)
+export type Hit = {
+  key: string; title: string; indexerId: number; indexer: string; protocol: string; infoUrl: string; size: number; published: number; categories: number[]
+  seeders: number | null; peers: number | null; grabs: number; freeleech: boolean
+  kind: string; quality: string; titleId: number; label: string; score: number; problems: string[]
+}
+export type Hits = { releases: Hit[]; problems: { indexer: string; error: string }[] }
+export type Coverage = { kind: string; name: string; libraries: number; sources: string[] }
+export type Offered = { id: string; name: string; protocol: string; kinds: string[]; added: boolean }
+export type Asked = { at: number; action: string; ok: boolean; millis: number; results: number }
+
 export type Found = { path: string; name: string; size: number; units: number[]; quality: string; problem: string }
 export type ImportView = { files: Found[]; error: string; units: Unit[] }
 
@@ -49,13 +85,14 @@ export type Recycled = { id: number; rel: string; size: number; title: string; r
 export type Indexer = {
   id: number; name: string; protocol: 'torrent' | 'usenet'; url: string; apiKey: string; categories: number[]; priority: number; enabled: boolean
   rss: boolean; search: boolean; proxy: string; queryLimit: number; grabLimit: number; minSeeders: number; seedRatio: number; seedHours: number; tags: string[]
+  kind: '' | 'feed' | 'archive'; cookie: string; extra: string; kinds: string[]; freeleech: boolean; clientId: number; packRatio: number; packHours: number
 }
 export type Stats = {
   indexerId: number; name: string; searches: number; grabs: number; errors: number; millis: number; until: number; error: string; imported: number; failed: number
 }
 export type Client = {
   id: number; name: string; kind: string; protocol: string; url: string; username: string; password: string; apiKey: string; category: string; folder: string
-  priority: number; enabled: boolean; removeDone: boolean; removeBad: boolean; paths: { from: string; to: string }[]; tags: string[]
+  priority: number; enabled: boolean; removeDone: boolean; removeBad: boolean; paths: { from: string; to: string }[]; tags: string[]; paused: boolean; watch: string
 }
 export type Step = { name: string; qualities: string[]; allowed: boolean }
 export type Profile = {
@@ -144,3 +181,12 @@ export type WatchedPlan = { id: string; people: TheirPerson[]; videos: number; m
 export type PersonMap = { from: string; to: number; name: string; password: string }
 export type WatchedRun = { id: string; people: PersonMap[]; history: boolean; ratings: boolean; collections: boolean }
 export type GuideProfile = { id: string; kind: string; name: string; about: string; profileId: number }
+
+export const speed = (n: number) => `${bytes(n)}/s`
+/** The downloads page lets a person choose where something goes: a library folder, or nowhere. */
+export function places(targets: Target[]): { id: string; name: string; kind: string; library: number; root: string }[] {
+  return [
+    ...targets.flatMap((t) => t.roots.map((root) => ({ id: `${t.id} ${root}`, name: t.roots.length > 1 ? `${t.name} (${root})` : t.name, kind: t.kind, library: t.id, root }))),
+    { id: 'other', name: 'No library. It stays in the download folder', kind: 'other', library: 0, root: '' },
+  ]
+}

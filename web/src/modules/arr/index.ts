@@ -8,6 +8,7 @@ export default {
     { path: '/arr', load: () => import('./Titles.svelte') },
     { path: '/arr/add', load: () => import('./Add.svelte') },
     { path: '/arr/title/:id', load: () => import('./Title.svelte') },
+    { path: '/arr/search', load: () => import('./Search.svelte') },
     { path: '/arr/queue', load: () => import('./Queue.svelte') },
     { path: '/arr/calendar', load: () => import('./Calendar.svelte') },
     { path: '/arr/wanted', load: () => import('./Wanted.svelte') },
