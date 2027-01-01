@@ -110,7 +110,9 @@ func makePlan(r Rule, p media.Probe, size int64, rel string) plan {
 	must := false
 	if o.Codec != "copy" {
 		overLimit := limit > 0 && rate-audioRate > limit*1.1
-		must = smaller || pl.sdr || overLimit || o.Codec == "h264" && (v.Codec != "h264" || v.BitDepth > 8)
+		// Most devices only play H.264 in 8 bit with halved colour detail.
+		rare := v.BitDepth > 8 || strings.Contains(v.Profile, "4:2:2") || strings.Contains(v.Profile, "4:4:4")
+		must = smaller || pl.sdr || overLimit || o.Codec == "h264" && (v.Codec != "h264" || rare)
 		pl.video = must || newer[v.Codec] < newer[o.Codec]
 	}
 	est := rate - audioRate
@@ -257,6 +259,12 @@ func (pl plan) interlaced() bool {
 	return c == "mpeg2video" || c == "vc1" || pl.probe.Container == "mpegts"
 }
 
+// indexed is true for the newer file types, which hold exact frame times.
+func (pl plan) indexed() bool {
+	c := pl.probe.Container
+	return c == "mkv" || c == "mp4" || c == "webm"
+}
+
 // filters gives the picture its final size, shape and colour.
 func (pl plan) filters(pixels string) string {
 	var f []string
@@ -356,6 +364,12 @@ func (pl plan) picture(w WorkerSettings) []string {
 		filters += ",hwupload"
 	}
 	a = append(a, "-vf", filters, "-c:v", enc)
+	if pl.ext == ".mp4" && pl.indexed() {
+		// MP4 would otherwise repeat frames to even out a varying frame rate,
+		// and the comparison with the original would then fail. Older types
+		// keep the default, or their first picture would move by a frame.
+		a = append(a, "-fps_mode:v", "vfr")
+	}
 	limit := 0
 	if o.MaxGBPerHour > 0 {
 		sound := 0

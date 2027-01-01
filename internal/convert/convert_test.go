@@ -513,3 +513,34 @@ func TestReplacingAsksFirst(t *testing.T) {
 		t.Fatalf("task = %+v", task)
 	}
 }
+
+// Phone and web videos vary their frame rate, and some H.264 keeps full colour
+// detail that most devices cannot play.
+func TestPlaysEverywhereOddSources(t *testing.T) {
+	a := start(t)
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"-vf", "select='lt(n,100)+not(mod(n,3))',format=yuv420p", "-fps_mode", "vfr", "-c:v", "libvpx", "-b:v", "4M", "Web (2010).webm"},
+		{"-vf", "format=yuv444p", "-c:v", "libx264", "-preset", "ultrafast", "Full (2011).mkv"},
+	} {
+		args[len(args)-1] = filepath.Join(dir, args[len(args)-1])
+		all := append([]string{"-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=12"}, args...)
+		if out, err := exec.Command("ffmpeg", all...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	l := a.movies(dir, 2)
+	a.rule(l.ID, "plays-everywhere", nil)
+	a.do("POST", fmt.Sprintf("/api/convert/libraries/%d/start", l.ID), nil, 200, nil)
+	for _, task := range a.finished(2) {
+		if task.Status != "done" {
+			t.Errorf("task = %+v", task)
+		}
+	}
+	for _, name := range []string{"Web (2010).mp4", "Full (2011).mp4"} {
+		got, err := exec.Command("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=codec_name,pix_fmt", "-of", "csv=p=0", filepath.Join(dir, name)).Output()
+		if err != nil || strings.TrimSpace(string(got)) != "h264,yuv420p" {
+			t.Errorf("%s: %v %s", name, err, got)
+		}
+	}
+}
