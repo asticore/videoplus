@@ -198,8 +198,9 @@ type Results struct {
 }
 
 // Search looks for releases for some units of a title, or all of them, and
-// judges every one. manual is for a person who will choose.
-func (s *Service) Search(ctx context.Context, t Title, ids []int64, manual bool) (Results, error) {
+// judges every one. manual is for a person who will choose, and asked for units
+// a person named, which are looked for even when they are not followed.
+func (s *Service) Search(ctx context.Context, t Title, ids []int64, manual, asked bool) (Results, error) {
 	e, err := s.env(ctx)
 	if err != nil {
 		return Results{}, err
@@ -208,7 +209,7 @@ func (s *Service) Search(ctx context.Context, t Title, ids []int64, manual bool)
 	if err != nil {
 		return Results{}, err
 	}
-	r.manual = manual
+	r.manual, r.asked = manual, asked
 	want := pickUnits(r.units, ids)
 	if !manual {
 		want = slices.DeleteFunc(slices.Clone(want), func(u Unit) bool { return !r.wants(u) })
@@ -256,18 +257,18 @@ func (s *Service) Search(ctx context.Context, t Title, ids []int64, manual bool)
 
 // wants reports whether a unit should be looked for without being asked.
 func (r *round) wants(u Unit) bool {
-	if !r.title.Monitored || !u.Monitored {
+	if !r.asked && (!r.title.Monitored || !u.Monitored) {
 		return false
 	}
-	if !r.BeforeOut && (u.Released == "" || u.Released > r.now.Format(time.DateOnly)) {
+	if !r.BeforeOut && !r.asked && (u.Released == "" || u.Released > r.now.Format(time.DateOnly)) {
 		return false
 	}
 	return u.File == nil || !r.profile.done(*u.File)
 }
 
 // searchAndGrab is the automatic search. It returns how many it took.
-func (s *Service) searchAndGrab(ctx context.Context, t Title, ids []int64) (int, error) {
-	res, err := s.Search(ctx, t, ids, false)
+func (s *Service) searchAndGrab(ctx context.Context, t Title, ids []int64, asked bool) (int, error) {
+	res, err := s.Search(ctx, t, ids, false, asked)
 	if err != nil {
 		return 0, err
 	}

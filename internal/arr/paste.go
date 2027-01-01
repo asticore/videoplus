@@ -79,7 +79,7 @@ func (s *Service) handlePaste(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Service) paste(ctx context.Context, u auth.User, in PasteInput) error {
 	p := pasted{Pick: Pick{Indexer: "Added by hand"}, paused: in.Paused}
-	if err := s.aim(ctx, u, &p, in.Category, in.Library, in.Root); err != nil {
+	if err := s.direct(ctx, u, &p, in.Category, in.Library, in.Root); err != nil {
 		return err
 	}
 	var err error
@@ -101,8 +101,8 @@ type pasted struct {
 	private bool
 }
 
-// aim chooses the library a download goes to.
-func (s *Service) aim(ctx context.Context, u auth.User, p *pasted, kind string, lib int64, root string) error {
+// direct chooses the library a download goes to.
+func (s *Service) direct(ctx context.Context, u auth.User, p *pasted, kind string, lib int64, root string) error {
 	p.To = kind
 	if kind == "other" {
 		return nil

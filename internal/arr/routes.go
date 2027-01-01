@@ -163,7 +163,11 @@ type TitleEdit struct {
 	ProfileID *int64    `json:"profileId"`
 	Series    *string   `json:"series"`
 	Tags      *[]string `json:"tags"`
-	Path      *string   `json:"path"` // only for one title. Files are not moved
+	AddTags   []string  `json:"addTags"`
+	DropTags  []string  `json:"dropTags"`
+	Flat      *bool     `json:"flat"`
+	Available *string   `json:"available"` // "", cinema or announced
+	Path      *string   `json:"path"`      // only for one title. Files are not moved
 }
 
 // UnitEdit follows or stops following units.
@@ -175,6 +179,7 @@ type UnitEdit struct {
 // SearchInput starts an automatic search. No units means all wanted ones.
 type SearchInput struct {
 	Units []int64 `json:"units"`
+	Asked bool    `json:"asked"` // also look for the ones that are not followed
 }
 
 // GrabInput takes a release from the last manual search.
@@ -219,7 +224,9 @@ type Preview struct {
 	File   string `json:"file"`
 	Daily  string `json:"daily"`
 	Anime  string `json:"anime"`
-	Error  string `json:"error"`
+	// Several is a file with more than one episode.
+	Several string `json:"several"`
+	Error   string `json:"error"`
 }
 
 // PreviewInput is a set of patterns to try.
@@ -346,7 +353,7 @@ func (s *Service) routes() []httpx.Route {
 		{Method: "POST", Path: "/api/arr/notifiers/test", Access: httpx.Admin, Summary: "Send a test notification", Req: Notifier{}, Resp: Tested{}, Handle: s.handleTestNotifier},
 
 		{Method: "GET", Path: "/api/arr/lookup", Access: httpx.Admin, Summary: "Find titles to add. Query: kind, term", Resp: []Lookup{}, Handle: s.handleLookup},
-		{Method: "GET", Path: "/api/arr/titles", Access: httpx.Admin, Summary: "Followed titles. Query: kind", Resp: []Title{}, Handle: s.handleTitles},
+		{Method: "GET", Path: "/api/arr/titles", Access: httpx.Admin, Summary: "Followed titles. Query: kind", Resp: []TitleRow{}, Handle: s.handleTitles},
 		{Method: "POST", Path: "/api/arr/titles", Access: httpx.Admin, Summary: "Follow a title", Req: NewTitle{}, Resp: Title{}, Handle: s.handleAdd},
 		{Method: "PUT", Path: "/api/arr/titles", Access: httpx.Admin, Summary: "Change several titles", Req: TitleEdit{}, Handle: s.handleEdit},
 		{Method: "GET", Path: "/api/arr/titles/{id}", Access: httpx.Admin, Summary: "One title with its episodes and files", Resp: TitleDetail{}, Handle: title(s.handleTitle)},
@@ -370,7 +377,11 @@ func (s *Service) routes() []httpx.Route {
 			if err := httpx.Body(w, r, &in); err != nil {
 				return err
 			}
-			if err := s.QueueSearch(r.Context(), t.ID, in.Units); err != nil {
+			queue := s.QueueSearch
+			if in.Asked {
+				queue = s.queueAsked
+			}
+			if err := queue(r.Context(), t.ID, in.Units); err != nil {
 				return err
 			}
 			return httpx.NoContent(w)
@@ -402,7 +413,7 @@ func (s *Service) routes() []httpx.Route {
 			return httpx.NoContent(w)
 		}},
 		{Method: "GET", Path: "/api/arr/calendar", Access: httpx.Admin, Summary: "What comes out between ?from= and ?to= (YYYY-MM-DD)", Resp: []UnitRow{}, Handle: s.handleCalendar},
-		{Method: "GET", Path: "/api/arr/wanted", Access: httpx.Admin, Summary: "What is missing, or with ?upgrade=1 below the profile's goal", Resp: []UnitRow{}, Handle: s.handleWanted},
+		{Method: "GET", Path: "/api/arr/wanted", Access: httpx.Admin, Summary: "What is missing, or with ?upgrade=1 below the profile's goal. ?paused=1 is for what is not followed", Resp: []UnitRow{}, Handle: s.handleWanted},
 		{Method: "POST", Path: "/api/arr/wanted/search", Access: httpx.Admin, Summary: "Search for everything that is missing", Handle: s.handleSearchWanted},
 		{Method: "POST", Path: "/api/arr/rss", Access: httpx.Admin, Summary: "Check for new releases now", Handle: func(w http.ResponseWriter, r *http.Request) error {
 			if err := s.rss(r.Context()); err != nil {
@@ -431,7 +442,7 @@ func (s *Service) routes() []httpx.Route {
 			return httpx.NoContent(w)
 		}},
 	}
-	return slices.Concat(out, s.downloadRoutes(), s.finderRoutes(), s.sourceRoutes(), s.sortRoutes(), s.listRoutes(), s.requestRoutes(), s.cleanupRoutes(), s.guideRoutes(), s.subtitleRoutes(), s.moveRoutes(), s.watchedRoutes(), s.compatRoutes(),
+	return slices.Concat(out, s.manageRoutes(), s.downloadRoutes(), s.finderRoutes(), s.sourceRoutes(), s.sortRoutes(), s.listRoutes(), s.requestRoutes(), s.cleanupRoutes(), s.guideRoutes(), s.subtitleRoutes(), s.moveRoutes(), s.watchedRoutes(), s.compatRoutes(),
 		crud(s, indexers, "indexers", "a source", "sources"),
 		crud(s, clients, "clients", "a download program", "download programs"),
 		crud(s, profiles, "profiles", "a quality profile", "quality profiles"),
@@ -631,15 +642,16 @@ func (s *Service) handlePreview(w http.ResponseWriter, r *http.Request) error {
 	t, units, f := sample(k)
 	ext := k.Extensions[0]
 	n := in.Naming
-	p := Preview{Folder: n.folder(k, t), File: render(k, n.File, t, units[:1], f) + ext}
+	p := Preview{Folder: n.folder(k, t), File: n.render(k, n.File, t, units[:1], f) + ext}
 	if !k.Single {
-		p.Season = render(k, n.Season, t, units, f)
+		p.Season = n.render(k, n.Season, t, units, f)
+		p.Several = n.render(k, n.File, t, units, f) + ext
 	}
 	if n.Daily != "" {
-		p.Daily = render(k, n.Daily, t, units[:1], f) + ext
+		p.Daily = n.render(k, n.Daily, t, units[:1], f) + ext
 	}
 	if n.Anime != "" {
-		p.Anime = render(k, n.Anime, t, units[:1], f) + ext
+		p.Anime = n.render(k, n.Anime, t, units[:1], f) + ext
 	}
 	if err := n.check(k); err != nil {
 		p.Error = sentence(err)
@@ -832,7 +844,11 @@ func (s *Service) handleTitles(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.JSON(w, l)
+	out, err := s.titleRows(r.Context(), l)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, out)
 }
 
 func (s *Service) handleAdd(w http.ResponseWriter, r *http.Request) error {
@@ -889,12 +905,23 @@ func (s *Service) handleEdit(w http.ResponseWriter, r *http.Request) error {
 			}
 			t.Series = *in.Series
 		}
+		if in.Flat != nil {
+			t.Flat = *in.Flat
+		}
+		if in.Available != nil {
+			if !slices.Contains(availability, *in.Available) {
+				return httpx.BadRequest("Choose released, in cinemas or announced.")
+			}
+			t.Available = *in.Available
+		}
+		tags := slices.Concat(t.Tags, in.AddTags)
 		if in.Tags != nil {
-			t.Tags = []string{}
-			for _, x := range *in.Tags {
-				if x = strings.ToLower(strings.TrimSpace(x)); x != "" && !slices.Contains(t.Tags, x) {
-					t.Tags = append(t.Tags, x)
-				}
+			tags = *in.Tags
+		}
+		t.Tags = []string{}
+		for _, x := range tags {
+			if x = strings.ToLower(strings.TrimSpace(x)); x != "" && !slices.Contains(t.Tags, x) && !slices.Contains(in.DropTags, x) {
+				t.Tags = append(t.Tags, x)
 			}
 		}
 		if in.Path != nil {
@@ -908,6 +935,11 @@ func (s *Service) handleEdit(w http.ResponseWriter, r *http.Request) error {
 		for i := range titles {
 			if err := s.saveTitle(r.Context(), tx, &titles[i]); err != nil {
 				return err
+			}
+			if in.Available != nil {
+				if err := s.redate(r.Context(), tx, titles[i]); err != nil {
+					return err
+				}
 			}
 			if k, _ := kindOf(titles[i].Kind); k.Single && in.Monitored != nil && *in.Monitored {
 				if _, err := tx.ExecContext(r.Context(), `UPDATE arr_units SET monitored = 1 WHERE title_id = ?`, titles[i].ID); err != nil {
@@ -948,7 +980,7 @@ func (s *Service) handleReleases(w http.ResponseWriter, r *http.Request, t Title
 	if err != nil {
 		return err
 	}
-	res, err := s.Search(r.Context(), t, units, true)
+	res, err := s.Search(r.Context(), t, units, true, false)
 	if err != nil {
 		return err
 	}
@@ -1350,15 +1382,18 @@ func (s *Service) calendar(ctx context.Context, u auth.User, from, to string) ([
 
 func (s *Service) handleWanted(w http.ResponseWriter, r *http.Request) error {
 	ctx, u := r.Context(), auth.From(r.Context())
-	const follow = `t.monitored = 1 AND u.monitored = 1 AND u.released <> '' AND u.released <= date('now') `
+	follow := `t.monitored = 1 AND u.monitored = 1 AND u.released <> '' AND u.released <= date('now') `
+	if r.URL.Query().Get("paused") == "1" { // what is not followed, in place of what is
+		follow = `(t.monitored = 0 OR u.monitored = 0) AND (u.season > 0 OR u.number = 0) AND u.released <> '' AND u.released <= date('now') `
+	}
 	if r.URL.Query().Get("upgrade") != "1" {
-		out, err := s.unitRows(ctx, u, follow+`AND u.file_id IS NULL ORDER BY u.released DESC, t.sort_title LIMIT 500`)
+		out, err := s.unitRows(ctx, u, follow+`AND u.file_id IS NULL ORDER BY u.released DESC, t.sort_title LIMIT 5000`)
 		if err != nil {
 			return err
 		}
 		return httpx.JSON(w, out)
 	}
-	rows, err := s.unitRows(ctx, u, follow+`AND u.file_id IS NOT NULL ORDER BY u.released DESC, t.sort_title LIMIT 3000`)
+	rows, err := s.unitRows(ctx, u, follow+`AND u.file_id IS NOT NULL ORDER BY u.released DESC, t.sort_title LIMIT 20000`)
 	if err != nil {
 		return err
 	}
@@ -1366,7 +1401,7 @@ func (s *Service) handleWanted(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	titles, err := s.titles(ctx, u, `t.monitored = 1`)
+	titles, err := s.titles(ctx, u, `1`)
 	if err != nil {
 		return err
 	}
@@ -1377,7 +1412,7 @@ func (s *Service) handleWanted(w http.ResponseWriter, r *http.Request) error {
 	out := []UnitRow{}
 	for _, x := range rows {
 		p := byID[x.TitleID]
-		if p.Upgrades && p.step(x.Quality) < p.step(p.Cutoff) && len(out) < 500 {
+		if p.Upgrades && p.step(x.Quality) < p.step(p.Cutoff) && len(out) < 5000 {
 			out = append(out, x)
 		}
 	}

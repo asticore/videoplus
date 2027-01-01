@@ -8,6 +8,10 @@
   let error = $state('')
   let sort = $state<'best' | 'size' | 'age' | 'seeders'>('best')
   let hide = $state(false)
+  let term = $state('')
+  let quality = $state('')
+  let source = $state('')
+  let type = $state('')
   let sent = $state<Record<string, string>>({})
 
   // The parent makes a new one of these for every search.
@@ -15,12 +19,16 @@
   get<ShownResults>(`/api/arr/titles/${title}/releases${units.length ? `?units=${units.join(',')}` : ''}`).then((r) => (results = r), (e) => (error = message(e)))
 
   const shown = $derived.by(() => {
-    const l = (results?.releases ?? []).filter((r) => !hide || r.accepted)
+    const l = (results?.releases ?? []).filter((r) => (!hide || r.accepted) && (!quality || r.release.quality.name === quality) && (!source || r.indexer === source)
+      && (type === '' || (type === 'pack' ? r.release.pack : type === 'single' ? !r.release.pack : r.protocol === type)) && term.toLowerCase().split(/\s+/).every((w) => r.title.toLowerCase().includes(w)))
     if (sort === 'size') return l.sort((a, b) => b.size - a.size)
     if (sort === 'age') return l.sort((a, b) => b.published - a.published)
     if (sort === 'seeders') return l.sort((a, b) => (b.seeders ?? -1) - (a.seeders ?? -1))
     return l
   })
+  const qualities = $derived([...new Set(results?.releases.map((r) => r.release.quality.name))])
+  const sources = $derived([...new Set(results?.releases.map((r) => r.indexer))].sort())
+  const packs = $derived(results?.releases.some((r) => r.release.pack) ?? false)
   async function take(r: Shown) {
     sent[r.key] = 'Sending…'
     error = ''
@@ -32,13 +40,17 @@
 </script>
 
 <section class="panel stack">
-  <div class="row spread"><h2>Releases for {name}</h2><button class="quiet" onclick={close}>Close</button></div>
+  <div class="row spread"><h2>Releases for {name}{results ? ` (${shown.length === results.releases.length ? shown.length : `${shown.length} of ${results.releases.length}`})` : ''}</h2><button class="quiet" onclick={close}>Close</button></div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if results}
     {#each results.problems as p (p.indexer)}<p class="error">{p.indexer}: {p.error}</p>{/each}
     {#if results.releases.length}
       <div class="row">
         <select class="fit" aria-label="Order" bind:value={sort}><option value="best">Best first</option><option value="size">Largest first</option><option value="age">Newest first</option><option value="seeders">Most seeders first</option></select>
+        {#if qualities.length > 1}<select class="fit" aria-label="Quality" bind:value={quality}><option value="">All qualities</option>{#each qualities as q (q)}<option>{q}</option>{/each}</select>{/if}
+        {#if sources.length > 1}<select class="fit" aria-label="Source" bind:value={source}><option value="">All sources</option>{#each sources as x (x)}<option>{x}</option>{/each}</select>{/if}
+        <select class="fit" aria-label="Type" bind:value={type}><option value="">Torrents and Usenet</option><option value="torrent">Torrents</option><option value="usenet">Usenet</option>{#if packs}<option value="pack">Whole seasons</option><option value="single">Single episodes</option>{/if}</select>
+        <input class="term" type="search" placeholder="Words in the name" aria-label="Words in the name" bind:value={term} />
         <label class="check"><input type="checkbox" bind:checked={hide} />Hide what would be refused</label>
       </div>
     {/if}
@@ -54,7 +66,7 @@
           {#if sent[r.key]}<span class="muted" role="status">{sent[r.key]}</span>
           {:else}<button class={{ primary: r.accepted }} onclick={() => take(r)}>{r.accepted ? 'Download' : 'Download anyway'}</button>{/if}
         </li>
-      {:else}<li><p class="muted">{results.releases.length ? 'All of them would be refused.' : 'Your sources have nothing for this now. If you follow it, new releases are picked up as they appear.'}</p></li>{/each}
+      {:else}<li><p class="muted">{results.releases.length ? hide && !results.releases.some((x) => x.accepted) ? 'All of them would be refused.' : 'None of them match your filters.' : 'Your sources have nothing for this now. If you follow it, new releases are picked up as they appear.'}</p></li>{/each}
     </ul>
   {:else if !error}<p class="muted" role="status">Asking your sources…</p>{/if}
 </section>
@@ -64,6 +76,7 @@
   .good { color: var(--good); }
   .warn { color: var(--accent); }
   .fit { width: auto; }
+  .term { flex: 1; min-width: 160px; }
   .link { text-decoration: underline; text-underline-offset: 3px; }
   @media (max-width: 640px) { li { flex-wrap: wrap; } .grow { flex-basis: 100%; } }
 </style>

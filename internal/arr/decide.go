@@ -26,6 +26,7 @@ type round struct {
 	queue    []Grab
 	blocked  map[string]string // hash to reason
 	manual   bool              // a person is looking, so what is not monitored counts too
+	asked    bool              // a person named the units to look for
 	now      time.Time
 }
 
@@ -247,11 +248,11 @@ func (r *round) judgeUnits(c *Candidate, units []Unit, no, later func(string, ..
 	rel := c.Release
 	skipped, reasons := 0, []string{}
 	for _, u := range units {
-		if !r.manual && (!u.Monitored || !r.title.Monitored) {
+		if !r.manual && !r.asked && (!u.Monitored || !r.title.Monitored) {
 			skipped++
 			continue
 		}
-		if !r.BeforeOut && !r.manual && (u.Released == "" || u.Released > today) {
+		if !r.BeforeOut && !r.manual && !r.asked && (u.Released == "" || u.Released > today) {
 			later("%s is not out yet", r.title.Label([]Unit{u}))
 			return
 		}

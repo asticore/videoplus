@@ -219,7 +219,7 @@ func (s *Service) fetchFound(ctx context.Context, res indexer.Result, in FindGra
 		return missing(err, "source")
 	}
 	p := pasted{Pick: Pick{Indexer: source.Name, IndexerID: source.ID, InfoURL: res.InfoURL, Size: res.Size, Published: res.Published, Protocol: res.Protocol}, name: res.Title, paused: in.Paused, client: source.ClientID, ratio: max(source.SeedRatio, res.MinRatio), hours: max(source.SeedHours, (res.MinSeedTime+3599)/3600)}
-	if err := s.aim(ctx, auth.From(ctx), &p, in.Kind, in.Library, in.Root); err != nil {
+	if err := s.direct(ctx, auth.From(ctx), &p, in.Kind, in.Library, in.Root); err != nil {
 		return err
 	}
 	if err := s.ask(ctx, source, "grab", func(indexer.Caps) (n int, err error) {

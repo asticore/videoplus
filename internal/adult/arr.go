@@ -12,7 +12,8 @@ import (
 	"github.com/asticore/videoplus/internal/httpx"
 )
 
-// The download engine follows studios, as Whisparr does: each scene is a unit.
+// The download engine follows studios and performers, as Whisparr does: each
+// scene is a unit.
 func init() {
 	arr.RegisterKind(arr.Kind{
 		ID: kindID, Name: "Adult", One: "studio", Unit: "scene", Private: true,
@@ -61,7 +62,23 @@ func lookup(ctx context.Context, _ *arr.Service, term string) ([]arr.Info, error
 	for _, st := range found {
 		out = append(out, info(st))
 	}
+	people, err := s.performers(ctx, term)
+	if err != nil && len(out) == 0 {
+		return nil, err
+	}
+	for _, p := range people {
+		out = append(out, person(p))
+	}
 	return out, nil
+}
+
+// person is a performer as a title. Extra tells them from a studio.
+func person(p stashPerformer) arr.Info {
+	i := arr.Info{Title: p.Name, IDs: map[string]string{"stash-performer": p.ID}, Poster: image(p.Images), Status: "continuing", Network: "Performer", Extra: map[string]string{"is": "performer"}}
+	if p.Hint != "" {
+		i.Overview = p.Hint
+	}
+	return i
 }
 
 func info(st stashStudio) arr.Info {
@@ -80,6 +97,29 @@ func fetch(ctx context.Context, _ *arr.Service, ids map[string]string) (arr.Info
 	if err != nil {
 		return arr.Info{}, nil, err
 	}
+	if id := ids["stash-performer"]; id != "" {
+		p, err := s.performer(ctx, id)
+		if err != nil {
+			return arr.Info{}, nil, err
+		}
+		if p == nil {
+			return arr.Info{}, nil, httpx.BadRequest("That performer was not found.")
+		}
+		scenes, err := s.every(ctx, "performers", p.ID)
+		if err != nil {
+			return arr.Info{}, nil, err
+		}
+		i := person(*p)
+		for _, x := range scenes { // releases are named after the studio
+			if x.Studio != nil && !slices.Contains(i.Aliases, x.Studio.Name) {
+				i.Aliases = append(i.Aliases, x.Studio.Name)
+				if joined := strings.ReplaceAll(x.Studio.Name, " ", ""); joined != x.Studio.Name {
+					i.Aliases = append(i.Aliases, joined)
+				}
+			}
+		}
+		return i, units(scenes), nil
+	}
 	st, err := s.studio(ctx, "id", ids["stash"])
 	if err != nil {
 		return arr.Info{}, nil, err
@@ -87,18 +127,27 @@ func fetch(ctx context.Context, _ *arr.Service, ids map[string]string) (arr.Info
 	if st == nil {
 		return arr.Info{}, nil, httpx.BadRequest("That studio was not found.")
 	}
-	var scenes []stashScene
+	scenes, err := s.every(ctx, "studios", st.ID)
+	if err != nil {
+		return arr.Info{}, nil, err
+	}
+	return info(*st), units(scenes), nil
+}
+
+// every lists the scenes of a studio or performer.
+func (s *service) every(ctx context.Context, by, id string) ([]stashScene, error) {
+	var out []stashScene
 	for page := 1; page <= pages; page++ {
-		got, err := s.scenes(ctx, st.ID, "", page)
+		got, err := s.scenes(ctx, by, id, "", page)
 		if err != nil {
-			return arr.Info{}, nil, err
+			return nil, err
 		}
-		scenes = append(scenes, got...)
+		out = append(out, got...)
 		if len(got) < 100 {
 			break
 		}
 	}
-	return info(*st), units(scenes), nil
+	return out, nil
 }
 
 // units numbers scenes by date: the season is the year, and the number is month,
@@ -113,9 +162,13 @@ func units(scenes []stashScene) []arr.Unit {
 		}
 		year, _ := strconv.Atoi(x.Date[:4])
 		day, _ := strconv.Atoi(x.Date[5:7] + x.Date[8:])
+		studio := ""
+		if x.Studio != nil {
+			studio = x.Studio.Name
+		}
 		out = append(out, arr.Unit{
 			Season: year, Number: day*100 + seen[x.Date], Title: x.Title, Released: x.Date, Overview: x.Details, Runtime: x.Duration / 60,
-			Extra: map[string]string{"stash": x.ID, "performers": strings.Join(x.performers(), ", ")},
+			Extra: map[string]string{"stash": x.ID, "performers": strings.Join(x.performers(), ", "), "studio": studio},
 		})
 		seen[x.Date]++
 	}
@@ -126,25 +179,29 @@ func queries(t arr.Title, units []arr.Unit) []indexer.Query {
 	var out []indexer.Query
 	seen := map[string]bool{}
 	for _, u := range units[max(0, len(units)-20):] {
-		if len(u.Released) != 10 || seen[u.Released] {
+		studio := t.Title
+		if t.Extra["is"] == "performer" {
+			studio = u.Extra["studio"]
+		}
+		if len(u.Released) != 10 || seen[studio+u.Released] {
 			continue
 		}
-		seen[u.Released] = true
+		seen[studio+u.Released] = true
 		date := u.Released[2:4] + " " + u.Released[5:7] + " " + u.Released[8:]
-		out = append(out, indexer.Query{Kind: "search", Term: t.Title + " " + date})
+		out = append(out, indexer.Query{Kind: "search", Term: strings.TrimSpace(studio + " " + date)})
 	}
 	return out
 }
 
 // match finds the scene a release holds by its date, and by title or performer
 // when the studio released more than one that day.
-func match(_ arr.Title, units []arr.Unit, r release.Release) ([]arr.Unit, string) {
+func match(t arr.Title, units []arr.Unit, r release.Release) ([]arr.Unit, string) {
 	if r.Date == "" {
 		return nil, "It has no date"
 	}
 	var day []arr.Unit
 	for _, u := range units {
-		if u.Released == r.Date {
+		if u.Released == r.Date && (t.Extra["is"] != "performer" || key(u.Extra["studio"]) == key(r.Title)) {
 			day = append(day, u)
 		}
 	}
