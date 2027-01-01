@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +55,7 @@ const (
 func (s *service) statsRoutes() []httpx.Route {
 	return []httpx.Route{
 		{Method: "GET", Path: "/api/watching/stats", Access: httpx.Admin, Summary: "Who is watching, history and data sent. Query: days (default 30)", Resp: Stats{}, Handle: s.handleStats},
-		{Method: "GET", Path: "/api/watching/history", Access: httpx.User, Summary: "What you have watched", Resp: []Play{}, Handle: s.handleHistory},
+		{Method: "GET", Path: "/api/watching/history", Access: httpx.User, Summary: "What you have watched. Admins may add user (an id, or all)", Resp: []Play{}, Handle: s.handleHistory},
 	}
 }
 
@@ -92,7 +93,7 @@ func (s *service) plays(ctx context.Context, viewer auth.User, since int64, only
 		return nil, err
 	}
 	rows.Close()
-	items, err := s.Library.Mixed(ctx, viewer, list)
+	items, err := s.Library.Remembered(ctx, viewer, list)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +115,18 @@ func (s *service) plays(ctx context.Context, viewer auth.User, since int64, only
 
 func (s *service) handleHistory(w http.ResponseWriter, r *http.Request) error {
 	u := auth.From(r.Context())
-	out, err := s.plays(r.Context(), u, 0, u.ID)
+	only := u.ID
+	if v := r.URL.Query().Get("user"); v != "" {
+		if u.Role != "admin" {
+			return httpx.Forbidden("Only an admin can see what other people watched.")
+		}
+		if v == "all" {
+			only = 0
+		} else if only, _ = strconv.ParseInt(v, 10, 64); only <= 0 {
+			return httpx.BadRequest("That person is not known.")
+		}
+	}
+	out, err := s.plays(r.Context(), u, 0, only)
 	if err != nil {
 		return err
 	}

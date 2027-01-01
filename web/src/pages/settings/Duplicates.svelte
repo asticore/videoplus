@@ -1,11 +1,11 @@
 <script lang="ts">
   import { api, get, message } from '../../lib/api'
-  import { bytes, when } from '../../lib/format'
+  import { bytes } from '../../lib/format'
+  import Bin, { type Removed } from './Bin.svelte'
 
   type Copy = { fileId: number; itemId: number; title: string; library: string; path: string; size: number; height: number; codec: string }
   type Group = { reason: 'identical' | 'versions' | 'titles'; title: string; copies: Copy[] }
-  type Removed = { fileId: number; title: string; path: string; size: number; at: number }
-
+  
   const why = { identical: 'Exactly the same file', versions: 'Several files for one title', titles: 'Listed twice' }
   let groups = $state<Group[] | null>(null)
   let removed = $state<Removed[]>([])
@@ -78,27 +78,7 @@
   {/each}
 {/if}
 
-{#if removed.length}
-  <section class="panel stack">
-    <h2>Removed copies</h2>
-    <ul class="list">
-      {#each removed as r (r.fileId)}
-        <li>
-          <span class="break">{r.path}<br /><small class="muted">{r.title} · {bytes(r.size)} · {when(r.at)}</small></span>
-          {#if asking === `gone${r.fileId}`}
-            <span class="row">Delete for good? This cannot be undone.
-              <button class="danger" disabled={busy} onclick={() => run(() => api('DELETE', `/api/duplicates/removed/${r.fileId}`))}>Delete</button>
-              <button class="quiet" onclick={() => (asking = '')}>Cancel</button></span>
-          {:else}
-            <span class="row">
-              <button disabled={busy} onclick={() => run(() => api('POST', `/api/duplicates/removed/${r.fileId}/restore`))}>Put back</button>
-              <button class="quiet danger" disabled={busy} onclick={() => (asking = `gone${r.fileId}`)}>Delete for good</button></span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  </section>
-{/if}
+<Bin {removed} {busy} {run} />
 
 <style>
   a { text-decoration: underline; text-underline-offset: 3px; }

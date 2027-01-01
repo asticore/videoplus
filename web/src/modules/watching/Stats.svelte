@@ -44,6 +44,7 @@
   {@render totals('Most watched', stats.titles)}
   <p class="muted">Data sizes are estimates, worked out from each file’s size and the time watched.</p>
   <h2>Recent</h2>
+  <p><a href="/watching/history">See all view history</a></p>
   <ul class="list">
     {#each stats.recent as p (p.user + p.itemId + '-' + p.startedAt)}<li><span class="break">{p.user} · {p.title}</span><span class="muted">{when(p.updatedAt)} · {duration(p.watchedMs)}</span></li>{/each}
   </ul>
