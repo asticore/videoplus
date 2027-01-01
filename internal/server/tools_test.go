@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asticore/videoplus/internal/library"
 	"github.com/asticore/videoplus/internal/watching"
@@ -217,8 +218,15 @@ func TestNamesOfOtherKinds(t *testing.T) {
 		var ids library.IDs
 		list := "/api/items?only=ids&library="
 		a.do("GET", list+fmt.Sprint(l.ID), token, nil, 200, &ids)
+		// A book's author is read by a job after the scan, so give it time.
 		var n library.Names
-		a.do("POST", "/api/files/names", token, library.NamesInput{IDs: ids.IDs}, 200, &n)
+		for range 2400 {
+			a.do("POST", "/api/files/names", token, library.NamesInput{IDs: ids.IDs}, 200, &n)
+			if len(n.Files) == 1 && strings.HasPrefix(n.Files[0].To, c.want) {
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
 		if len(n.Files) != 1 || !strings.HasPrefix(n.Files[0].To, c.want) {
 			t.Errorf("%s: %+v, want %s", c.kind, n.Files, c.want)
 		}
