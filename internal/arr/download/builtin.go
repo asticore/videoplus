@@ -15,6 +15,7 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
+	"golang.org/x/time/rate"
 )
 
 // Builtin is the kind of the torrent downloader inside Video Plus.
@@ -40,6 +41,9 @@ type Engine struct {
 	configure func(*torrent.ClientConfig)
 
 	mu     sync.Mutex
+	opts   EngineOptions
+	down   *rate.Limiter // for everything together
+	up     *rate.Limiter
 	client *torrent.Client
 	done   storage.PieceCompletion
 	items  map[string]*item // by info hash
@@ -56,19 +60,39 @@ type saved struct {
 	DoneAt   int64   `json:"doneAt"`
 	Uploaded int64   `json:"uploaded"`
 	SeedDone bool    `json:"seedDone"`
+	AddedAt  int64   `json:"addedAt"`
+	Place    int     `json:"place"` // in the queue
+	Paused   bool    `json:"paused"`
+
+	Down       int64       `json:"down"` // limits in bytes per second
+	Up         int64       `json:"up"`
+	Sequential bool        `json:"sequential"`
+	Files      map[int]int `json:"files,omitempty"` // priorities by index
+	Trackers   []string    `json:"trackers,omitempty"`
 }
 
 type item struct {
 	saved
 	t    *torrent.Torrent
 	sent int64 // uploaded before this run
-	read int64 // for the speed
-	at   time.Time
+
+	// For the speed.
+	read, wrote    int64
+	at             time.Time
+	fast, fastSent int64
+
+	// What the torrent client was last told.
+	conns        int
+	held, shares bool
+	waiting      bool // for its turn
+	down, up     *rate.Limiter
 }
 
 // NewEngine keeps its list in state and saves downloads under folder.
 func NewEngine(state, folder string, log *slog.Logger) *Engine {
-	return &Engine{state: state, folder: folder, log: log}
+	e := &Engine{state: state, folder: folder, log: log}
+	e.loadOptions()
+	return e
 }
 
 // Run takes up the downloads of last time, then watches seeding goals until ctx
@@ -94,6 +118,7 @@ func (e *Engine) Run(ctx context.Context) {
 			for hash, it := range e.items {
 				e.update(hash, it)
 			}
+			e.arrange()
 			e.mu.Unlock()
 		}
 	}
@@ -103,6 +128,11 @@ func (e *Engine) Run(ctx context.Context) {
 func (e *Engine) Close() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.close()
+}
+
+// close is Close with e.mu held.
+func (e *Engine) close() {
 	if e.client == nil {
 		return
 	}
@@ -136,12 +166,13 @@ func (e *Engine) start() error {
 		c.Seed = true
 		c.ListenPort = port
 		c.Slogger = e.log
+		e.config(c)
 		if e.configure != nil {
 			e.configure(c)
 		}
 		return torrent.NewClient(c)
 	}
-	client, err := conf(peerPort)
+	client, err := conf(e.opts.Port)
 	if err != nil {
 		client, err = conf(0) // the usual port is taken
 	}
@@ -166,6 +197,7 @@ func (e *Engine) start() error {
 			e.log.Warn("could not take up a download again", "name", s.Name, "error", err)
 		}
 	}
+	e.arrange()
 	return nil
 }
 
@@ -197,10 +229,12 @@ func (e *Engine) add(hash string, s saved, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if s.SeedDone {
-		t.DisallowDataUpload()
+	it := &item{saved: s, t: t, sent: s.Uploaded, at: time.Now(), conns: -1, shares: true, down: limiter(), up: limiter()}
+	t.SetRateLimiters(it.down, it.up)
+	if len(s.Trackers) > 0 {
+		t.AddTrackers(tiers(s.Trackers))
 	}
-	e.items[hash] = &item{saved: s, t: t, sent: s.Uploaded, at: time.Now()}
+	e.items[hash] = it
 	if keep {
 		if err := write(file, data); err != nil {
 			t.Drop()
@@ -230,7 +264,12 @@ func (e *Engine) add(hash string, s saved, data []byte) error {
 				e.log.Warn("could not save a torrent", "name", s.Name, "error", err)
 			}
 		}
-		t.DownloadAll()
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.items[hash] == it {
+			e.choose(it)
+			e.arrange()
+		}
 	}()
 	return nil
 }
@@ -254,10 +293,14 @@ func (e *Engine) save(hash string, it *item) error {
 // update notes when a torrent finished and stops sharing it when it has been
 // shared enough. e.mu is held.
 func (e *Engine) update(hash string, it *item) {
-	if it.t.Info() == nil || it.t.BytesMissing() > 0 {
+	if it.t.Info() == nil {
 		return
 	}
-	before := it.saved
+	size, left := it.wanted()
+	if left > 0 || size == 0 {
+		return
+	}
+	done, uploaded, shared := it.DoneAt, it.Uploaded, it.SeedDone
 	if it.DoneAt == 0 {
 		it.DoneAt = time.Now().Unix()
 	}
@@ -265,13 +308,13 @@ func (e *Engine) update(hash string, it *item) {
 	it.Uploaded = it.sent + stats.BytesWrittenData.Int64()
 	ratio, hours := it.Ratio, it.Hours
 	if ratio == 0 && hours == 0 {
-		ratio, hours = defaultRatio, defaultHours
+		ratio, hours = e.opts.Ratio, e.opts.Hours
 	}
-	if !it.SeedDone && (ratio > 0 && float64(it.Uploaded) >= ratio*float64(it.t.Length()) || hours > 0 && time.Now().Unix()-it.DoneAt >= int64(hours)*3600) {
+	if !it.SeedDone && (ratio > 0 && float64(it.Uploaded) >= ratio*float64(size) || hours > 0 && time.Now().Unix()-it.DoneAt >= int64(hours)*3600) {
 		it.SeedDone = true
-		it.t.DisallowDataUpload()
+		e.hold(it, it.held)
 	}
-	if it.saved != before {
+	if it.DoneAt != done || it.Uploaded != uploaded || it.SeedDone != shared {
 		if err := e.save(hash, it); err != nil {
 			e.log.Warn("could not save download progress", "name", it.Name, "error", err)
 		}
@@ -321,10 +364,17 @@ func (b builtin) Add(_ context.Context, a Add) (string, error) {
 	if _, ok := b.e.items[hash]; ok {
 		return hash, nil
 	}
+	first, last := 1, 0
+	for _, it := range b.e.items {
+		first, last = min(first, it.Place), max(last, it.Place)
+	}
 	if err := os.MkdirAll(b.folder(), 0o755); err != nil {
 		return "", err
 	}
-	s := saved{Name: a.Name, Folder: b.folder(), Magnet: a.File.Magnet, Ratio: a.SeedRatio, Hours: a.SeedHours}
+	s := saved{Name: a.Name, Folder: b.folder(), Magnet: a.File.Magnet, Ratio: a.SeedRatio, Hours: a.SeedHours, AddedAt: time.Now().UnixMilli(), Place: last + 1, Paused: a.Paused}
+	if a.Top {
+		s.Place = first - 1
+	}
 	data := a.File.Data
 	if s.Magnet != "" {
 		data = nil
@@ -332,13 +382,17 @@ func (b builtin) Add(_ context.Context, a Add) (string, error) {
 	if err := b.e.add(hash, s, data); err != nil {
 		return "", err
 	}
+	b.e.arrange()
 	return hash, b.e.save(hash, b.e.items[hash])
 }
 
 // unfinished reports a file that still has its temporary name. Every piece can
 // be in before the last rename is done.
 func unfinished(it *item) bool {
-	for _, f := range it.t.Files() {
+	for i, f := range it.t.Files() {
+		if it.priority(i) == Skip {
+			continue
+		}
 		p := filepath.Join(it.Folder, it.t.InfoHash().HexString(), f.Path())
 		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
 			if _, err := os.Stat(p + ".part"); err == nil {
@@ -356,21 +410,27 @@ func (b builtin) List(context.Context) ([]Download, error) {
 		return nil, err
 	}
 	out := []Download{}
-	for hash, it := range b.e.items {
+	for i, hash := range b.e.ordered() {
+		it := b.e.items[hash]
 		b.e.update(hash, it)
-		d := Download{ID: hash, Name: it.Name, State: Downloading, SeedDone: it.SeedDone}
+		d := Download{ID: hash, Name: it.Name, State: Downloading, SeedDone: it.SeedDone, Place: i + 1, AddedAt: it.AddedAt}
 		if it.t.Info() == nil {
 			d.Message = "Fetching the list of files"
+			if it.held {
+				d.State, d.Message = held(it)
+			}
 			out = append(out, d)
 			continue
 		}
 		stats := it.t.Stats()
-		now, read := time.Now(), stats.BytesReadUsefulData.Int64()
+		now, read, wrote := time.Now(), stats.BytesReadUsefulData.Int64(), stats.BytesWrittenData.Int64()
 		if secs := now.Sub(it.at).Seconds(); secs > 0.5 {
-			d.Speed = int64(float64(read-it.read) / secs)
-			it.read, it.at = read, now
+			it.fast, it.fastSent = int64(float64(read-it.read)/secs), int64(float64(wrote-it.wrote)/secs)
+			it.read, it.wrote, it.at = read, wrote, now
 		}
-		d.Size, d.Left = it.t.Length(), it.t.BytesMissing()
+		d.Speed, d.Up = it.fast, it.fastSent
+		d.Seeds, d.Peers = stats.ConnectedSeeders, max(0, stats.ActivePeers-stats.ConnectedSeeders)
+		d.Size, d.Left = it.wanted()
 		d.Path = filepath.Join(it.Folder, hash, it.t.Info().BestName())
 		if d.Size > 0 {
 			d.Ratio = float64(it.Uploaded) / float64(d.Size)
@@ -378,6 +438,11 @@ func (b builtin) List(context.Context) ([]Download, error) {
 		switch {
 		case d.Left == 0 && !unfinished(it):
 			d.State = Completed
+			if it.Paused && !it.SeedDone {
+				d.Message = "Sharing is paused"
+			}
+		case it.held:
+			d.State, d.Message = held(it)
 		case stats.ActivePeers == 0:
 			d.State, d.Message = Stalled, "No one is sharing it right now"
 		case d.Speed > 0:
@@ -386,6 +451,14 @@ func (b builtin) List(context.Context) ([]Download, error) {
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+// held says why a download does not run.
+func held(it *item) (State, string) {
+	if it.Paused {
+		return Paused, ""
+	}
+	return Queued, "Waiting for its turn"
 }
 
 func (b builtin) Remove(_ context.Context, id string, files bool) error {
@@ -401,6 +474,7 @@ func (b builtin) Remove(_ context.Context, id string, files bool) error {
 	}
 	it.t.Drop()
 	delete(b.e.items, id)
+	b.e.arrange()
 	for _, ext := range []string{".json", ".torrent"} {
 		if err := os.Remove(filepath.Join(b.e.state, id+ext)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
