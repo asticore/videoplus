@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, get, message, type ItemDetail } from '../../lib/api'
+  import { app } from '../../lib/app.svelte'
   import { bytes } from '../../lib/format'
   import { inApp } from '../../lib/native'
   import { go } from '../../lib/router.svelte'
@@ -19,7 +20,7 @@
   $effect(() => {
     void loadMine()
     get<Extras>(path + '/extras').then((x) => (extras = x), () => {})
-    get<List[]>('/api/watching/lists').then((l) => (lists = l), () => {})
+    get<List[]>('/api/watching/lists').then((l) => (lists = l.filter((x) => !x.rules)), () => {})
   })
 
   async function send(method: 'PUT' | 'POST' | 'DELETE', to: string, body?: unknown) {
@@ -55,8 +56,8 @@
         {#each lists as l (l.id)}<option value={l.id}>{mine.lists.includes(l.id) ? '✓ ' : ''}{l.name}</option>{/each}
       </select>
     {/if}
-    {#if item.playable && !inApp && item.files.length}
-      <a class="button" href="/api/files/{item.files[0].id}/stream" download={item.files[0].name}>Download ({bytes(item.files[0].size)})</a>
+    {#if item.playable && !inApp && item.files.length && !app.user?.limits.noDownloads}
+      <a class="button" href="/api/files/{item.files[0].id}/stream?download=1" download={item.files[0].name}>Download ({bytes(item.files[0].size)})</a>
     {/if}
     {#if item.playable && item.files[0]?.probe.video}
       <select aria-label="Make a smaller copy" onchange={smaller}>

@@ -21,6 +21,13 @@ type ask struct {
 	Doc     *Signed   `json:"doc,omitempty"`
 	History []Watched `json:"history,omitempty"`
 	Pass    *Pass     `json:"pass,omitempty"`
+
+	// For copies between linked servers.
+	Search string    `json:"search,omitempty"`
+	Parent int64     `json:"parent,omitempty"`
+	Item   int64     `json:"item,omitempty"`
+	File   *PeerFile `json:"file,omitempty"`
+	Offset int64     `json:"offset,omitempty"`
 }
 
 // Envelope is a request signed by the server that sends it.
@@ -34,6 +41,10 @@ type answer struct {
 	Doc     *Signed   `json:"doc,omitempty"`
 	History []Watched `json:"history,omitempty"`
 	People  []Person  `json:"people,omitempty"`
+
+	Titles []Title    `json:"titles,omitempty"`
+	Total  int        `json:"total,omitempty"`
+	Files  []PeerFile `json:"files,omitempty"`
 }
 
 // Person is someone on a linked server.
@@ -44,18 +55,24 @@ type Person struct {
 
 const clockSlack = 5 * 60 * 1000
 
-func (s *service) send(ctx context.Context, to Server, path string, a ask) (answer, error) {
-	var out answer
+// envelope signs a request to another server.
+func (s *service) envelope(ctx context.Context, to Server, path string, a ask) (Envelope, error) {
 	key, err := s.identity(ctx)
 	if err != nil {
-		return out, err
+		return Envelope{}, err
 	}
 	mine, _, err := s.record(ctx, "")
+	a.To, a.At = to.ID, db.Now()
+	return Envelope{mine, sign(key, "ask:"+path, a)}, err
+}
+
+func (s *service) send(ctx context.Context, to Server, path string, a ask) (answer, error) {
+	var out answer
+	in, err := s.envelope(ctx, to, path, a)
 	if err != nil {
 		return out, err
 	}
-	a.To, a.At = to.ID, db.Now()
-	if err := s.call(ctx, to, path, Envelope{mine, sign(key, "ask:"+path, a)}, &out); err != nil {
+	if err := s.call(ctx, to, path, in, &out); err != nil {
 		return out, err
 	}
 	if v, err := server(out.Record); err != nil || v.ID != to.ID {
@@ -291,30 +308,38 @@ type Link struct {
 	URLs []string `json:"urls"`
 }
 
-func (s *service) handleLinks(w http.ResponseWriter, r *http.Request) error {
-	rows, err := s.DB.QueryContext(r.Context(), `SELECT id FROM network_servers WHERE linked = 1`)
+func (s *service) links(ctx context.Context) ([]Link, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM network_servers WHERE linked = 1`)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
 	if err := rows.Close(); err != nil {
-		return err
+		return nil, err
 	}
 	out := []Link{}
 	for _, id := range ids {
-		v, _, err := s.known(r.Context(), id)
+		v, _, err := s.known(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		out = append(out, Link{v.ID, v.Name, v.URLs})
+	}
+	return out, nil
+}
+
+func (s *service) handleLinks(w http.ResponseWriter, r *http.Request) error {
+	out, err := s.links(r.Context())
+	if err != nil {
+		return err
 	}
 	return httpx.JSON(w, out)
 }
@@ -372,7 +397,12 @@ func (s *service) handlePeerLink(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *service) handleRemoveLink(w http.ResponseWriter, r *http.Request) error {
-	if _, err := s.DB.ExecContext(r.Context(), `UPDATE network_servers SET linked = 0 WHERE id = ?`, r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	if _, err := s.DB.ExecContext(r.Context(), `UPDATE network_servers SET linked = 0 WHERE id = ?`, id); err != nil {
+		return err
+	}
+	// Linking again must not bring back what it could copy.
+	if _, err := s.DB.ExecContext(r.Context(), `DELETE FROM network_shares WHERE server_id = ?`, id); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)

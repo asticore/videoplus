@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/db"
@@ -20,6 +21,11 @@ const (
 	lockYear
 	lockOverview
 	lockGenres
+	lockReleased
+	lockRating
+	lockStudios
+	lockOriginal
+	lockTagline
 )
 
 // DetailsInput is everything a person can change about an item by hand.
@@ -31,6 +37,28 @@ type DetailsInput struct {
 	Genres      []string `json:"genres"`
 	Tags        []string `json:"tags"`
 	Collections []string `json:"collections"` // series and other shared collections
+
+	// Leave these out to keep what is there.
+	OriginalTitle *string   `json:"originalTitle"`
+	Tagline       *string   `json:"tagline"`
+	Rating        *string   `json:"rating"`   // content rating, such as PG-13
+	Released      *string   `json:"released"` // YYYY-MM-DD
+	Studios       *[]string `json:"studios"`
+}
+
+func (in DetailsInput) check() error {
+	if in.Title == "" {
+		return httpx.BadRequest("Give it a title.")
+	}
+	if in.Year < 0 || in.Year > 3000 {
+		return httpx.BadRequest("That year does not look right.")
+	}
+	if in.Released != nil && *in.Released != "" {
+		if _, err := time.Parse(time.DateOnly, *in.Released); err != nil {
+			return httpx.BadRequest("Write the release date as YYYY-MM-DD.")
+		}
+	}
+	return nil
 }
 
 func clean(values []string) []string {
@@ -85,11 +113,8 @@ func (s *Service) handleDetails(w http.ResponseWriter, r *http.Request) error {
 	}
 	in.Title, in.Overview = strings.TrimSpace(in.Title), strings.TrimSpace(in.Overview)
 	in.Genres, in.Tags, in.Collections = clean(in.Genres), clean(in.Tags), clean(in.Collections)
-	if in.Title == "" {
-		return httpx.BadRequest("Give it a title.")
-	}
-	if in.Year < 0 || in.Year > 3000 {
-		return httpx.BadRequest("That year does not look right.")
+	if err := in.check(); err != nil {
+		return err
 	}
 	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		var lock int
@@ -133,12 +158,37 @@ func (s *Service) handleDetails(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE items SET title = ?, sort_title = ?, year = ?, overview = ? WHERE id = ?`, in.Title, sorted, in.Year, in.Overview, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM item_tags WHERE item_id = ? AND kind IN ('genre', 'tag')`, id); err != nil {
+		for _, f := range []struct {
+			column string
+			to     *string
+			bit    int
+		}{{"original_title", in.OriginalTitle, lockOriginal}, {"tagline", in.Tagline, lockTagline}, {"rating", in.Rating, lockRating}, {"released", in.Released, lockReleased}} {
+			if f.to == nil {
+				continue
+			}
+			res, err := tx.ExecContext(ctx, `UPDATE items SET `+f.column+` = ?1 WHERE id = ?2 AND `+f.column+` <> ?1`, strings.TrimSpace(*f.to), id)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				lock |= f.bit
+			}
+		}
+		if err := setTags(ctx, tx, id, "genre", in.Genres); err != nil {
 			return err
 		}
-		for kind, values := range map[string][]string{"genre": in.Genres, "tag": in.Tags} {
-			for _, v := range values {
-				if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_tags (item_id, kind, value) VALUES (?, ?, ?)`, id, kind, v); err != nil {
+		if err := setTags(ctx, tx, id, "tag", in.Tags); err != nil {
+			return err
+		}
+		if in.Studios != nil {
+			old, err := strs(ctx, tx, tagsQuery, id, "studio")
+			if err != nil {
+				return err
+			}
+			studios := clean(*in.Studios)
+			if now := slices.Sorted(slices.Values(studios)); !slices.Equal(now, old) {
+				lock |= lockStudios
+				if err := setTags(ctx, tx, id, "studio", studios); err != nil {
 					return err
 				}
 			}
@@ -155,6 +205,19 @@ func (s *Service) handleDetails(w http.ResponseWriter, r *http.Request) error {
 	return httpx.NoContent(w)
 }
 
+// setTags replaces an item's values of one kind. The locks must be open.
+func setTags(ctx context.Context, tx *sql.Tx, item int64, kind string, values []string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM item_tags WHERE item_id = ? AND kind = ?`, item, kind); err != nil {
+		return err
+	}
+	for _, v := range values {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_tags (item_id, kind, value) VALUES (?, ?, ?)`, item, kind, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // setCollections puts an item in the named shared collections and takes it out
 // of the others. A collection itself is never removed here.
 func setCollections(ctx context.Context, tx *sql.Tx, item int64, names []string) error {
@@ -162,7 +225,7 @@ func setCollections(ctx context.Context, tx *sql.Tx, item int64, names []string)
 	if err != nil {
 		return err
 	}
-	const shared = `kind = 'collection' AND owner_id IS NULL AND name = ? COLLATE NOCASE`
+	const shared = `kind = 'collection' AND owner_id IS NULL AND rules = '' AND name = ? COLLATE NOCASE`
 	for _, name := range have {
 		if slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) }) {
 			continue

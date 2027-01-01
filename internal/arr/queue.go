@@ -150,14 +150,19 @@ func (s *Service) addBuiltin(ctx context.Context) error {
 	})
 }
 
-// client opens the best enabled program for a protocol.
-func (s *Service) client(ctx context.Context, p indexer.Protocol, tags []string) (download.Config, download.Client, error) {
+// client opens the best enabled program for a protocol, or the one with an id
+// that a source asks for.
+func (s *Service) client(ctx context.Context, p indexer.Protocol, tags []string, want int64) (download.Config, download.Client, error) {
 	list, err := clients.list(ctx, s.db)
 	if err != nil {
 		return download.Config{}, nil, err
 	}
 	best := -1
 	for i, c := range list {
+		if c.Enabled && c.Protocol == p && c.ID == want {
+			best = i
+			break
+		}
 		if c.Enabled && c.Protocol == p && tagged(c.Tags, tags) && (best < 0 || c.Priority < list[best].Priority) {
 			best = i
 		}
@@ -176,7 +181,7 @@ func (s *Service) grab(ctx context.Context, t Title, c *Candidate, manual bool) 
 	if err != nil {
 		return g, missing(err, "source")
 	}
-	conf, cl, err := s.client(ctx, c.Protocol, t.Tags)
+	conf, cl, err := s.client(ctx, c.Protocol, t.Tags, source.ClientID)
 	if err != nil {
 		return g, err
 	}
@@ -187,7 +192,15 @@ func (s *Service) grab(ctx context.Context, t Title, c *Candidate, manual bool) 
 	}); err != nil {
 		return g, fmt.Errorf("could not get it from %s: %w", source.Name, err)
 	}
-	add := download.Add{Name: c.Title, File: file, SeedRatio: source.SeedRatio, SeedHours: source.SeedHours, Top: manual}
+	add := download.Add{Name: c.Title, File: file, SeedRatio: source.SeedRatio, SeedHours: source.SeedHours, Top: manual, Paused: conf.Paused}
+	if len(c.Units) > 1 {
+		if source.PackRatio > 0 {
+			add.SeedRatio = source.PackRatio
+		}
+		if source.PackHours > 0 {
+			add.SeedHours = source.PackHours
+		}
+	}
 	add.SeedRatio = max(add.SeedRatio, c.MinRatio)
 	add.SeedHours = max(add.SeedHours, (c.MinSeedTime+3599)/3600)
 	pick := c.pick(manual)
@@ -206,6 +219,21 @@ func (s *Service) grab(ctx context.Context, t Title, c *Candidate, manual bool) 
 			}
 		}
 		pick.Hash = add.Hash
+		if t.Kind != "games" { // whose files are programs
+			own, err := s.downloadSettings(ctx)
+			if err != nil {
+				return g, err
+			}
+			if bad := own.refuses(file); bad != "" {
+				why := fmt.Sprintf("it holds %s, a kind of file you refuse", filepath.Base(bad))
+				if !manual { // or it would be found again each time
+					if err := s.block(ctx, t.ID, pick, sentenceText(why)); err != nil {
+						return g, err
+					}
+				}
+				return g, errors.New(why)
+			}
+		}
 	}
 	id, err := cl.Add(ctx, add)
 	if err != nil {
@@ -215,6 +243,9 @@ func (s *Service) grab(ctx context.Context, t Title, c *Candidate, manual bool) 
 	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `INSERT INTO arr_grabs (title_id, units, client_id, download_id, release, state, size, remaining, added_at, changed_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id`,
 			t.ID, toJSON(c.Units), conf.ID, id, toJSON(pick), download.Queued, c.Size, c.Size, now, now).Scan(&g.ID); err != nil {
+			return err
+		}
+		if err := s.tag(ctx, tx, conf.ID, id, t.LibraryID, private(t.Kind), c.Label); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM arr_pending WHERE title_id = ?1 AND EXISTS (SELECT 1 FROM json_each(units) a JOIN json_each(?2) b ON a.value = b.value)`, t.ID, toJSON(c.Units)); err != nil {
@@ -228,7 +259,7 @@ func (s *Service) grab(ctx context.Context, t Title, c *Candidate, manual bool) 
 		if len(c.Units) > 0 {
 			units = pickUnits(all, c.Units)
 		}
-		return s.note(ctx, tx, "grabbed", t, units, c.Title, map[string]any{"indexer": c.Indexer, "client": conf.Name, "quality": pick.Quality, "score": pick.Score, "formats": pick.Formats, "size": c.Size, "protocol": c.Protocol, "infoUrl": c.InfoURL, "group": pick.Group, "downloadId": id})
+		return s.note(ctx, tx, "grabbed", t, units, c.Title, map[string]any{"indexer": c.Indexer, "client": conf.Name, "quality": pick.Quality, "score": pick.Score, "formats": pick.Formats, "size": c.Size, "protocol": c.Protocol, "infoUrl": c.InfoURL, "group": pick.Group, "downloadId": id, "hash": pick.Hash})
 	})
 	if err != nil {
 		return g, err

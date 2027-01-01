@@ -24,6 +24,8 @@ type Limits struct {
 	BlockedModules []string `json:"blockedModules"`
 	// NoDownloads stops offline copies and downloads.
 	NoDownloads bool `json:"noDownloads"`
+	// DownloadGB is how much the account can download in 7 days. 0 is no limit.
+	DownloadGB int `json:"downloadGb"`
 	// MaxHeight is the tallest video the account is sent, to save bandwidth.
 	MaxHeight int `json:"maxHeight"`
 }
@@ -68,6 +70,9 @@ func (u User) ItemFilter(alias string) (string, []any) {
 func checkLimits(l *Limits) error {
 	if l.MaxAge < 0 || l.MaxAge > 21 || l.MaxHeight < 0 {
 		return httpx.BadRequest("That age or quality limit is not valid.")
+	}
+	if l.DownloadGB < 0 || l.DownloadGB > 1_000_000 {
+		return httpx.BadRequest("That download limit is not valid.")
 	}
 	clean := []string{}
 	for _, g := range l.BlockedGenres {

@@ -1,13 +1,15 @@
 <script lang="ts">
+  import Pick from '../../components/Pick.svelte'
+  import type { Chosen } from '../../lib/chosen.svelte'
   import type { Book } from './api'
 
-  let { books }: { books: Book[] } = $props()
+  let { books, chosen }: { books: Book[]; chosen?: Chosen } = $props()
   let missing = $state<Record<number, boolean>>({})
 </script>
 
 <div class="grid">
   {#each books as b (b.id)}
-    <a href="/books/{b.id}">
+    <Pick {chosen} id={b.id} name={b.title}><a href="/books/{b.id}">
       <div class={['art', { square: b.format === 'audio' }]}>
         {#if missing[b.id]}<span aria-hidden="true">{b.title}</span>
         {:else}<img src="/api/items/{b.id}/image/poster" alt="" loading="lazy" onerror={() => (missing[b.id] = true)} />{/if}
@@ -15,7 +17,7 @@
       </div>
       <strong>{b.title}</strong>
       <span class="muted">{b.author || (b.series ? `${b.series}${b.number ? ` ${b.number}` : ''}` : '')}</span>
-    </a>
+    </a></Pick>
   {/each}
 </div>
 

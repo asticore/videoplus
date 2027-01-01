@@ -535,3 +535,67 @@ func TestFollowArtist(t *testing.T) {
 		return p.Total == 1 && p.Albums[0].Artist == "The Testers"
 	})
 }
+
+func TestWriteTags(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.music, "The Testers", "First Light")
+	tags := []string{"artist=The Testers", "album=First Light", "date=2001"}
+	files := []string{filepath.Join(dir, "01.flac"), filepath.Join(dir, "02.mp3")}
+	tone(t, files[0], meta(append(tags, "title=Tone 1", "track=1/2", "composer=Somebody")...)...)
+	tone(t, files[1], meta(append(tags, "title=Tone 2", "track=2/2", "composer=Somebody")...)...)
+	w.library()
+	var songs music.SongPage
+	w.until("the songs are there", func() bool {
+		w.do("GET", "/api/music/songs?sort=title", nil, 200, &songs)
+		return songs.Total == 2
+	})
+	album := songs.Songs[0].AlbumID
+	probe := func(f string, args ...string) string {
+		out, err := exec.Command(args[0], append(args[1:], f)...).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	sound := func(f string) string {
+		out, err := exec.Command("ffmpeg", "-v", "error", "-i", f, "-map", "0:a", "-c", "copy", "-f", "md5", "-").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	read := func(f string) string {
+		return strings.ToLower(probe(f, "ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "default=nk=0:nw=1"))
+	}
+	was := []string{sound(files[0]), sound(files[1])}
+
+	w.do("PUT", fmt.Sprintf("/api/items/%d/details", album), map[string]any{"title": "Első fény"}, 204, nil)
+	var p music.Retags
+	w.do("POST", "/api/music/tags/preview", music.RetagInput{IDs: []int64{album}, Fields: []string{"album", "title"}}, 200, &p)
+	if len(p.Files) != 2 || len(p.Files[0].Changes) != 1 || p.Files[0].Changes[0] != (music.RetagChange{Field: "album", From: "First Light", To: "Első fény"}) {
+		t.Fatalf("preview: %+v", p)
+	}
+	both := music.RetagFiles{Files: []int64{p.Files[0].ID, p.Files[1].ID}, Fields: []string{"album"}}
+	var did []music.Retag
+	w.do("POST", "/api/music/tags", both, 200, &did)
+	for i, f := range files {
+		if !did[i].Done || !strings.Contains(read(f), "tag:album=első fény") || !strings.Contains(read(f), "tag:composer=somebody") || sound(f) != was[i] {
+			t.Errorf("%+v\n%s", did[i], read(f))
+		}
+	}
+	w.do("POST", fmt.Sprintf("/api/libraries/%d/scan", w.lib), nil, 204, nil)
+	w.do("POST", "/api/music/tags/undo", both, 200, &did)
+	for i, f := range files {
+		if !did[i].Done || !strings.Contains(read(f), "tag:album=first light") || sound(f) != was[i] {
+			t.Errorf("undo: %+v\n%s", did[i], read(f))
+		}
+	}
+	w.do("POST", "/api/music/tags/undo", both, 200, &did)
+	if did[0].Done || did[0].Problem == "" {
+		t.Errorf("undone twice: %+v", did[0])
+	}
+	w.do("GET", "/api/music/songs?sort=title", nil, 200, &songs)
+	if songs.Total != 2 || songs.Songs[0].AlbumID != album {
+		t.Errorf("the songs moved: %+v", songs)
+	}
+}

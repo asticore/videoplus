@@ -178,6 +178,11 @@ func (s *service) handleCopyFile(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NotFound("That copy is not ready.")
 	}
 	defer f.Close()
+	if r.Method == http.MethodGet {
+		if err := s.Auth.Download(r.Context(), auth.From(r.Context()), fmt.Sprintf("copy:%d", c.ID), c.Size); err != nil {
+			return err
+		}
+	}
 	name := strings.Map(func(r rune) rune {
 		if r < ' ' || strings.ContainsRune(`"\/:*?<>|`, r) {
 			return ' '

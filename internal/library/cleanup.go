@@ -159,6 +159,9 @@ func (s *Service) handleCleanupRemove(w http.ResponseWriter, r *http.Request) er
 		if err := s.setAside(ctx, files[id]); err != nil {
 			return err
 		}
+		if err := s.refreshFile(ctx, id); err != nil {
+			return err
+		}
 	}
 	return httpx.NoContent(w)
 }

@@ -393,7 +393,7 @@ func (s *service) songNodes(ctx context.Context, list []Song) ([]node, error) {
 
 // subArtists, subAlbums and subSongs run a query and describe what it found.
 func (s *service) subArtists(ctx context.Context, f *filter, limit, offset int) ([]node, error) {
-	l, _, err := s.artists(ctx, f, limit, offset)
+	l, _, err := s.artists(ctx, f, `i.sort_title, i.id`, limit, offset)
 	return artistNodes(l), err
 }
 
@@ -438,7 +438,7 @@ func (s *service) oneAlbum(ctx context.Context, u auth.User, id int64, child str
 
 // indexed groups artists by their first letter.
 func (s *service) indexed(ctx context.Context, f *filter) ([]node, error) {
-	l, _, err := s.artists(ctx, f, 100000, 0)
+	l, _, err := s.artists(ctx, f, `i.sort_title, i.id`, 100000, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -695,6 +695,11 @@ func (s *service) subStream(w http.ResponseWriter, r *http.Request, u auth.User,
 			return offline(err, f.Name)
 		}
 		defer body.Close()
+		if download && r.Method != http.MethodHead {
+			if err := s.auth.Download(ctx, u, fmt.Sprintf("file:%d", f.ID), info.Size); err != nil {
+				return err
+			}
+		}
 		w.Header().Set("Content-Type", contentType(f.Name))
 		w.Header().Set("Cache-Control", "private, no-cache")
 		http.ServeContent(w, r, "", time.UnixMilli(info.Modified), body)

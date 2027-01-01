@@ -50,7 +50,7 @@ func TestDecide(t *testing.T) {
 }
 
 func TestSidecars(t *testing.T) {
-	got := sidecars([]string{"Heat.mkv", "Heat.srt", "Heat.en.forced.srt", "Heat 2.srt", "heat.fr.ASS", "Heat.nfo"}, "Heat.mkv")
+	got := Sidecars([]string{"Heat.mkv", "Heat.srt", "Heat.en.forced.srt", "Heat 2.srt", "heat.fr.ASS", "Heat.nfo"}, "Heat.mkv")
 	if want := []string{"Heat.en.forced.srt", "Heat.srt", "heat.fr.ASS"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

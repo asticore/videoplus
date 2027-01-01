@@ -30,10 +30,10 @@
     {/if}
     <button class="primary">Make list</button>
   </form>
-  {#if lists && !lists.length}<p class="muted">No lists yet. Make one here, then add titles from their own pages.</p>{/if}
+  {#if lists && !lists.length}<p class="muted">No lists yet. Make one here, then add titles from their own pages or with “Choose titles” in a library. To make one that fills itself, filter a library and press “Save as a list”.</p>{/if}
   <ul class="list">
     {#each lists ?? [] as l (l.id)}
-      <li><a href="/watching/lists/{l.id}"><strong>{l.name}</strong></a><span class="muted">{l.kind === 'collection' ? 'Collection' : 'Playlist'} · {l.count} {l.count === 1 ? 'title' : 'titles'}</span></li>
+      <li><a href="/watching/lists/{l.id}"><strong>{l.name}</strong></a><span class="muted">{l.kind === 'collection' ? 'Collection' : 'Playlist'}{l.rules ? ', fills itself' : ''} · {l.count} {l.count === 1 ? 'title' : 'titles'}</span></li>
     {/each}
   </ul>
 </div>

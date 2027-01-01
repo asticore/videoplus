@@ -47,6 +47,41 @@ type Config struct {
 	SeedRatio  float64  `json:"seedRatio"` // 0 leaves it to the download client
 	SeedHours  int      `json:"seedHours"`
 	Tags       []string `json:"tags"` // only for titles with one of these tags
+
+	Kind   string `json:"kind"`              // Torznab, Feed or Archive
+	Cookie string `json:"cookie" secret:"1"` // for a feed of a site with accounts
+	Extra  string `json:"extra"`             // more to send with each search: a=1&b=2
+	// Kinds are the library kinds it is used for. None means all it has.
+	Kinds []string `json:"kinds"`
+	// Freeleech leaves out what counts against a ratio.
+	Freeleech bool `json:"freeleech"`
+	// ClientID is the download program to use, or 0 for the first one.
+	ClientID int64 `json:"clientId"`
+	// PackRatio and PackHours are goals for whole seasons. 0 means the same as
+	// for the rest.
+	PackRatio float64 `json:"packRatio"`
+	PackHours int     `json:"packHours"`
+}
+
+// Serves reports whether the source may have releases for a library kind with
+// these categories. caps may be empty, when the source was not asked yet.
+func (c Config) Serves(kind string, cats []int, caps Caps) bool {
+	if len(c.Kinds) > 0 && !slices.Contains(c.Kinds, kind) {
+		return false
+	}
+	if c.Kind == Feed {
+		return true // it does not say what it has
+	}
+	same := func(id int) bool {
+		return slices.ContainsFunc(cats, func(w int) bool {
+			// A narrow category, such as anime, also needs its own place in the list.
+			return id == w || id/1000 == w/1000 && (id%1000 == 0 || w%1000 == 0)
+		})
+	}
+	if len(c.Categories) > 0 && !slices.ContainsFunc(c.Categories, func(id int) bool { return id >= 100000 || same(id) }) {
+		return false
+	}
+	return len(caps.Categories) == 0 || slices.ContainsFunc(caps.Categories, func(x Category) bool { return same(x.ID) })
 }
 
 // Query is one search. Ids are used when the source supports them.
@@ -112,6 +147,13 @@ func (c Config) address(params url.Values) (string, error) {
 		u.Path += "/api"
 	}
 	q := u.Query()
+	more, err := url.ParseQuery(strings.TrimLeft(c.Extra, "?&"))
+	if err != nil {
+		return "", errors.New("the additional parameters are not valid. Write them as name=value&name=value")
+	}
+	for k, v := range more {
+		q[k] = v
+	}
 	for k, v := range params {
 		q[k] = v
 	}
@@ -206,6 +248,17 @@ func (c Config) Capabilities(ctx context.Context) (Caps, error) {
 			} `xml:"subcat"`
 		} `xml:"categories>category"`
 	}
+	switch c.Kind {
+	case Feed:
+		_, err := c.readFeed(ctx, Query{})
+		return simple(), err
+	case Archive:
+		out := simple()
+		for _, t := range archiveTypes {
+			out.Categories = append(out.Categories, t.cat)
+		}
+		return out, nil
+	}
 	out := Caps{Modes: map[string][]string{}, Categories: []Category{}}
 	if err := c.get(ctx, url.Values{"t": {"caps"}}, &x); err != nil {
 		return out, err
@@ -243,8 +296,10 @@ type item struct {
 	Link     string `xml:"link"`
 	Comments string `xml:"comments"`
 	PubDate  string `xml:"pubDate"`
-	Size     int64  `xml:"size"`
-	Encl     struct {
+
+	Description string `xml:"description"`
+	Size        int64  `xml:"size"`
+	Encl        struct {
 		URL    string `xml:"url,attr"`
 		Length int64  `xml:"length,attr"`
 		Type   string `xml:"type,attr"`
@@ -259,6 +314,22 @@ type item struct {
 // Find asks the source for releases. With no term, ids or season it returns
 // the newest ones.
 func (c Config) Find(ctx context.Context, caps Caps, q Query) ([]Result, error) {
+	out, err := c.look(ctx, caps, q)
+	if c.Freeleech {
+		out = slices.DeleteFunc(out, func(r Result) bool { return !r.Freeleech })
+	}
+	return out, err
+}
+
+func (c Config) look(ctx context.Context, caps Caps, q Query) ([]Result, error) {
+	switch c.Kind {
+	case Feed:
+		p, _ := params(simple(), q) // the season becomes part of the words
+		q.Term = p.Get("q")
+		return c.readFeed(ctx, q)
+	case Archive:
+		return c.searchArchive(ctx, q)
+	}
 	p, ok := params(caps, q)
 	if !ok {
 		return nil, nil
@@ -510,6 +581,7 @@ func (c Config) Fetch(ctx context.Context, link string) (File, error) {
 	if err != nil {
 		return File{}, errors.New("the download address is not valid")
 	}
+	c.sign(req)
 	raw, _, err := fetch.Do(client, req)
 	if magnet != "" {
 		return File{Magnet: magnet}, nil

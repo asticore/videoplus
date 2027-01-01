@@ -1,6 +1,8 @@
 <script lang="ts">
+  import Pick from '../../components/Pick.svelte'
   import { api, get, message } from '../../lib/api'
   import { app, onUpdate } from '../../lib/app.svelte'
+  import { Chosen } from '../../lib/chosen.svelte'
   import { go, location } from '../../lib/router.svelte'
   import Search from './Search.svelte'
   import SourceSettings from './SourceSettings.svelte'
@@ -24,8 +26,17 @@
   const current = $derived(sources.find((s) => String(s.id) === picked))
   const unseen = $derived(sources.reduce((n, s) => n + s.new, 0))
 
+  let search = $state('')
+  let watched = $state('')
+  let have = $state('')
+  let shorts = $state('')
+  let sort = $state('')
   const query = (offset: number) =>
-    `/api/youtube/videos?offset=${offset}${picked ? `&source=${Number(picked)}` : ''}${downloadsOnly ? '&status=downloads' : ''}`
+    `/api/youtube/videos?${new URLSearchParams({ offset: String(offset), source: String(Number(picked) || ''), status: have || (downloadsOnly ? 'downloads' : ''), search, watched, shorts, sort })}`
+  const chosen = new Chosen()
+  chosen.shown = () => videos.map((v) => v.id)
+  $effect(() => { void [picked, downloadsOnly]; return () => chosen.stop() })
+  const many = (what: object) => run(async () => { await api('POST', '/api/youtube/videos/many', { ids: [...chosen.ids], ...what }); chosen.stop() })
 
   async function load() {
     try {
@@ -40,7 +51,11 @@
     void picked
     void downloadsOnly
     editing = false
-    void load()
+  })
+  $effect(() => {
+    void query(0)
+    const wait = setTimeout(load, search ? 250 : 0)
+    return () => clearTimeout(wait)
   })
   $effect(() => onUpdate(({ type }) => { if (type.startsWith('youtube.') || type === 'library.scanned') void load() }))
 
@@ -117,9 +132,32 @@
     {/if}
   {/if}
 
+  {#if sources.length}
+    <div class="row filters">
+      <input type="search" aria-label="Search these videos" placeholder="Search these videos" bind:value={search} />
+      <select aria-label="Watched" bind:value={watched}><option value="">Watched or not</option><option value="no">Not watched</option><option value="yes">Watched</option></select>
+      <select aria-label="Downloaded" bind:value={have}><option value="">Downloaded or not</option><option value="done">Downloaded</option><option value="none">Not downloaded</option><option value="failed">Download failed</option></select>
+      <select aria-label="Shorts" bind:value={shorts}><option value="">Videos and Shorts</option><option value="no">No Shorts</option><option value="yes">Only Shorts</option></select>
+      <select aria-label="Sort by" bind:value={sort}><option value="">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title</option><option value="found">Last found</option></select>
+      <button aria-pressed={chosen.on} onclick={() => (chosen.on ? chosen.stop() : (chosen.on = true))}>Choose videos</button>
+    </div>
+  {/if}
+  {#if chosen.on}
+    <div class="row panel">
+      <strong role="status">{chosen.ids.size} chosen</strong>
+      <button class="quiet" onclick={() => videos.forEach((v) => chosen.ids.add(v.id))}>Choose all shown</button>
+      {#if chosen.ids.size}
+        {#if admin}<button disabled={busy} onclick={() => many({ download: true })}>Download</button>{/if}
+        <button disabled={busy} onclick={() => many({ watched: true })}>Watched</button>
+        <button disabled={busy} onclick={() => many({ watched: false })}>Not watched</button>
+        {#if adult}<button disabled={busy} title="Rules then leave their downloads alone" onclick={() => many({ keep: true })}>Keep</button>{/if}
+      {/if}
+      <button class="primary" onclick={() => chosen.stop()}>Done</button>
+    </div>
+  {/if}
   <ul class="videos">
     {#each videos as v (v.id)}
-      <li>
+      <li><Pick {chosen} id={v.id} name={v.title}>
         <a href="/youtube/watch/{v.id}">
           <img src={thumbnail(v)} alt="" loading="lazy" referrerpolicy="no-referrer" />
           <span class="title">{v.title}</span>
@@ -129,15 +167,16 @@
           {v.source} · {new Date(v.published).toLocaleDateString()}{v.watched ? ' · Watched' : ''}{status(v) ? ` · ${status(v)}` : ''}
         </span>
         {#if v.status === 'failed'}<span class="error break">{v.error}</span>{/if}
-      </li>
+      </Pick></li>
     {:else}
-      {#if loaded}<li class="muted">{sources.length ? 'No videos here yet.' : adult ? 'Add a channel, playlist or video to start.' : 'Nothing has been shared with you yet.'}</li>{/if}
+      {#if loaded}<li class="muted">{search || watched || have || shorts ? 'No videos match.' : sources.length ? 'No videos here yet.' : adult ? 'Add a channel, playlist or video to start.' : 'Nothing has been shared with you yet.'}</li>{/if}
     {/each}
   </ul>
   {#if more}<button onclick={loadMore} disabled={busy}>Show more</button>{/if}
 </div>
 
 <style>
+  .filters > * { width: auto; }
   .grow { flex: 1 1 260px; width: auto; }
   .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
   .chips a[aria-current] { background: var(--accent); color: var(--on-accent); }

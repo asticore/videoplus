@@ -270,7 +270,7 @@ func (s *service) apply(ctx context.Context, p provider, t title, ref string, re
 	overwrite := replace || !own && (t.status == "matched" || t.status == "manual")
 	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		if replace {
-			for _, q := range []string{`DELETE FROM item_external_ids WHERE item_id = ?`, `DELETE FROM item_tags WHERE item_id = ?1 AND kind IN ('genre','studio')`} {
+			for _, q := range []string{`DELETE FROM item_external_ids WHERE item_id = ?`, `DELETE FROM item_tags WHERE item_id = ?1 AND kind IN ('genre','studio','country')`} {
 				if _, err := tx.ExecContext(ctx, q, t.id); err != nil {
 					return err
 				}
@@ -279,12 +279,17 @@ func (s *service) apply(ctx context.Context, p provider, t title, ref string, re
 		if err := write(ctx, tx, t.id, overwrite, d.Title, d.Year, d.Released, d.Overview, d.Rating); err != nil {
 			return err
 		}
+		if d.Original != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE items SET original_title = ?, tagline = ? WHERE id = ?`, d.Original, d.Tagline, t.id); err != nil {
+				return err
+			}
+		}
 		for source, value := range d.External {
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_external_ids (item_id, source, value) VALUES (?, ?, ?)`, t.id, source, value); err != nil {
 				return err
 			}
 		}
-		for kind, values := range map[string][]string{"genre": d.Genres, "studio": d.Studios} {
+		for kind, values := range map[string][]string{"genre": d.Genres, "studio": d.Studios, "country": d.Countries} {
 			var have int
 			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM item_tags WHERE item_id = ? AND kind = ?`, t.id, kind).Scan(&have); err != nil {
 				return err

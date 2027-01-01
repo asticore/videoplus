@@ -107,6 +107,7 @@ func newService(d module.Deps) *Service {
 func initModule(d module.Deps) (module.Parts, error) {
 	s := newService(d)
 	d.Library.OnMove(followMove)
+	d.Library.Namer, d.Library.Pattern = s.names, s.pattern
 	return module.Parts{
 		Jobs: map[string]jobs.Handler{
 			"arr.search":  {MaxAttempts: 2, Run: s.runSearch},
@@ -260,6 +261,7 @@ func (s *Service) clock(ctx context.Context) {
 		}
 		if err == nil {
 			every("check for new releases", time.Duration(conf.RSSMinutes)*time.Minute, s.rss)
+			every("look in the folder for downloads", time.Minute, s.watchFolder)
 			every("take delayed releases", time.Minute, s.releasePending)
 			every("refresh titles", time.Hour, s.refreshDue)
 			every("search for what is missing", 6*time.Hour, s.searchMissing)

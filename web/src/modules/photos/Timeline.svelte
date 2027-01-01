@@ -5,7 +5,7 @@
   import Tabs from './Tabs.svelte'
   import { country, plural, thumb, type Person, type Photo } from './api'
 
-  const kept = ['person', 'country', 'city', 'tag', 'noPlace', 'favorite', 'type', 'library', 'from', 'to']
+  const kept = ['person', 'country', 'city', 'tag', 'noPlace', 'favorite', 'type', 'library', 'from', 'to', 'camera', 'missing']
   const url = $derived(new URLSearchParams(location.search))
   const query = $derived(new URLSearchParams([...url].filter(([k, v]) => kept.includes(k) && v)).toString())
   const special = $derived(['person', 'country', 'tag', 'noPlace'].some((k) => url.has(k)))
@@ -26,6 +26,9 @@
     if (url.has('noPlace')) return 'Photos without a place'
     return 'Photos'
   })
+  let cameras = $state<{ name: string; count: number }[]>([])
+  get<typeof cameras>('/api/photos/cameras').then((c) => (cameras = c)).catch(() => {}) // only for the filter
+  let more = $state(['camera', 'missing', 'from', 'to'].some((k) => new URLSearchParams(location.search).has(k)))
   function set(name: string, value: string) {
     const next = new URLSearchParams(query)
     if (value) next.set(name, value); else next.delete(name)
@@ -43,8 +46,22 @@
         <option value="">Photos and videos</option><option value="photo">Photos</option><option value="video">Videos</option><option value="live">Live Photos</option><option value="raw">RAW</option>
       </select>
       <button aria-pressed={url.has('favorite')} class={url.has('favorite') ? 'primary' : undefined} onclick={() => set('favorite', url.has('favorite') ? '' : '1')}>Favorites</button>
+      <button aria-expanded={more} onclick={() => (more = !more)}>More filters</button>
     </div>
   </div>
+  {#if more}
+    <div class="row">
+      <select aria-label="Missing details" value={url.has('noPlace') ? 'place' : url.get('missing') ?? ''} onchange={(e) => { const v = e.currentTarget.value; const next = new URLSearchParams(query); next.delete('noPlace'); next.delete('missing'); if (v === 'place') next.set('noPlace', '1'); else if (v) next.set('missing', v); go('/photos' + (next.size ? `?${next}` : '')) }}>
+        <option value="">With or without details</option><option value="date">Date is a guess</option><option value="place">Without a place</option><option value="album">In none of your albums</option><option value="description">Without a description</option><option value="picture">Cannot be shown</option>
+      </select>
+      {#if cameras.length}
+        <select aria-label="Camera" value={url.get('camera') ?? ''} onchange={(e) => set('camera', e.currentTarget.value)}><option value="">Every camera</option>{#each cameras as c (c.name)}<option value={c.name}>{c.name} ({c.count.toLocaleString()})</option>{/each}</select>
+      {/if}
+      <label class="date">From<input type="date" value={url.get('from') ?? ''} onchange={(e) => set('from', e.currentTarget.value)} /></label>
+      <label class="date">To<input type="date" value={url.get('to') ?? ''} onchange={(e) => set('to', e.currentTarget.value)} /></label>
+      {#if query}<a class="button quiet" href="/photos">Clear filters</a>{/if}
+    </div>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if !query && memories.length}
     <section class="stack" aria-label="Memories">
@@ -64,6 +81,8 @@
 
 <style>
   select { width: auto; }
+  .date { display: flex; align-items: center; gap: 8px; }
+  .date input { width: auto; }
   .memories { display: flex; gap: 12px; overflow-x: auto; padding: 4px; }
   .memories button { flex: none; align-items: end; justify-content: start; width: 170px; height: 220px; padding: 0; overflow: hidden; border-radius: 14px; background-size: cover; background-position: center; color: #fff; text-align: left; }
   .memories span { width: 100%; padding: 40px 12px 10px; background: linear-gradient(#0000, #000b); font-weight: 700; line-height: 1.3; }

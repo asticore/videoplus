@@ -283,7 +283,7 @@ func (s *service) handleLinks(w http.ResponseWriter, r *http.Request) error {
 
 // canShare is checked again each time a link is opened.
 func canShare(u auth.User) bool {
-	return (u.Admin() || u.Role == auth.RoleMember) && !u.Limits.NoDownloads && u.Limits.MaxHeight == 0 && !u.Blocked("sharing")
+	return (u.Admin() || u.Role == auth.RoleMember) && !u.Limits.NoDownloads && u.Limits.DownloadGB == 0 && u.Limits.MaxHeight == 0 && !u.Blocked("sharing")
 }
 
 func (s *service) handleNewLink(w http.ResponseWriter, r *http.Request) error {

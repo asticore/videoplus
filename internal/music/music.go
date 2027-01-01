@@ -68,6 +68,8 @@ type service struct {
 	covers string // covers that are not next to the music
 	cache  string // files prepared for playing
 
+	poke chan struct{} // look for what is missing now
+
 	making [16]sync.Mutex // shared out between cache files
 }
 
@@ -78,8 +80,9 @@ var current atomic.Pointer[service]
 func initModule(d module.Deps) (module.Parts, error) {
 	client := &http.Client{Timeout: 30 * time.Second}
 	s := &service{db: d.DB, log: d.Log, hub: d.Hub, lib: d.Library, nodes: d.Nodes, media: d.Media, auth: d.Auth, http: client, brainz: &brainz{http: client},
-		covers: filepath.Join(d.Config.DataDir, "music", "covers"), cache: filepath.Join(d.Config.CacheDir(), "music")}
+		covers: filepath.Join(d.Config.DataDir, "music", "covers"), cache: filepath.Join(d.Config.CacheDir(), "music"), poke: make(chan struct{}, 1)}
 	current.Store(s)
+	d.Library.OnRefresh("music", s.again)
 	return module.Parts{
 		Kinds:  []library.Kind{{ID: "music", Name: "Music", Extensions: extensions, Probe: true, Identify: s.identify, Page: "/music", NoSearch: true}},
 		Routes: append(s.routes(), s.appRoutes()...),
@@ -107,6 +110,8 @@ func (s *service) run(ctx context.Context) error {
 				continue
 			}
 			wait.Reset(200 * time.Millisecond)
+		case <-s.poke:
+			wait.Reset(0)
 		case <-wait.C:
 			next := 24 * time.Hour
 			if err := s.enrich(ctx); err != nil && ctx.Err() == nil {

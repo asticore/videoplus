@@ -3,7 +3,7 @@
 export type Role = 'admin' | 'member' | 'child' | 'guest'
 export type User = { id: number; name: string; role: Role; allLibraries: boolean; libraries: number[]; twoFactor: boolean; limits: Limits }
 export type Limits = {
-  maxAge: number; hideUnrated: boolean; blockedGenres: string[] | null; blockedModules: string[] | null; noDownloads: boolean; maxHeight: number
+  maxAge: number; hideUnrated: boolean; blockedGenres: string[] | null; blockedModules: string[] | null; noDownloads: boolean; downloadGb: number; maxHeight: number
 }
 export type Status = { version: string; needsSetup: boolean; signedIn: boolean; joined: boolean }
 export type Folder = { nodeId: number; path: string }
@@ -25,7 +25,8 @@ export type Probe = {
   chapters: { startMs: number; title: string }[]
 }
 export type MediaFile = { id: number; name: string; size: number; probe: Probe; location: { nodeId: number; root: string; rel: string } | null }
-export type ItemDetail = Item & { children: Item[]; ancestors: Item[]; files: MediaFile[]; genres: string[]; tags: string[]; collections: string[]; sortTitle: string }
+export type ItemDetail = Item & { children: Item[]; ancestors: Item[]; files: MediaFile[]; genres: string[]; tags: string[]; collections: string[]; sortTitle: string; studios: string[]; people: Person[]; originalTitle: string; tagline: string }
+export type Person = { name: string; role: string; character: string }
 export type Page = { items: Item[]; total: number }
 export type Row = { title: string; libraryId?: number; genre?: string; items: Item[] }
 export type Home = { continue: Item[]; nextUp: Item[]; recent: Item[]; libraries: Row[]; genres: Row[] }

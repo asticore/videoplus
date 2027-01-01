@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -89,7 +90,7 @@ func (s *service) routes() []httpx.Route {
 		return httpx.Route{Method: method, Path: "/api/books/" + p, Access: access, Summary: summary, Req: req, Resp: resp, Handle: h}
 	}
 	routes := []httpx.Route{
-		r("GET", "list", "Books you can see. Query: search, format, offset, limit", httpx.User, nil, List{}, s.handleList),
+		r("GET", "list", "Books you can see. Query: search, format, rules, sort (also author and series), order, seed, offset, limit, only=ids", httpx.User, nil, List{}, s.handleList),
 		r("GET", "item/{id}", "One book", httpx.User, nil, Detail{}, s.handleBook),
 		r("GET", "item/{id}/contents", "Chapters of an EPUB, or how many pages a comic has", httpx.User, nil, Contents{}, s.handleContents),
 		r("GET", "item/{id}/epub/{path...}", "A file from inside an EPUB", httpx.User, nil, nil, s.handleEPUB),
@@ -181,12 +182,37 @@ func (s *service) handleList(w http.ResponseWriter, r *http.Request) error {
 		where += ` AND l.kind = 'books' AND ` + ext
 		args = append(args, "%."+q.Get("format"), "%."+q.Get("format"))
 	}
+	rules, err := library.ParseRules(r)
+	if err != nil {
+		return err
+	}
+	sql, more, err := s.lib.Where(u, rules)
+	if err != nil {
+		return err
+	}
+	where, args = where+" AND "+sql, append(args, more...)
+	if q.Get("only") == "ids" {
+		return s.lib.OnlyIDs(w, r, `FROM items i JOIN libraries l ON l.id = i.library_id LEFT JOIN books_meta m ON m.item_id = i.id WHERE `+where, args)
+	}
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM items i JOIN libraries l ON l.id = i.library_id LEFT JOIN books_meta m ON m.item_id = i.id WHERE `+where, args...).Scan(&out.Total); err != nil {
 		return err
 	}
+	order := bySeries
+	down := ""
+	if q.Get("order") == "desc" {
+		down = " DESC"
+	}
+	switch sort := q.Get("sort"); {
+	case sort == "author":
+		order = ` ORDER BY coalesce(m.author, '') = '', lower(m.author)` + down + `, lower(m.series), m.number, i.sort_title, i.id`
+	case sort != "" && sort != "series":
+		order = " ORDER BY " + library.SortFrom(r)
+	case down != "":
+		order = ` ORDER BY lower(coalesce(nullif(m.series, ''), i.sort_title)) DESC, coalesce(m.number, 0) DESC, i.sort_title DESC, i.id`
+	}
 	page := append([]any{u.ID}, args...)
 	page = append(page, httpx.QueryInt(r, "limit", 120, 1, 500), httpx.QueryInt(r, "offset", 0, 0, 1<<31-1))
-	if out.Books, err = s.books(ctx, `WHERE `+where+bySeries+` LIMIT ? OFFSET ?`, page...); err != nil {
+	if out.Books, err = s.books(ctx, `WHERE `+where+order+` LIMIT ? OFFSET ?`, page...); err != nil {
 		return err
 	}
 	return httpx.JSON(w, out)
@@ -418,6 +444,11 @@ var fileContent = map[string]string{
 }
 
 func (s *service) handleFile(w http.ResponseWriter, r *http.Request) error {
+	return s.sendFile(w, r, r.URL.Query().Get("download") != "")
+}
+
+// sendFile sends a book to read, or to keep.
+func (s *service) sendFile(w http.ResponseWriter, r *http.Request, keep bool) error {
 	b, err := s.load(r)
 	if err != nil {
 		return err
@@ -438,7 +469,12 @@ func (s *service) handleFile(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Cache-Control", "private, no-cache")
-	if r.URL.Query().Get("download") != "" {
+	if keep {
+		if r.Method == http.MethodGet {
+			if err := s.auth.Download(r.Context(), auth.From(r.Context()), fmt.Sprintf("file:%d", f.ID), info.Size); err != nil {
+				return err
+			}
+		}
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
 	}
 	http.ServeContent(w, r, "", time.UnixMilli(info.Modified), body)

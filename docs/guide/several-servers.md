@@ -6,6 +6,15 @@
 
 **Linked servers.** One owner saves a link file and the other opens it. Either can then offer access to the other's people, who accept it under Your servers.
 
+**Copies between linked servers.** When someone uses your server but not your friend's, your server can fetch a copy for them.
+
+1. Your friend opens Settings, Access files and linked servers, What it may copy, and picks libraries. Nothing is shared before that. They can also set the most GB in 7 days and a top speed.
+2. You open Copies from linked servers, find the title and choose Copy here. Members can ask there too, and you allow or refuse it.
+
+The copy is saved in your first library of the same kind that has a folder on your server's own disks. It waits when your friend's limit is reached or their server is off, and continues where it stopped. Files that are already there are never replaced. Photos, private libraries and the adult area are never offered.
+
+**Download limits.** Under Settings, People, you can set how many GB each person may download in 7 days. Playing does not count.
+
 **New phone or TV.** Under Your servers, choose Get a code and enter it on the new device.
 
 **What travels.** Your name, password, and movie and episode history. Nothing from the adult area, which keeps no history. A server that is switched off catches up when it is next reachable. Two-step sign-in is set on each server.

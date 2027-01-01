@@ -174,6 +174,9 @@ func (r *round) judge(res indexer.Result) *Candidate {
 	if res.Protocol == indexer.Usenet && r.MaxAgeDays > 0 && res.Published > 0 && r.now.UnixMilli()-res.Published > int64(r.MaxAgeDays)*86_400_000 {
 		no("It is older than your Usenet provider keeps")
 	}
+	if age := time.Duration(r.now.UnixMilli()-res.Published) * time.Millisecond; res.Protocol == indexer.Usenet && res.Published > 0 && age < time.Duration(r.minAge)*time.Minute {
+		later("It was posted so recently that parts may be missing")
+	}
 	if !slices.ContainsFunc(r.clients, func(d download.Config) bool { return d.Enabled && d.Protocol == res.Protocol }) {
 		later("There is no %s download program", res.Protocol)
 	}

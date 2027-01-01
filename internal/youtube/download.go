@@ -124,6 +124,9 @@ func (s *service) handleSaveSettings(w http.ResponseWriter, r *http.Request) err
 	return s.handleSettings(w, r)
 }
 
+// enqueue asks for a download, unless there is one already.
+const enqueue = `UPDATE youtube_videos SET status = 'queued', error = '', attempts = 0, retry_at = 0 WHERE id = ? AND status IN ('', 'failed', 'removed')`
+
 func (s *service) handleDownload(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	id, err := httpx.ID(r, "id")
@@ -137,7 +140,7 @@ func (s *service) handleDownload(w http.ResponseWriter, r *http.Request) error {
 	if !c.Enabled {
 		return httpx.Conflict("Turn downloads on in Settings, YouTube first.")
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE youtube_videos SET status = 'queued', error = '', attempts = 0, retry_at = 0 WHERE id = ? AND status IN ('', 'failed', 'removed')`, id)
+	res, err := s.db.ExecContext(ctx, enqueue, id)
 	if err != nil {
 		return err
 	}

@@ -88,6 +88,7 @@ type entry struct {
 	ID        string
 	Title     string
 	Published int64 // milliseconds
+	Short     bool
 }
 
 type feed struct {
@@ -146,6 +147,9 @@ func parseFeed(raw []byte) (feed, error) {
 			ID        string `xml:"videoId"`
 			Title     string `xml:"title"`
 			Published string `xml:"published"`
+			Link      struct {
+				Href string `xml:"href,attr"`
+			} `xml:"link"`
 		} `xml:"entry"`
 	}
 	if err := xml.Unmarshal(raw, &x); err != nil {
@@ -157,7 +161,7 @@ func parseFeed(raw []byte) (feed, error) {
 			continue
 		}
 		t, _ := time.Parse(time.RFC3339, e.Published)
-		f.Entries = append(f.Entries, entry{e.ID, e.Title, t.UnixMilli()})
+		f.Entries = append(f.Entries, entry{e.ID, e.Title, t.UnixMilli(), strings.Contains(e.Link.Href, "/shorts/")})
 	}
 	return f, nil
 }

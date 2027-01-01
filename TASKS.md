@@ -99,17 +99,19 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **N-05 Play files from a joined computer,** including converting them on the main host when needed.
 - [x] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
 - [x] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
+- [x] **N-09 Copies between linked servers.** A server fetches titles from another owner's server for its own people, within the libraries, weekly amount and speed that owner allows. Members ask and an admin allows it.
+- [x] **N-10 Download limits:** GB in 7 days for each person, and for each linked server.
 - [x] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
 
 ## Phase 2: Servarr features in one place
 
 ### Shared engine
 
-- [x] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics.
-- [x] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet and Synology Download Station. Torrents also work with no other program, through the built-in downloader.
+- [x] **S-01 Indexers (replaces Prowlarr).** Torznab and Newznab sources set up once and used by every module, with per-indexer limits, proxies, health and statistics. Sources can be taken over from Prowlarr or Jackett, or be an RSS feed or the Internet Archive, and a table shows which library has none yet.
+- [x] **S-02 Download clients.** qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet, aria2, Synology Download Station, and any other program through a folder. Pausing, queue order, file choice, speed limits, trackers and sharing goals work from the Downloads page. Torrents also work with no other program, through the built-in downloader.
 - [x] **S-03 Release parser** for titles, seasons, anime numbering, quality, language and group. *Done when:* it passes a large test set of real release names.
 - [x] **S-04 Decision engine:** quality profiles, custom formats with scores, delay and release profiles, cutoffs and upgrades.
-- [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release.
+- [x] **S-05 Search:** automatic, manual and RSS, with a clear reason for each rejected release. The Search page looks for anything, also what nobody follows.
 - [x] **S-06 Import and sort files:** hardlink, copy or move, naming tokens with a live preview, archive extraction, permissions and a recycle bin.
 - [x] **S-07 Sort an existing messy folder.** Show a dry run first and allow undo.
 - [x] **S-08 Queue, history, blocklist, failed download handling, calendar and wanted list.**

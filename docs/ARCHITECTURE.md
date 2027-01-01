@@ -68,6 +68,12 @@ The main host has the database, accounts and web app, and can use the owner's ow
 - A joined computer only saves, renames or removes files if its owner allowed changes. Even then it only removes files that were first set aside under a `.videoplus-` name (`internal/nodes/replace.go`). A worker can only fetch the files of the conversions it was given.
 - When a computer is offline its titles stay in the library, and playing one says that it is offline.
 
+## Copies between linked servers
+
+`internal/network/share.go` gives and `copy.go` takes. The taking server always connects, with requests signed by its key. The giving server checks the owner's choice, the weekly limit and the speed for every file, and sends one file at a time to each server. The taking server checks every path it is given, writes through `os.Root` under a hidden name, and never replaces a file.
+
+Anything that lets a person keep a file calls `auth.Service.Download`, which counts it and applies their limit.
+
 ## Working on it
 
 ```sh

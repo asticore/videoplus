@@ -598,6 +598,36 @@ type Place struct {
 	Cover   int64  `json:"cover"`
 }
 
+// Camera is a camera or phone and how many photos it took.
+type Camera struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+func (s *service) handleCameras(w http.ResponseWriter, r *http.Request) error {
+	where, args, err := s.where(r.Context(), auth.From(r.Context()), Filter{})
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.QueryContext(r.Context(), `SELECT p.camera, count(*)`+from+`WHERE `+where+` AND p.camera <> '' GROUP BY p.camera ORDER BY count(*) DESC LIMIT 200`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []Camera{}
+	for rows.Next() {
+		var c Camera
+		if err := rows.Scan(&c.Name, &c.Count); err != nil {
+			return err
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return httpx.JSON(w, out)
+}
+
 func (s *service) handlePlaces(w http.ResponseWriter, r *http.Request) error {
 	where, args, err := s.where(r.Context(), auth.From(r.Context()), Filter{Country: r.URL.Query().Get("country")})
 	if err != nil {

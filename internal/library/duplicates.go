@@ -309,33 +309,34 @@ func (s *Service) handleRemoveCopies(w http.ResponseWriter, r *http.Request) err
 		if err := s.setAside(ctx, files[id]); err != nil {
 			return err
 		}
+		if err := s.refreshFile(ctx, id); err != nil {
+			return err
+		}
 	}
 	return httpx.NoContent(w)
 }
 
-// setAside renames a file to a hidden name beside where it is, so it can be put
-// back. The caller holds the scanning lock.
+// setAside hides a file next to where it was. It can be put back.
 func (s *Service) setAside(ctx context.Context, c Copy) error {
 	m, err := s.mover(c.at.Node)
 	if err != nil {
 		return err
 	}
-	id := c.FileID
-	hidden := path.Join(path.Dir(c.at.Rel), fmt.Sprintf(".videoplus-bin-%d%s", id, path.Ext(c.at.Rel)))
+	hidden := path.Join(path.Dir(c.at.Rel), fmt.Sprintf(".videoplus-bin-%d%s", c.FileID, path.Ext(c.at.Rel)))
 	if err := m.Rename(ctx, c.at.Root, c.at.Rel, hidden); err != nil {
 		return httpx.Conflict("%s could not be removed: %s.", path.Base(c.at.Rel), err)
 	}
 	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET missing_at = ? WHERE id = ?`, db.Now(), id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE files SET missing_at = ? WHERE id = ?`, db.Now(), c.FileID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO removed_files (file_id, hidden, title, at) VALUES (?, ?, ?, ?)`, id, hidden, c.Title, db.Now())
+		_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO removed_files (file_id, hidden, title, at) VALUES (?, ?, ?, ?)`, c.FileID, hidden, c.Title, db.Now())
 		return err
 	})
 	if err != nil {
 		return errors.Join(err, m.Rename(ctx, c.at.Root, hidden, c.at.Rel))
 	}
-	return s.refreshFile(ctx, id)
+	return nil
 }
 
 func (s *Service) refreshFile(ctx context.Context, file int64) error {
