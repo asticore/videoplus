@@ -21,6 +21,7 @@
       ...on.flatMap((m) => (m.settings ?? []).flatMap((s, i) => (hasKind(s.kinds) ? [section(i ? `${m.id}-${i}` : m.id, m.group ?? 'Library', s.label, s.load)] : []))),
       section('streaming', 'Server', 'Streaming', () => import('./Streaming.svelte')),
       section('people', 'Server', 'People', () => import('./People.svelte')),
+      section('access', 'Server', 'Library access', () => import('./Access.svelte')),
       section('activity', 'Server', 'Sign-in log', () => import('./Audit.svelte')),
       section('features', 'Server', 'Features', () => import('./Features.svelte')),
       section('backups', 'Server', 'Backups', () => import('./Backups.svelte')),
