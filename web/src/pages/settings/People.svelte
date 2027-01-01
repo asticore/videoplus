@@ -38,6 +38,7 @@
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+<p><a href="/settings/access">Manage who can see each library</a></p>
 <section class="panel">
   <ul class="list">
     {#each people as u (u.id)}
