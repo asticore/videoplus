@@ -49,7 +49,8 @@ What was looked at: the web apps of Plex, Lidarr, Pinchflat and PhotoPrism were 
 | Who is watching, history and statistics | Had it | Settings |
 | Accounts, profiles, age limits, access to each library, invitations | Had it | Settings, People and Library access |
 | Webhooks, encrypted connections, remote access | Had it | Settings |
-| Limits on streams and quality for each account | Had it | Settings, People |
+| A limit on video quality for each account | Had it | Settings, People |
+| A limit on how many streams an account may have open | Missing | |
 | iPhone, iPad and TV apps of its own | Missing | The web app can be installed on the home screen. Jellyfin apps can connect |
 | Sonic analysis, radio and mixes | Missing | |
 | Movies and shows streamed by Plex itself, and Discover | Left out | Video Plus only shows your own things |
@@ -80,10 +81,10 @@ What was looked at: the web apps of Plex, Lidarr, Pinchflat and PhotoPrism were 
 | Filter on author, series, genre, tag, language, publisher, format, read, reading, without an author | Added | Books, Filters |
 | Smart filters | Added | Books, Save as list |
 | Edit, rename and mark many at once | Added | Books, Choose |
-| Reader for EPUB, PDF and comics, bookmarks, sleep timer, chapters, speed | Had it | Books |
+| Reader for EPUB, PDF and comics, keeping your place, sleep timer, chapters, speed | Had it | Books |
 | Other reading apps (OPDS) and sending to devices | Had it | Books |
 | Fetch details online for books | Missing | Details come from the files and the files beside them |
-| Annotations shared between people, and reading goals | Left out | |
+| Bookmarks, annotations and reading goals | Missing | |
 
 ## RomM: games
 
@@ -95,7 +96,7 @@ What was looked at: the web apps of Plex, Lidarr, Pinchflat and PhotoPrism were 
 | Match again, edit and remove many | Added | Games, Choose |
 | Play in the browser, save states, covers and details from IGDB | Had it | Games |
 | Rename files | Left out | Disc files name each other, and covers are found by file name |
-| Firmware management and achievements | Missing | |
+| Achievements, and a page to manage firmware (files in a folder named bios are used) | Missing | |
 
 ## PhotoPrism and Synology Photos: photos
 
