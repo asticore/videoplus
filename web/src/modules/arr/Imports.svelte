@@ -23,6 +23,11 @@
     }, 250)
     return () => clearTimeout(t)
   })
+  const tokens = (k: Kind) => [
+    ...(k.unit === 'episode' ? ['{Series Title}', '{Series TitleYear}', '{season:00}', '{episode:00}', '{absolute:000}', '{Air-Date}', '{Episode Title}'] : k.id === 'movies' ? ['{Movie Title}', '{Movie TitleThe}', '{Movie Collection}'] : ['{Title}', '{Unit Title}']),
+    '{Release Year}', '{Quality Full}', '{Quality Title}', '{MediaInfo Simple}', '{MediaInfo VideoCodec}', '{MediaInfo AudioCodec}', '{MediaInfo AudioChannels}', '{MediaInfo VideoDynamicRangeType}', '{MediaInfo AudioLanguages}',
+    '{Edition Tags}', '{Custom Formats}', '{-Release Group}', '{Original Title}', '{TmdbId}', '{ImdbId}', ...(k.unit === 'episode' ? ['{TvdbId}'] : []),
+  ]
   async function save(e: SubmitEvent) {
     e.preventDefault()
     busy = true
@@ -78,14 +83,20 @@
           <div class="stack">
             <label>Folder<input bind:value={s.naming[k.id].folder} /></label>
             {#if !k.single}<label>Folder for {k.unit === 'episode' ? 'a season' : `one ${k.unit}`}<input bind:value={s.naming[k.id].season} /></label>{/if}
+            {#if k.unit === 'episode'}<label>Folder for specials<input bind:value={s.naming[k.id].specials} placeholder="Specials" /></label>{/if}
             <label>File<input bind:value={s.naming[k.id].file} /></label>
             {#if k.unit === 'episode'}
               <label>File of a daily show<input bind:value={s.naming[k.id].daily} /></label>
               {#if p?.daily}<small class="muted break">{p.daily}</small>{/if}
               <label>File of an anime show<input bind:value={s.naming[k.id].anime} /></label>
               {#if p?.anime}<small class="muted break">{p.anime}</small>{/if}
+              <label>File with several episodes<select bind:value={s.naming[k.id].several}><option value="">S01E01-E03</option><option value="short">S01E01-03</option><option value="repeat">S01E01E02E03</option><option value="each">S01E01-E02-E03</option></select></label>
+              {#if p?.several}<small class="muted break">{p.several}</small>{/if}
             {/if}
-            <p class="muted">Words in braces are filled in, such as {'{Release Year}'}, {'{Quality Full}'} or {'{Release Group}'}. The names of Radarr and Sonarr work too.</p>
+            <label>A colon in a name becomes<select bind:value={s.naming[k.id].colon}><option value="">A dash, with spaces where they fit</option><option value="dash">A dash, as in Name- Part</option><option value="spacedash">A dash with spaces</option><option value="space">A space</option><option value="none">Nothing</option><option value="ratio">A sign that looks like a colon</option></select></label>
+            <label class="check"><input type="checkbox" bind:checked={s.naming[k.id].strip} />Leave out other characters that file names can't hold, in place of writing something like them</label>
+            <p class="muted">Words in braces are filled in. The names of Radarr and Sonarr work too. Press one to add it to the file name.</p>
+            <div class="tokens">{#each tokens(k) as t (t)}<button type="button" class="quiet" onclick={() => (s!.naming[k.id].file += ` ${t}`)}>{t}</button>{/each}</div>
           </div>
         </details>
       {/each}
@@ -97,6 +108,8 @@
 
 <style>
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; align-items: end; }
+  .tokens { display: flex; flex-wrap: wrap; }
+  .tokens button { font-size: 0.85rem; padding: 0 10px; }
   h3 { font-size: 1rem; }
   summary { cursor: pointer; padding: 10px 0; display: grid; gap: 4px; }
 </style>

@@ -36,12 +36,38 @@ func TestNaming(t *testing.T) {
 		{tv, "{season}x{episode:00}", show, eps, ef, "1x02-03"},
 		{tv, "{Series Title} {Air-Date} {absolute:000}", show, eps[:1], ef, "The Example - Part Two 2024-05-08 002"},
 	} {
-		if got := render(c.k, c.pattern, c.t, c.u, c.f); got != c.want {
+		if got := (Naming{}).render(c.k, c.pattern, c.t, c.u, c.f); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.pattern, got, c.want)
 		}
 	}
-	if got := render(tv, tv.Naming.File, show, []Unit{long}, ef); len(got) > 240 || !strings.Contains(got, "S01E02") || !strings.HasSuffix(got, "-GROUP") {
+	if got := (Naming{}).render(tv, tv.Naming.File, show, []Unit{long}, ef); len(got) > 240 || !strings.Contains(got, "S01E02") || !strings.HasSuffix(got, "-GROUP") {
 		t.Errorf("%d bytes: %s", len(got), got)
+	}
+	three := append(eps[:2:2], Unit{Season: 1, Number: 4, Title: "The Fourth One"})
+	for _, c := range []struct {
+		n    Naming
+		want string
+	}{
+		{Naming{}, "The Example - Part Two S01E02-E04"},
+		{Naming{Colon: "dash", Several: "short"}, "The Example- Part Two S01E02-04"},
+		{Naming{Colon: "none", Several: "repeat"}, "The Example Part Two S01E02E03E04"},
+		{Naming{Strip: true, Several: "each"}, "The Example Part Two S01E02-E03-E04"},
+	} {
+		if got := c.n.render(tv, "{Series Title} S{season:00}E{episode:00}", show, three, ef); got != c.want {
+			t.Errorf("got %s, want %s", got, c.want)
+		}
+	}
+	n := tv.Naming
+	n.Specials = "Extras"
+	if got := n.target(tv, show, []Unit{{Number: 1}}, ef); !strings.HasPrefix(got, "Extras/") {
+		t.Error(got)
+	}
+	show.Flat = true
+	if got := n.target(tv, show, eps, ef); strings.Contains(got, "/") {
+		t.Error(got)
+	}
+	if n.Specials = "a/b"; n.check(tv) == nil {
+		t.Error("a path was accepted for the specials")
 	}
 	for _, k := range []Kind{movies, tv} {
 		if err := k.Naming.check(k); err != nil {

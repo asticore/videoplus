@@ -176,18 +176,7 @@ func fetchMovie(ctx context.Context, s *Service, ids map[string]string) (Info, [
 		return Info{}, nil, err
 	}
 	i := toInfo(m)
-	// The day it can be had in good quality, as far as is known.
-	out := i.Digital
-	if out == "" || i.Physical != "" && i.Physical < out {
-		out = i.Physical
-	}
-	cinema := i.Cinema
-	if cinema == "" {
-		cinema = i.Released
-	}
-	if d, err := time.Parse(time.DateOnly, cinema); err == nil && (out == "" || out < cinema) {
-		out = d.AddDate(0, 0, 90).Format(time.DateOnly)
-	}
+	out, cinema := i.home()
 	i.Status = "announced"
 	switch today := time.Now().Format(time.DateOnly); {
 	case out != "" && out <= today:
@@ -196,6 +185,40 @@ func fetchMovie(ctx context.Context, s *Service, ids map[string]string) (Info, [
 		i.Status = "cinema"
 	}
 	return i, []Unit{{Title: i.Title, Released: out, Runtime: i.Runtime, Monitored: true}}, nil
+}
+
+// home returns the day a movie can be had in good quality, as far as is known,
+// and the day it came to the cinema.
+func (i Info) home() (out, cinema string) {
+	out = i.Digital
+	if out == "" || i.Physical != "" && i.Physical < out {
+		out = i.Physical
+	}
+	cinema = i.Cinema
+	if cinema == "" {
+		cinema = i.Released
+	}
+	if d, err := time.Parse(time.DateOnly, cinema); err == nil && (out == "" || out < cinema) {
+		out = d.AddDate(0, 0, 90).Format(time.DateOnly)
+	}
+	return out, cinema
+}
+
+// from returns the day to start looking for a movie, which the owner can put
+// before the day it is out at home.
+func (t Title) from() string {
+	out, cinema := t.home()
+	switch t.Available {
+	case "cinema":
+		if cinema != "" && (out == "" || cinema < out) {
+			return cinema
+		}
+	case "announced":
+		if added := time.UnixMilli(t.AddedAt).Format(time.DateOnly); out == "" || added < out {
+			return added
+		}
+	}
+	return out
 }
 
 func (s *Service) maze() *meta.TVmaze { return &meta.TVmaze{Base: s.tvmazeAPI, Client: s.http} }
