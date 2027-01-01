@@ -137,7 +137,10 @@ func TestCopyFromLinkedServer(t *testing.T) {
 	})
 	other.do("PUT", share, otherAdmin, network.ShareInput{Libraries: []int64{lib.ID}}, 204, nil)
 	home.do("POST", "/api/network/copies/"+itoa(home.copies(homeAdmin).Copies[0].ID)+"/start", homeAdmin, nil, 204, nil)
-	until(t, "the second copy", func() bool { _, err := os.Stat(filepath.Join(ours, "Ronin (1998)", "Ronin (1998).mkv")); return err == nil })
+	until(t, "the second copy", func() bool {
+		_, err := os.Stat(filepath.Join(ours, "Ronin (1998)", "Ronin (1998).mkv"))
+		return err == nil
+	})
 
 	// A film that is already there, but different, is never replaced.
 	touch(t, ours, "Alien (1979)", "Alien (1979).mkv")
