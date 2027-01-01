@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asticore/videoplus/internal/arr"
 	"github.com/asticore/videoplus/internal/arr/indexer"
@@ -116,7 +117,23 @@ func (w *world) library(kind string) (int64, string) {
 	dir := w.t.TempDir()
 	var l library.Library
 	w.do("POST", "/api/libraries", library.LibraryInput{Name: kind, Kind: kind, Folders: []library.Folder{{Path: dir}}}, 201, &l)
+	w.scannedSince(l.ID, 0) // the scan that adding it starts
 	return l.ID, dir
+}
+
+// scannedSince waits for a scan that finished after at, and returns its library.
+func (w *world) scannedSince(lib, at int64) (out library.Library) {
+	w.t.Helper()
+	w.until("the scan is done", func() bool {
+		var all []library.Library
+		w.do("GET", "/api/libraries", nil, 200, &all)
+		i := slices.IndexFunc(all, func(l library.Library) bool { return l.ID == lib && l.LastScannedAt != nil && *l.LastScannedAt > at })
+		if i >= 0 {
+			out = all[i]
+		}
+		return i >= 0
+	})
+	return out
 }
 
 func (w *world) write(dir string, files ...string) {
@@ -134,12 +151,13 @@ func (w *world) write(dir string, files ...string) {
 
 func (w *world) scanned(lib int64) {
 	w.t.Helper()
+	// Items appear while a scan is still running, so wait for it to finish.
+	before := *w.scannedSince(lib, 0).LastScannedAt
+	time.Sleep(2 * time.Millisecond) // times are milliseconds
 	w.do("POST", fmt.Sprintf("/api/libraries/%d/scan", lib), nil, 204, nil)
-	w.until("the scan is done", func() bool {
-		var all []library.Library
-		w.do("GET", "/api/libraries", nil, 200, &all)
-		return slices.ContainsFunc(all, func(l library.Library) bool { return l.ID == lib && l.LastScannedAt != nil && l.Items > 0 })
-	})
+	if w.scannedSince(lib, before).Items == 0 {
+		w.t.Fatal("the scan found nothing")
+	}
 }
 
 func TestAlbum(t *testing.T) {
