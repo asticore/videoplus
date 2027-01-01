@@ -29,6 +29,10 @@ func TestRewrite(t *testing.T) {
 			if err := os.WriteFile(full, []byte(top+sound), 0o640); err != nil {
 				t.Fatal(err)
 			}
+			before, err := os.Stat(full) // Windows has no such modes
+			if err != nil {
+				t.Fatal(err)
+			}
 			old := map[string][][]byte{}
 			if err := rewrite(full, func(h *header) error {
 				for f, v := range map[string]string{"title": "Nyár 夏", "album": "New", "track": "7", "year": "1999"} {
@@ -54,7 +58,7 @@ func TestRewrite(t *testing.T) {
 					t.Errorf("%q is gone", keep)
 				}
 			}
-			if info, _ := os.Stat(full); info.Mode().Perm() != 0o640 {
+			if info, _ := os.Stat(full); info.Mode() != before.Mode() {
 				t.Errorf("mode = %v", info.Mode())
 			}
 			if err := rewrite(full, func(h *header) error {
