@@ -55,6 +55,30 @@ func TestChecksum(t *testing.T) {
 	}
 }
 
+func TestRulesWant(t *testing.T) {
+	short := entry{Title: "Quick tip", Published: 100, Short: true}
+	long := entry{Title: "Full Review: a camera", Published: 200}
+	for _, c := range []struct {
+		rules       Rules
+		short, long bool
+	}{
+		{Rules{}, true, true},
+		{Rules{NoShorts: true}, false, true},
+		{Rules{OnlyWords: "review, vlog"}, false, true},
+		{Rules{NotWords: "camera,"}, true, false},
+		{Rules{Since: 150}, false, true},
+		{Rules{OnlyWords: "tip", NotWords: "quick"}, false, false},
+	} {
+		if s, l := c.rules.wants(short), c.rules.wants(long); s != c.short || l != c.long {
+			t.Errorf("%+v: %v %v", c.rules, s, l)
+		}
+	}
+	f, err := parseFeed([]byte(`<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom"><title>A</title><entry><yt:videoId>oldoldold01</yt:videoId><title>x</title><link rel="alternate" href="https://www.youtube.com/shorts/oldoldold01"/><published>2026-01-01T00:00:00+00:00</published></entry></feed>`))
+	if err != nil || len(f.Entries) != 1 || !f.Entries[0].Short {
+		t.Errorf("feed = %+v, %v", f, err)
+	}
+}
+
 // Writes the file that yt-dlp would, where its arguments say.
 const fakeYtDlp = `#!/bin/sh
 [ "$1" = "--version" ] && { echo 2026.01.01; exit; }
@@ -161,6 +185,18 @@ func TestFollowDownloadAndRemove(t *testing.T) {
 	call("GET", "/api/youtube/videos", nil, 200, &list)
 	if len(list) != 3 || list[0].Status != "done" || list[1].Status != "done" || list[2].Status != "" || !list[0].New || list[2].New {
 		t.Fatalf("after download: %+v", list)
+	}
+	for query, want := range map[string]int{"search=NEW": 2, "status=done": 2, "status=none": 1, "watched=no": 3, "sort=oldest&shorts=no": 3, "sort=title&search=old": 1, "sort=found": 3} {
+		var some []Video
+		if call("GET", "/api/youtube/videos?"+query, nil, 200, &some); len(some) != want {
+			t.Errorf("%s gave %d videos, want %d", query, len(some), want)
+		}
+	}
+	yes := true
+	call("POST", "/api/youtube/videos/many", ManyInput{IDs: []int64{list[2].ID}, Watched: &yes}, 204, nil)
+	var seen []Video
+	if call("GET", "/api/youtube/videos?watched=yes", nil, 200, &seen); len(seen) != 1 || !seen[0].Watched {
+		t.Errorf("watched = %+v", seen)
 	}
 	newest := filepath.Join(folder, "A Channel", "Title [newnewnew02].mp4")
 	older := filepath.Join(folder, "A Channel", "Title [newnewnew01].mp4")

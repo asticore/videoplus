@@ -270,3 +270,32 @@ func (s *service) rematch(ctx context.Context, u auth.User, album int64, mbz str
 	}
 	return nil
 }
+
+// again looks albums up anew. An artist stands for all their albums and a song
+// for its album. forget also drops what they were matched with.
+func (s *service) again(ctx context.Context, ids []int64, forget bool) error {
+	const albums = `(SELECT id FROM items WHERE id = ?1 AND type = 'album' UNION SELECT id FROM items WHERE parent_id = ?1 AND type = 'album' UNION SELECT parent_id FROM items WHERE id = ?1 AND type = 'track')`
+	// An album a person called unknown to MusicBrainz stays so.
+	queries := []string{`DELETE FROM music_matches WHERE item_id IN ` + albums + ` AND (state <> 'manual' OR EXISTS (SELECT 1 FROM item_external_ids e WHERE e.item_id = music_matches.item_id AND e.source = '` + source + `'))`}
+	if forget {
+		queries = []string{`DELETE FROM music_matches WHERE item_id IN ` + albums, `DELETE FROM item_external_ids WHERE source = '` + source + `' AND item_id IN ` + albums}
+	}
+	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			for _, q := range queries {
+				if _, err := tx.ExecContext(ctx, q, id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	select {
+	case s.poke <- struct{}{}:
+	default:
+	}
+	return nil
+}

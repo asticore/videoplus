@@ -3,6 +3,7 @@ package music
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -101,17 +102,20 @@ var kindsOfRecord = []string{"album", "ep", "single", "live", "compilation", "so
 
 func (s *service) routes() []httpx.Route {
 	return []httpx.Route{
-		{Method: "GET", Path: "/api/music/artists", Access: httpx.User, Summary: "Artists by name. Query: search, offset, limit", Resp: ArtistPage{}, Handle: s.handleArtists},
+		{Method: "GET", Path: "/api/music/artists", Access: httpx.User, Summary: "Artists. Query: search, rules, sort, order, seed, offset, limit, only=ids", Resp: ArtistPage{}, Handle: s.handleArtists},
 		{Method: "GET", Path: "/api/music/artists/{id}", Access: httpx.User, Summary: "An artist with their albums", Resp: ArtistDetail{}, Handle: s.handleArtist},
-		{Method: "GET", Path: "/api/music/albums", Access: httpx.User, Summary: "Albums. Query: search, sort (title, artist, added, year, played), offset, limit", Resp: AlbumPage{}, Handle: s.handleAlbums},
+		{Method: "GET", Path: "/api/music/albums", Access: httpx.User, Summary: "Albums. Query: search, rules, sort (also artist), order, seed, offset, limit, only=ids", Resp: AlbumPage{}, Handle: s.handleAlbums},
 		{Method: "GET", Path: "/api/music/albums/{id}", Access: httpx.User, Summary: "An album with its songs", Resp: AlbumDetail{}, Handle: s.handleAlbum},
 		{Method: "GET", Path: "/api/music/albums/{id}/candidates", Access: httpx.Admin, Summary: "What an album may be on MusicBrainz. Query: term", Resp: []Candidate{}, Handle: s.handleCandidates},
 		{Method: "PUT", Path: "/api/music/albums/{id}/match", Access: httpx.Admin, Summary: "Say which album on MusicBrainz it is", Req: MatchInput{}, Handle: s.handleMatch},
-		{Method: "GET", Path: "/api/music/songs", Access: httpx.User, Summary: "Songs. Query: search, artist, sort (title, added, played, random), offset, limit", Resp: SongPage{}, Handle: s.handleSongs},
+		{Method: "GET", Path: "/api/music/songs", Access: httpx.User, Summary: "Songs. Query: search, artist, ids (such as 1,2), rules, sort (also artist and album), order, seed, offset, limit, only=ids", Resp: SongPage{}, Handle: s.handleSongs},
 		{Method: "GET", Path: "/api/music/songs/{id}/lyrics", Access: httpx.User, Summary: "The text of a song, with times when known", Resp: Lyrics{}, Handle: s.handleLyrics},
 		{Method: "POST", Path: "/api/music/songs/{id}/played", Access: httpx.User, Summary: "Count one play", Handle: s.handlePlayed},
 		{Method: "GET", Path: "/api/music/files/{id}/parts", Access: httpx.User, Summary: "Where the pieces of a song are, to play songs without gaps", Resp: Parts{}, Handle: s.handleParts},
 		{Method: "GET", Path: "/api/music/files/{id}/audio", Access: httpx.User, Summary: "A song as FLAC in MP4. Supports ranges", Handle: s.handleAudio},
+		{Method: "POST", Path: "/api/music/tags/preview", Access: httpx.Admin, Summary: "What changes when files get the tags that the library shows", Req: RetagInput{}, Resp: Retags{}, Handle: s.handlePreviewTags},
+		{Method: "POST", Path: "/api/music/tags", Access: httpx.Admin, Summary: "Write those tags into files", Req: RetagFiles{}, Resp: []Retag{}, Handle: s.handleWriteTags},
+		{Method: "POST", Path: "/api/music/tags/undo", Access: httpx.Admin, Summary: "Put back the tags files had before Video Plus first changed them", Req: RetagFiles{}, Resp: []Retag{}, Handle: s.handleUndoTags},
 		{Method: "GET", Path: "/api/music/settings", Access: httpx.Admin, Summary: "Music settings", Resp: Settings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/music/settings", Access: httpx.Admin, Summary: "Change music settings", Req: Settings{}, Resp: Settings{}, Handle: s.handleSaveSettings},
 	}
@@ -178,8 +182,34 @@ func page[T any](ctx context.Context, s *service, columns, tables string, f *fil
 	return out, total, rows.Err()
 }
 
-func (s *service) artists(ctx context.Context, f *filter, limit, offset int) ([]Artist, int, error) {
-	return page(ctx, s, `i.id, i.title, (SELECT count(*) FROM items b WHERE b.parent_id = i.id AND b.available = 1), `+hasImage+`i.id)`, artistTables, f, `i.sort_title, i.id`, limit, offset,
+// chosen adds the filters a person chose.
+func (s *service) chosen(r *http.Request, f *filter) error {
+	rules, err := library.ParseRules(r)
+	if err != nil {
+		return err
+	}
+	sql, args, err := s.lib.Where(auth.From(r.Context()), rules)
+	if err != nil {
+		return err
+	}
+	f.and(sql, args...)
+	return nil
+}
+
+// sorted is the ORDER BY of a list. own holds the orders that only music has.
+func sorted(r *http.Request, own map[string]string) string {
+	q := r.URL.Query()
+	if o, ok := own[q.Get("sort")]; ok {
+		if q.Get("order") == "desc" {
+			o = strings.Replace(o, ",", " DESC,", 1)
+		}
+		return o
+	}
+	return library.SortFrom(r)
+}
+
+func (s *service) artists(ctx context.Context, f *filter, order string, limit, offset int) ([]Artist, int, error) {
+	return page(ctx, s, `i.id, i.title, (SELECT count(*) FROM items b WHERE b.parent_id = i.id AND b.available = 1), `+hasImage+`i.id)`, artistTables, f, order, limit, offset,
 		func(r *sql.Rows, a *Artist) error { return r.Scan(&a.ID, &a.Name, &a.Albums, &a.Image) })
 }
 
@@ -209,7 +239,14 @@ func span(r *http.Request, def int) (limit, offset int) {
 
 func (s *service) handleArtists(w http.ResponseWriter, r *http.Request) error {
 	limit, offset := span(r, 100)
-	l, n, err := s.artists(r.Context(), see(auth.From(r.Context()), "artist").search(r.URL.Query().Get("search"), "i.title"), limit, offset)
+	f := see(auth.From(r.Context()), "artist").search(r.URL.Query().Get("search"), "i.title")
+	if err := s.chosen(r, f); err != nil {
+		return err
+	}
+	if r.URL.Query().Get("only") == "ids" {
+		return s.lib.OnlyIDs(w, r, artistTables+f.where, f.args)
+	}
+	l, n, err := s.artists(r.Context(), f, sorted(r, nil), limit, offset)
 	if err != nil {
 		return err
 	}
@@ -222,7 +259,7 @@ func (s *service) handleArtist(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, u := r.Context(), auth.From(r.Context())
-	l, _, err := s.artists(ctx, see(u, "artist").and("i.id = ?", id), 1, 0)
+	l, _, err := s.artists(ctx, see(u, "artist").and("i.id = ?", id), "i.id", 1, 0)
 	if err != nil {
 		return err
 	}
@@ -240,15 +277,16 @@ func (s *service) handleAlbums(w http.ResponseWriter, r *http.Request) error {
 	limit, offset := span(r, 100)
 	ctx, u, q := r.Context(), auth.From(r.Context()), r.URL.Query()
 	f := see(u, "album").search(q.Get("search"), "i.title", "a.title")
-	order := map[string]string{"artist": `a.sort_title, i.year, i.sort_title, i.id`, "added": `i.added_at DESC, i.id DESC`, "year": `i.year DESC, i.sort_title, i.id`}[q.Get("sort")]
-	if order == "" {
-		order = `i.sort_title, i.year, i.id`
+	if err := s.chosen(r, f); err != nil {
+		return err
+	}
+	if q.Get("only") == "ids" {
+		return s.lib.OnlyIDs(w, r, albumTables+f.where, f.args)
 	}
 	if q.Get("sort") == "played" {
-		const last = `(SELECT max(p.updated_at) FROM progress p JOIN items t ON t.id = p.item_id WHERE t.parent_id = i.id AND p.plays > 0 AND p.user_id = ?)`
-		f.and(last+` IS NOT NULL`, u.ID)
-		order = strings.ReplaceAll(last, "?", itoa(u.ID)) + ` DESC, i.id`
+		f.and(`EXISTS (SELECT 1 FROM progress p JOIN items t ON t.id = p.item_id WHERE t.parent_id = i.id AND p.plays > 0 AND p.user_id = ?)`, u.ID)
 	}
+	order := sorted(r, map[string]string{"artist": `a.sort_title, i.year, i.sort_title, i.id`})
 	l, n, err := s.albums(ctx, f, order, limit, offset)
 	if err != nil {
 		return err
@@ -301,15 +339,27 @@ func (s *service) handleSongs(w http.ResponseWriter, r *http.Request) error {
 	if id := httpx.QueryInt(r, "artist", 0, 0, 1<<31-1); id > 0 {
 		f.and("a.id = ?", id)
 	}
-	order := map[string]string{"added": `i.added_at DESC, i.id DESC`, "random": `random()`, "album": `b.year, b.sort_title, b.id, i.season, i.number, i.id`}[q.Get("sort")]
-	if order == "" {
-		order = `i.sort_title, i.id`
+	if ids := q.Get("ids"); ids != "" {
+		f.and("i.id IN (SELECT value FROM json_each(?))", "["+ids+"]")
+		if !json.Valid([]byte("[" + ids + "]")) {
+			return httpx.BadRequest("Name the songs by their numbers, such as 1,2.")
+		}
 	}
-	if q.Get("sort") == "played" {
-		const plays = `coalesce((SELECT p.plays FROM progress p WHERE p.item_id = i.id AND p.user_id = ?), 0)`
-		f.and(plays+` > 0`, u.ID)
-		order = strings.ReplaceAll(plays, "?", itoa(u.ID)) + ` DESC, i.sort_title, i.id`
+	if err := s.chosen(r, f); err != nil {
+		return err
 	}
+	if q.Get("only") == "ids" {
+		return s.lib.OnlyIDs(w, r, songTables+f.where, f.args)
+	}
+	own := map[string]string{"artist": `a.sort_title, b.year, b.sort_title, b.id, i.season, i.number, i.id`, "album": `b.sort_title, b.id, i.season, i.number, i.id`}
+	if httpx.QueryInt(r, "artist", 0, 0, 1<<31-1) > 0 {
+		own["album"] = `b.year, b.sort_title, b.id, i.season, i.number, i.id` // one artist's albums in order
+	}
+	if q.Get("sort") == "played" { // the songs played most, as the apps show them
+		f.and(`EXISTS (SELECT 1 FROM progress p WHERE p.item_id = i.id AND p.user_id = ? AND p.plays > 0)`, u.ID)
+		own["played"] = `(SELECT p.plays FROM progress p WHERE p.item_id = i.id AND p.user_id = ` + itoa(u.ID) + `) DESC, i.sort_title, i.id`
+	}
+	order := sorted(r, own)
 	l, n, err := s.songs(ctx, u, f, order, limit, offset)
 	if err != nil {
 		return err

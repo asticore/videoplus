@@ -72,6 +72,7 @@ type pending struct {
 	id    int64
 	title string
 	extra extra
+	ref   string // its id on IGDB, when it was found before
 }
 
 func (s *service) runMatch(ctx context.Context, raw json.RawMessage, report jobs.Report) error {
@@ -86,7 +87,7 @@ func (s *service) runMatch(ctx context.Context, raw json.RawMessage, report jobs
 	if c.ClientID == "" && c.NoThumbnails {
 		return nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT i.id, i.title, i.extra FROM items i LEFT JOIN games_state g ON g.item_id = i.id
+	rows, err := s.db.QueryContext(ctx, `SELECT i.id, i.title, i.extra, coalesce((SELECT e.value FROM item_external_ids e WHERE e.item_id = i.id AND e.source = 'igdb'), '') FROM items i LEFT JOIN games_state g ON g.item_id = i.id
 		WHERE i.library_id = ? AND i.type = 'game' AND i.available = 1 AND g.item_id IS NULL ORDER BY i.id`, p.LibraryID)
 	if err != nil {
 		return err
@@ -96,7 +97,7 @@ func (s *service) runMatch(ctx context.Context, raw json.RawMessage, report jobs
 	for rows.Next() {
 		var g pending
 		var x string
-		if err := rows.Scan(&g.id, &g.title, &x); err != nil {
+		if err := rows.Scan(&g.id, &g.title, &x, &g.ref); err != nil {
 			return err
 		}
 		if json.Unmarshal([]byte(x), &g.extra) == nil {
@@ -110,12 +111,18 @@ func (s *service) runMatch(ctx context.Context, raw json.RawMessage, report jobs
 		report(float64(n)/float64(len(todo)), g.title)
 		status := "unmatched"
 		if c.ClientID != "" {
-			found, err := s.search(ctx, c, g.extra.Platform, g.title)
+			var found []igdbGame
+			var err error
+			if _, bad := strconv.ParseInt(g.ref, 10, 64); bad == nil {
+				found, err = s.igdb(ctx, c, igdbFields+` where id = `+g.ref+`;`)
+			} else {
+				found, err = s.search(ctx, c, g.extra.Platform, g.title)
+			}
 			if err != nil {
 				return err
 			}
 			for _, f := range found {
-				if normal(f.Name) == normal(g.title) {
+				if g.ref != "" || normal(f.Name) == normal(g.title) {
 					if err := s.apply(ctx, g.id, f); err != nil {
 						return err
 					}
@@ -340,4 +347,45 @@ func (s *service) save(ctx context.Context, address, to string) error {
 		return err
 	}
 	return os.Rename(f.Name(), to)
+}
+
+// again looks games up anew. forget also drops what they were matched with.
+func (s *service) again(ctx context.Context, ids []int64, forget bool) error {
+	libs := map[int64]bool{}
+	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			var lib int64
+			if err := tx.QueryRowContext(ctx, `SELECT library_id FROM items WHERE id = ?`, id).Scan(&lib); err != nil {
+				return err
+			}
+			libs[lib] = true
+			if _, err := tx.ExecContext(ctx, `DELETE FROM games_state WHERE item_id = ?`, id); err != nil {
+				return err
+			}
+			if forget {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM item_external_ids WHERE item_id = ? AND source = 'igdb'`, id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for lib := range libs {
+		if err := s.queue(ctx, lib); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// platformName is SQL for the name of a game's platform.
+func platformName() string {
+	sql := "CASE json_extract(i.extra, '$.platform')"
+	for _, p := range platforms {
+		sql += " WHEN '" + p.id + "' THEN '" + strings.ReplaceAll(p.name, "'", "''") + "'"
+	}
+	return sql + " END"
 }

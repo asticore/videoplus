@@ -20,4 +20,4 @@ This guide is written from the code. Nothing in it has been tested on a real mac
 
 - [Installing](../INSTALL.md) is the short reference.
 - [How Video Plus is built](../ARCHITECTURE.md) is for developers.
-- [Plex feature check](../PLEX.md) lists what matches Plex and what does not.
+- [Comparison with Plex, Lidarr and others](../COMPARE.md) lists what matches those apps and what does not.

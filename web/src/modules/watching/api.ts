@@ -1,6 +1,7 @@
 import type { Item } from '../../lib/api'
+import type { Query } from '../../lib/filters'
 
-export type List = { id: number; name: string; kind: 'collection' | 'playlist'; count: number; first: number }
+export type List = { id: number; name: string; kind: 'collection' | 'playlist'; count: number; first: number; rules: Query | null }
 export type ListDetail = List & { editable: boolean; items: Item[] }
 export type Mine = { watchlist: boolean; rating: number; lists: number[] }
 export type Shelves = { watchlist: Item[]; recommended: Item[] }

@@ -3,6 +3,7 @@ package watching
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -21,6 +22,9 @@ type List struct {
 	Kind  string `json:"kind"`  // collection, playlist
 	Count int    `json:"count"` // of the titles you can see
 	First int64  `json:"first"` // for its picture, 0 when empty
+	// Rules choose the titles of a list that fills itself. It is null for a list
+	// that people fill.
+	Rules *library.Query `json:"rules"`
 }
 
 type ListDetail struct {
@@ -32,9 +36,12 @@ type ListDetail struct {
 type ListInput struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"` // cannot be changed later
+	// Rules make a list that fills itself. One that people fill cannot get them
+	// later, nor lose them.
+	Rules *library.Query `json:"rules"`
 }
 
-// OrderInput is the whole list in its new order.
+// OrderInput is the whole list in its new order, or the titles to add to it.
 type OrderInput struct {
 	Items []int64 `json:"items"`
 }
@@ -62,7 +69,9 @@ func (s *service) listRoutes() []httpx.Route {
 		{Method: "GET", Path: "/api/watching/lists", Access: httpx.User, Summary: "Collections and your playlists", Resp: []List{}, Handle: s.handleLists},
 		{Method: "POST", Path: "/api/watching/lists", Access: httpx.User, Summary: "Make a playlist, or a collection if you are an admin", Req: ListInput{}, Resp: List{}, Handle: s.handleNewList},
 		{Method: "GET", Path: "/api/watching/lists/{id}", Access: httpx.User, Summary: "One list and its titles", Resp: ListDetail{}, Handle: s.handleList},
+		{Method: "PUT", Path: "/api/watching/lists/{id}", Access: httpx.User, Summary: "Rename a list, or change what a list that fills itself holds", Req: ListInput{}, Handle: s.handleChangeList},
 		{Method: "DELETE", Path: "/api/watching/lists/{id}", Access: httpx.User, Summary: "Delete a list. Titles and files are not touched", Handle: s.handleDeleteList},
+		{Method: "POST", Path: "/api/watching/lists/{id}/items", Access: httpx.User, Summary: "Add many titles to a list", Req: OrderInput{}, Handle: s.handleAddMany},
 		{Method: "PUT", Path: "/api/watching/lists/{id}/order", Access: httpx.User, Summary: "Put a list in a new order", Req: OrderInput{}, Handle: s.handleOrder},
 		{Method: "PUT", Path: "/api/watching/lists/{id}/items/{item}", Access: httpx.User, Summary: "Add a title to a list", Handle: s.handleAdd},
 		{Method: "DELETE", Path: "/api/watching/lists/{id}/items/{item}", Access: httpx.User, Summary: "Take a title off a list", Handle: s.handleRemove},
@@ -85,11 +94,43 @@ func editable(u auth.User, owner *int64) bool {
 func (s *service) list(ctx context.Context, u auth.User, id int64) (List, bool, error) {
 	l := List{ID: id}
 	var owner *int64
-	err := s.DB.QueryRowContext(ctx, `SELECT name, kind, owner_id FROM collections WHERE id = ? AND `+reachable, id, u.ID).Scan(&l.Name, &l.Kind, &owner)
+	var rules string
+	err := s.DB.QueryRowContext(ctx, `SELECT name, kind, owner_id, rules FROM collections WHERE id = ? AND `+reachable, id, u.ID).Scan(&l.Name, &l.Kind, &owner, &rules)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, false, httpx.NotFound("That list was not found.")
 	}
+	if err == nil && rules != "" {
+		err = json.Unmarshal([]byte(rules), &l.Rules)
+	}
 	return l, editable(u, owner), err
+}
+
+// fill returns the titles of a list. One that fills itself shows each person
+// only what they may see, by their own plays and ratings.
+func (s *service) fill(ctx context.Context, u auth.User, l List) ([]library.Item, error) {
+	if l.Rules != nil {
+		return s.Library.Find(ctx, u, *l.Rules, 2000)
+	}
+	return s.listItems(ctx, u, l.ID)
+}
+
+// named checks the name and rules of a list.
+func (s *service) named(u auth.User, in *ListInput) (rules string, err error) {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len(in.Name) > 200 {
+		return "", httpx.BadRequest("Give the list a name.")
+	}
+	if in.Rules == nil {
+		return "", nil
+	}
+	if in.Kind == "collection" {
+		u.Role = auth.RoleMember // everyone sees it, so it cannot use what only admins may see
+	}
+	if err := s.Library.Check(u, *in.Rules); err != nil {
+		return "", err
+	}
+	raw, err := json.Marshal(in.Rules)
+	return string(raw), err
 }
 
 func (s *service) listItems(ctx context.Context, u auth.User, id int64) ([]library.Item, error) {
@@ -112,7 +153,7 @@ func (s *service) handleLists(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		items, err := s.listItems(ctx, u, id)
+		items, err := s.fill(ctx, u, l)
 		if err != nil {
 			return err
 		}
@@ -130,10 +171,6 @@ func (s *service) handleNewList(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	u := auth.From(r.Context())
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 200 {
-		return httpx.BadRequest("Give the list a name.")
-	}
 	var owner *int64
 	switch in.Kind {
 	case "playlist":
@@ -145,9 +182,13 @@ func (s *service) handleNewList(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return httpx.BadRequest("Choose a playlist or a collection.")
 	}
-	l := List{Name: in.Name, Kind: in.Kind}
-	err := s.DB.QueryRowContext(r.Context(), `INSERT INTO collections (owner_id, name, kind, created_at) VALUES (?, ?, ?, ?) RETURNING id`,
-		owner, l.Name, l.Kind, db.Now()).Scan(&l.ID)
+	rules, err := s.named(u, &in)
+	if err != nil {
+		return err
+	}
+	l := List{Name: in.Name, Kind: in.Kind, Rules: in.Rules}
+	err = s.DB.QueryRowContext(r.Context(), `INSERT INTO collections (owner_id, name, kind, rules, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+		owner, l.Name, l.Kind, rules, db.Now()).Scan(&l.ID)
 	if err != nil {
 		return err
 	}
@@ -164,7 +205,7 @@ func (s *service) handleList(w http.ResponseWriter, r *http.Request) error {
 	if d.List, d.Editable, err = s.list(ctx, u, id); err != nil {
 		return err
 	}
-	if d.Items, err = s.listItems(ctx, u, id); err != nil {
+	if d.Items, err = s.fill(ctx, u, d.List); err != nil {
 		return err
 	}
 	if d.Count = len(d.Items); d.Count > 0 {
@@ -173,25 +214,60 @@ func (s *service) handleList(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, d)
 }
 
-// change returns the list in the path if this user may change it.
-func (s *service) change(r *http.Request) (int64, error) {
+// own returns the list in the path if this user may change it.
+func (s *service) own(r *http.Request) (List, error) {
 	id, err := httpx.ID(r, "id")
 	if err != nil {
-		return 0, err
+		return List{}, err
 	}
-	_, ok, err := s.list(r.Context(), auth.From(r.Context()), id)
+	l, ok, err := s.list(r.Context(), auth.From(r.Context()), id)
 	if err == nil && !ok {
 		err = httpx.Forbidden("Only an admin can change a collection.")
 	}
-	return id, err
+	return l, err
 }
 
-func (s *service) handleDeleteList(w http.ResponseWriter, r *http.Request) error {
-	id, err := s.change(r)
+// change is own for changes to what is on the list.
+func (s *service) change(r *http.Request) (int64, error) {
+	l, err := s.own(r)
+	if err == nil && l.Rules != nil {
+		err = httpx.BadRequest("This list fills itself. Change its filters instead.")
+	}
+	return l.ID, err
+}
+
+func (s *service) handleChangeList(w http.ResponseWriter, r *http.Request) error {
+	l, err := s.own(r)
 	if err != nil {
 		return err
 	}
-	if _, err := s.DB.ExecContext(r.Context(), `DELETE FROM collections WHERE id = ?`, id); err != nil {
+	var in ListInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	in.Kind = l.Kind
+	if l.Rules == nil && in.Rules != nil {
+		return httpx.BadRequest("People fill this list, so it cannot have filters. Make a new list instead.")
+	}
+	if in.Rules == nil {
+		in.Rules = l.Rules
+	}
+	rules, err := s.named(auth.From(r.Context()), &in)
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.ExecContext(r.Context(), `UPDATE collections SET name = ?, rules = ? WHERE id = ?`, in.Name, rules, l.ID); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func (s *service) handleDeleteList(w http.ResponseWriter, r *http.Request) error {
+	l, err := s.own(r)
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.ExecContext(r.Context(), `DELETE FROM collections WHERE id = ?`, l.ID); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)
@@ -244,6 +320,30 @@ func (s *service) handleAdd(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := s.add(r.Context(), id, item); err != nil {
 		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func (s *service) handleAddMany(w http.ResponseWriter, r *http.Request) error {
+	id, err := s.change(r)
+	if err != nil {
+		return err
+	}
+	var in OrderInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	if len(in.Items) == 0 || len(in.Items) > 2000 {
+		return httpx.BadRequest("Choose from 1 to 2000 titles to add to a list.")
+	}
+	items, err := s.Library.Select(r.Context(), auth.From(r.Context()), in.Items)
+	if err != nil {
+		return err
+	}
+	for _, i := range items {
+		if err := s.add(r.Context(), id, i.ID); err != nil {
+			return err
+		}
 	}
 	return httpx.NoContent(w)
 }

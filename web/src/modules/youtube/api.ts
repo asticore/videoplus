@@ -1,10 +1,11 @@
 export type Rules = {
   autoDownload: boolean; quality: string; audioOnly: boolean; subtitles: string
   chapters: boolean; keepLast: number; deleteWatched: boolean
+  onlyWords: string; notWords: string; noShorts: boolean; since: number
 }
 export type Source = { id: number; kind: string; title: string; kids: boolean; rules: Rules; error: string; new: number }
 export type Video = {
-  id: number; sourceId: number; source: string; videoId: string; title: string; published: number; new: boolean
+  id: number; sourceId: number; source: string; videoId: string; title: string; published: number; short: boolean; new: boolean
   watched: boolean; keep: boolean; status: string; error: string; percent: number; itemId: number
 }
 export type Settings = { enabled: boolean; folder: string; ytdlp: string; deno: string; problem: string }

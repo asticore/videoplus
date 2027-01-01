@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/db"
@@ -22,6 +24,12 @@ type Rules struct {
 	Chapters      bool   `json:"chapters"`
 	KeepLast      int    `json:"keepLast"`      // 0 keeps everything
 	DeleteWatched bool   `json:"deleteWatched"` // once anyone has watched it
+
+	// Which new videos to download. Words are separated by commas.
+	OnlyWords string `json:"onlyWords"` // the title has one of these
+	NotWords  string `json:"notWords"`  // and none of these
+	NoShorts  bool   `json:"noShorts"`
+	Since     int64  `json:"since"` // published from then on, in milliseconds
 }
 
 // Source is a followed channel or playlist, or the list of single saved videos.
@@ -43,6 +51,7 @@ type Video struct {
 	VideoID   string  `json:"videoId"`
 	Title     string  `json:"title"`
 	Published int64   `json:"published"`
+	Short     bool    `json:"short"`
 	New       bool    `json:"new"`
 	Watched   bool    `json:"watched"`
 	Keep      bool    `json:"keep"`
@@ -70,7 +79,33 @@ type VideoInput struct {
 	Keep    *bool `json:"keep"`
 }
 
+// ManyInput changes many videos at once.
+type ManyInput struct {
+	IDs      []int64 `json:"ids"`
+	Watched  *bool   `json:"watched"`
+	Keep     *bool   `json:"keep"`     // for adults
+	Download bool    `json:"download"` // for admins
+}
+
 var languagesRe = regexp.MustCompile(`^[A-Za-z0-9-]+(,[A-Za-z0-9-]+)*$`)
+
+func words(s string) []string {
+	var out []string
+	for _, w := range strings.Split(strings.ToLower(s), ",") {
+		if w = strings.TrimSpace(w); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// wants says whether the rules let a new video be downloaded.
+func (r Rules) wants(e entry) bool {
+	title := strings.ToLower(e.Title)
+	has := func(w string) bool { return strings.Contains(title, w) }
+	only := words(r.OnlyWords)
+	return (len(only) == 0 || slices.ContainsFunc(only, has)) && !slices.ContainsFunc(words(r.NotWords), has) && !(r.NoShorts && e.Short) && e.Published >= r.Since
+}
 
 func (r *Rules) check() error {
 	switch r.Quality {
@@ -98,7 +133,8 @@ func (s *service) routes() []httpx.Route {
 		{Method: "POST", Path: "/api/youtube/sources/{id}/preview", Access: httpx.Admin, Summary: "Which downloads these rules would remove now", Req: Rules{}, Resp: []Video{}, Handle: s.handlePreview},
 		{Method: "GET", Path: "/api/youtube/search", Access: httpx.User, Summary: "Search YouTube. Query: q", Resp: []Found{}, Handle: s.handleSearch},
 		{Method: "POST", Path: "/api/youtube/refresh", Access: httpx.User, Summary: "Check for new videos now", Handle: s.handleRefresh},
-		{Method: "GET", Path: "/api/youtube/videos", Access: httpx.User, Summary: "Newest videos, filtered by ?source= or ?status=", Resp: []Video{}, Handle: s.handleVideos},
+		{Method: "GET", Path: "/api/youtube/videos", Access: httpx.User, Summary: "Videos. Query: source, status (downloads, done, failed, none), search, watched (yes, no), shorts (yes, no), sort (newest, oldest, title, found), offset", Resp: []Video{}, Handle: s.handleVideos},
+		{Method: "POST", Path: "/api/youtube/videos/many", Access: httpx.User, Summary: "Mark many videos, or download them", Req: ManyInput{}, Handle: s.handleMany},
 		{Method: "GET", Path: "/api/youtube/videos/{id}", Access: httpx.User, Summary: "One video", Resp: Video{}, Handle: s.handleVideo},
 		{Method: "PUT", Path: "/api/youtube/videos/{id}", Access: httpx.User, Summary: "Mark watched or keep", Req: VideoInput{}, Handle: s.handleUpdateVideo},
 		{Method: "POST", Path: "/api/youtube/seen", Access: httpx.User, Summary: "Clear the new video marks", Handle: s.handleSeen},
@@ -120,12 +156,12 @@ func visible(u auth.User) string {
 	return "s.kids = 1"
 }
 
-const sourceColumns = `s.id, s.kind, s.title, s.kids, s.auto_download, s.quality, s.audio_only, s.subtitles, s.chapters, s.keep_last, s.delete_watched, s.last_error`
+const sourceColumns = `s.id, s.kind, s.title, s.kids, s.auto_download, s.quality, s.audio_only, s.subtitles, s.chapters, s.keep_last, s.delete_watched, s.only_words, s.not_words, s.no_shorts, s.since, s.last_error`
 
 func scanSource(row interface{ Scan(...any) error }, extra ...any) (Source, error) {
 	var x Source
 	r := &x.Rules
-	err := row.Scan(append([]any{&x.ID, &x.Kind, &x.Title, &x.Kids, &r.AutoDownload, &r.Quality, &r.AudioOnly, &r.Subtitles, &r.Chapters, &r.KeepLast, &r.DeleteWatched, &x.Error}, extra...)...)
+	err := row.Scan(append([]any{&x.ID, &x.Kind, &x.Title, &x.Kids, &r.AutoDownload, &r.Quality, &r.AudioOnly, &r.Subtitles, &r.Chapters, &r.KeepLast, &r.DeleteWatched, &r.OnlyWords, &r.NotWords, &r.NoShorts, &r.Since, &x.Error}, extra...)...)
 	return x, err
 }
 
@@ -190,7 +226,7 @@ func (s *service) add(ctx context.Context, in AddInput) (int64, error) {
 		if err != nil {
 			return 0, err
 		}
-		f = feed{Title: "Saved videos", Entries: []entry{{l.id, title, db.Now()}}}
+		f = feed{Title: "Saved videos", Entries: []entry{{ID: l.id, Title: title, Published: db.Now()}}}
 		l = link{"saved", ""}
 		if in.Kids {
 			l.id = "kids" // a separate list, so saving for children shares nothing else
@@ -215,8 +251,8 @@ func (s *service) add(ctx context.Context, in AddInput) (int64, error) {
 			return err
 		}
 		for _, e := range f.Entries {
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO youtube_videos (source_id, video_id, title, published, found_at) VALUES (?, ?, ?, ?, 0)`,
-				id, e.ID, e.Title, e.Published); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO youtube_videos (source_id, video_id, title, published, found_at, short) VALUES (?, ?, ?, ?, 0, ?)`,
+				id, e.ID, e.Title, e.Published, e.Short); err != nil {
 				return err
 			}
 		}
@@ -249,8 +285,8 @@ func (s *service) handleSource(w http.ResponseWriter, r *http.Request) error {
 	if err := rules.check(); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE youtube_sources SET kids = ?, auto_download = ?, quality = ?, audio_only = ?, subtitles = ?, chapters = ?, keep_last = ?, delete_watched = ? WHERE id = ?`,
-		in.Kids, rules.AutoDownload, rules.Quality, rules.AudioOnly, rules.Subtitles, rules.Chapters, rules.KeepLast, rules.DeleteWatched, id); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE youtube_sources SET kids = ?, auto_download = ?, quality = ?, audio_only = ?, subtitles = ?, chapters = ?, keep_last = ?, delete_watched = ?, only_words = ?, not_words = ?, no_shorts = ?, since = ? WHERE id = ?`,
+		in.Kids, rules.AutoDownload, rules.Quality, rules.AudioOnly, rules.Subtitles, rules.Chapters, rules.KeepLast, rules.DeleteWatched, strings.TrimSpace(rules.OnlyWords), strings.TrimSpace(rules.NotWords), rules.NoShorts, rules.Since, id); err != nil {
 		return err
 	}
 	s.signal()
@@ -285,7 +321,7 @@ func (s *service) handleRefresh(w http.ResponseWriter, r *http.Request) error {
 
 // videos runs a query over the videos the person may see.
 func (s *service) videos(ctx context.Context, u auth.User, where string, args ...any) ([]Video, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT v.id, v.source_id, s.title, v.video_id, v.title, v.published,
+	rows, err := s.db.QueryContext(ctx, `SELECT v.id, v.source_id, s.title, v.video_id, v.title, v.published, v.short,
 		v.found_at > coalesce((SELECT seen_at FROM youtube_seen WHERE user_id = ?), 0),
 		EXISTS (SELECT 1 FROM youtube_watched w WHERE w.user_id = ? AND w.video_id = v.video_id),
 		v.keep, v.status, v.error, v.library_id, v.root, v.rel
@@ -304,7 +340,7 @@ func (s *service) videos(ctx context.Context, u auth.User, where string, args ..
 	for rows.Next() {
 		var v Video
 		var p place
-		if err := rows.Scan(&v.ID, &v.SourceID, &v.Source, &v.VideoID, &v.Title, &v.Published, &v.New, &v.Watched, &v.Keep, &v.Status, &v.Error, &p.lib, &p.root, &p.rel); err != nil {
+		if err := rows.Scan(&v.ID, &v.SourceID, &v.Source, &v.VideoID, &v.Title, &v.Published, &v.Short, &v.New, &v.Watched, &v.Keep, &v.Status, &v.Error, &p.lib, &p.root, &p.rel); err != nil {
 			return nil, err
 		}
 		out, places = append(out, v), append(places, p)
@@ -360,12 +396,40 @@ func (s *service) handleVideos(w http.ResponseWriter, r *http.Request) error {
 	if id := httpx.QueryInt(r, "source", 0, 0, 1<<31-1); id > 0 {
 		where, args = "v.source_id = ?", append(args, id)
 	}
-	switch r.URL.Query().Get("status") {
+	u, q := auth.From(r.Context()), r.URL.Query()
+	switch q.Get("status") {
 	case "downloads":
 		where += " AND v.status NOT IN ('', 'removed')"
+	case "none":
+		where += " AND v.status IN ('', 'removed')"
+	case "done", "failed":
+		where, args = where+" AND v.status = ?", append(args, q.Get("status"))
+	}
+	for _, w := range strings.Fields(q.Get("search")) {
+		where, args = where+` AND v.title LIKE ? ESCAPE '\'`, append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(w)+"%")
+	}
+	// The same test as for the mark on each video, which also counts a download
+	// watched in the library.
+	const seen = `(EXISTS (SELECT 1 FROM youtube_watched w WHERE w.user_id = ? AND w.video_id = v.video_id) OR EXISTS (SELECT 1 FROM files f JOIN item_files x ON x.file_id = f.id
+		JOIN progress p ON p.item_id = x.item_id WHERE v.status = 'done' AND f.library_id = v.library_id AND f.node_id = 1 AND f.root = v.root AND f.rel = v.rel AND p.user_id = ? AND p.completed = 1))`
+	switch q.Get("watched") {
+	case "yes":
+		where, args = where+" AND "+seen, append(args, u.ID, u.ID)
+	case "no":
+		where, args = where+" AND NOT "+seen, append(args, u.ID, u.ID)
+	}
+	switch q.Get("shorts") {
+	case "yes":
+		where += " AND v.short = 1"
+	case "no":
+		where += " AND v.short = 0"
+	}
+	order := map[string]string{"oldest": "v.published, v.id", "title": "v.title COLLATE NOCASE, v.id", "found": "v.found_at DESC, v.published DESC, v.id DESC"}[q.Get("sort")]
+	if order == "" {
+		order = "v.published DESC, v.id DESC"
 	}
 	offset := httpx.QueryInt(r, "offset", 0, 0, 1<<31-1)
-	list, err := s.videos(r.Context(), auth.From(r.Context()), where+` ORDER BY v.published DESC, v.id DESC LIMIT 60 OFFSET ?`, append(args, offset)...)
+	list, err := s.videos(r.Context(), u, where+` ORDER BY `+order+` LIMIT 60 OFFSET ?`, append(args, offset)...)
 	if err != nil {
 		return err
 	}
@@ -399,16 +463,73 @@ func (s *service) handleUpdateVideo(w http.ResponseWriter, r *http.Request) erro
 		}
 	}
 	if in.Watched != nil {
-		q := `INSERT OR IGNORE INTO youtube_watched (user_id, video_id) VALUES (?, ?)`
-		if !*in.Watched {
-			q = `DELETE FROM youtube_watched WHERE user_id = ? AND video_id = ?`
-		}
-		if _, err := s.db.ExecContext(ctx, q, u.ID, v.VideoID); err != nil {
+		if _, err := s.db.ExecContext(ctx, watchedQuery(*in.Watched), u.ID, v.VideoID); err != nil {
 			return err
 		}
 		s.signal() // a "delete after watching" rule may now apply
 	}
 	return httpx.NoContent(w)
+}
+
+func (s *service) handleMany(w http.ResponseWriter, r *http.Request) error {
+	var in ManyInput
+	if err := httpx.Body(w, r, &in); err != nil {
+		return err
+	}
+	ctx, u := r.Context(), auth.From(r.Context())
+	if len(in.IDs) == 0 || len(in.IDs) > 1000 {
+		return httpx.BadRequest("Choose from 1 to 1000 videos.")
+	}
+	if in.Keep != nil && !adult(u) || in.Download && !u.Admin() {
+		return httpx.Forbidden("Ask an admin to do this.")
+	}
+	if in.Download {
+		if c, err := s.saved(ctx); err != nil {
+			return err
+		} else if !c.Enabled {
+			return httpx.Conflict("Turn downloads on in Settings, YouTube first.")
+		}
+	}
+	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, id := range in.IDs {
+			var video string
+			err := tx.QueryRowContext(ctx, `SELECT v.video_id FROM youtube_videos v JOIN youtube_sources s ON s.id = v.source_id WHERE v.id = ? AND `+visible(u), id).Scan(&video)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if in.Keep != nil {
+				if _, err := tx.ExecContext(ctx, `UPDATE youtube_videos SET keep = ? WHERE id = ?`, *in.Keep, id); err != nil {
+					return err
+				}
+			}
+			if in.Watched != nil {
+				if _, err := tx.ExecContext(ctx, watchedQuery(*in.Watched), u.ID, video); err != nil {
+					return err
+				}
+			}
+			if in.Download {
+				if _, err := tx.ExecContext(ctx, enqueue, id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.signal()
+	return httpx.NoContent(w)
+}
+
+func watchedQuery(yes bool) string {
+	if yes {
+		return `INSERT OR IGNORE INTO youtube_watched (user_id, video_id) VALUES (?, ?)`
+	}
+	return `DELETE FROM youtube_watched WHERE user_id = ? AND video_id = ?`
 }
 
 func (s *service) handleSeen(w http.ResponseWriter, r *http.Request) error {

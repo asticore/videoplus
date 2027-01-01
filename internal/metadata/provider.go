@@ -35,12 +35,14 @@ type person struct {
 // details describes a movie or show.
 type details struct {
 	Title, Released, Overview, Rating, Poster, Backdrop string
+	Original, Tagline                                   string
 
-	Year     int
-	Genres   []string
-	Studios  []string
-	External map[string]string
-	People   []person
+	Year      int
+	Genres    []string
+	Studios   []string
+	Countries []string
+	External  map[string]string
+	People    []person
 }
 
 type episode struct {

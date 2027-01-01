@@ -65,6 +65,19 @@ func initModule(d module.Deps) (module.Parts, error) {
 	}
 	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes, auth: d.Auth,
 		images: filepath.Join(data, "images"), pages: filepath.Join(data, "pages")}
+	kinds := []string{"books", "audiobooks"}
+	meta := func(column string) string {
+		return "(SELECT " + column + " FROM books_meta m WHERE m.item_id = i.id)"
+	}
+	done := "EXISTS (SELECT 1 FROM books_progress p WHERE p.item_id = i.id AND p.user_id = {user} AND "
+	d.Library.AddFields(
+		library.Field{ID: "author", Name: "Author", Type: "tag", Kinds: kinds, SQL: meta("nullif(m.author, '')")},
+		library.Field{ID: "series", Name: "Series", Type: "tag", Kinds: kinds, SQL: meta("nullif(m.series, '')")},
+		library.Field{ID: "volume", Name: "Number in the series", Type: "number", Kinds: kinds, SQL: meta("nullif(m.number, 0)")},
+		library.Field{ID: "finished", Name: "Finished", Type: "yesno", Kinds: kinds, SQL: done + "p.completed = 1)"},
+		library.Field{ID: "reading", Name: "Started", Type: "yesno", Kinds: kinds, SQL: done + "p.completed = 0 AND p.percent > 0)"},
+		library.Field{ID: "noauthor", Name: "No author", Type: "yesno", Kinds: kinds, SQL: "coalesce(" + meta("m.author || m.series") + ", '') = ''"},
+	)
 	key := s.googleKey
 	googleKey.Store(&key)
 	return module.Parts{

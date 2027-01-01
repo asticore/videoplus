@@ -20,6 +20,7 @@ func (s *service) routes() []httpx.Route {
 
 		{Method: get, Path: base + "search", Access: httpx.User, Summary: "Search photos in plain language", Resp: Found{}, Handle: s.handleSearch},
 		{Method: get, Path: base + "memories", Access: httpx.User, Summary: "Get photos from this day in earlier years", Resp: []Memory{}, Handle: s.handleMemories},
+		{Method: get, Path: base + "cameras", Access: httpx.User, Summary: "List cameras with photos", Resp: []Camera{}, Handle: s.handleCameras},
 		{Method: get, Path: base + "places", Access: httpx.User, Summary: "List countries and cities with photos", Resp: []Place{}, Handle: s.handlePlaces},
 		{Method: get, Path: base + "tags", Access: httpx.User, Summary: "List what AI saw in photos", Resp: []Tagged{}, Handle: s.handleTags},
 		{Method: get, Path: base + "people", Access: httpx.User, Summary: "List people in photos", Resp: []Person{}, Handle: s.handlePeople},

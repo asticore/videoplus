@@ -90,7 +90,7 @@ func (s *service) routes() []httpx.Route {
 		return httpx.Route{Method: "GET", Path: p, Access: access, Summary: summary, Resp: resp, Handle: h}
 	}
 	return []httpx.Route{
-		get("/api/games/list", "Games you can see. Query: search, platform, offset, limit", httpx.User, List{}, s.handleList),
+		get("/api/games/list", "Games you can see. Query: search, platform, rules, sort, order, seed, offset, limit, only=ids", httpx.User, List{}, s.handleList),
 		get("/api/games/item/{id}", "One game", httpx.User, Detail{}, s.handleGame),
 		get("/api/games/item/{id}/play", "The page that plays a retro game", httpx.User, nil, s.handlePlay),
 		get("/api/games/item/{id}/rom/{name}", "The game file, for the emulator", httpx.User, nil, s.handleROM),
@@ -126,8 +126,18 @@ func (s *service) handleList(w http.ResponseWriter, r *http.Request) error {
 		where += ` AND i.title LIKE ? ESCAPE '\'`
 		args = append(args, like(text))
 	}
+	rules, err := library.ParseRules(r)
+	if err != nil {
+		return err
+	}
+	u, q := auth.From(ctx), r.URL.Query()
+	sql, more, err := s.lib.Where(u, rules)
+	if err != nil {
+		return err
+	}
+	where, args = where+" AND "+sql, append(args, more...)
 	out := List{Games: []Game{}, Platforms: []Platform{}}
-	rows, err := s.db.QueryContext(ctx, `SELECT coalesce(json_extract(i.extra, '$.platform'), ''), count(*) FROM items i WHERE `+where+` GROUP BY 1`, args...)
+	rows, err := s.db.QueryContext(ctx, `SELECT coalesce(json_extract(i.extra, '$.platform'), ''), count(*) FROM items i JOIN libraries l ON l.id = i.library_id WHERE `+where+` GROUP BY 1`, args...)
 	if err != nil {
 		return err
 	}
@@ -153,9 +163,12 @@ func (s *service) handleList(w http.ResponseWriter, r *http.Request) error {
 		where += ` AND json_extract(i.extra, '$.platform') = ?`
 		args = append(args, want)
 	}
+	if q.Get("only") == "ids" {
+		return s.lib.OnlyIDs(w, r, `FROM items i JOIN libraries l ON l.id = i.library_id WHERE `+where, args)
+	}
 	args = append(args, httpx.QueryInt(r, "limit", 60, 1, 500), httpx.QueryInt(r, "offset", 0, 0, 1<<31-1))
 	games, err := s.db.QueryContext(ctx, `SELECT i.id, i.title, i.year, coalesce(json_extract(i.extra, '$.platform'), '') FROM items i
-		WHERE `+where+` ORDER BY i.sort_title, i.id LIMIT ? OFFSET ?`, args...)
+		JOIN libraries l ON l.id = i.library_id WHERE `+where+` ORDER BY `+library.SortFrom(r)+` LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return err
 	}

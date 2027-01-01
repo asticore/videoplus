@@ -52,6 +52,13 @@
   const setGroups = (ids: number[], hidden: boolean) => act(() => api('PUT', '/api/livetv/groups', { ids, hidden }))
   const bulk = (body: object) => act(async () => { await api('POST', '/api/livetv/channels/bulk', { ids: ticked, ...body }); ticked = [] })
 
+  /** Numbers the chosen channels in the order they are shown. */
+  function number() {
+    const from = Number(prompt('Number these channels in the order shown, starting from', list.find((c) => ticked.includes(c.id))?.number || '1'))
+    if (!from) return
+    void bulk({ ids: list.filter((c) => ticked.includes(c.id)).map((c) => c.id), from: Math.round(from) })
+  }
+
   // Moving: drag with a mouse, or use the arrows.
   let dragged = $state(0)
   function shift<T extends { id: number }>(rows: T[], i: number, by: number, path: string) {
@@ -108,7 +115,7 @@
     <section class="stack" aria-label="Channels">
       <div class="filters">
         <input type="search" aria-label="Search channels" placeholder="Search channels" bind:value={q} />
-        <select aria-label="Show" bind:value={only}><option value="">All</option><option value="dead">Not working</option><option value="noguide">Without a TV guide</option></select>
+        <select aria-label="Show" bind:value={only}><option value="">All</option><option value="dead">Not working</option><option value="noguide">Without a TV guide</option><option value="manual">Guide chosen by hand</option><option value="nologo">Without a logo</option><option value="hidden">Hidden</option></select>
         <button onclick={async () => { try { dup = await get('/api/livetv/duplicates') } catch (e) { error = message(e) } }}>Find duplicates</button>
       </div>
       {#if current}
@@ -121,6 +128,7 @@
           <label class="check"><input type="checkbox" checked={current.kids} onchange={() => setGroup(current, { kids: !current.kids })} /> Children and guests may watch</label>
         </div>
       {/if}
+      {#if list.length && !ticked.length}<div><button class="quiet" onclick={() => (ticked = list.map((c) => c.id))}>Choose all shown</button></div>{/if}
       {#if ticked.length}
         <div class="row bar">
           <strong>{ticked.length} chosen</strong>
@@ -128,6 +136,9 @@
           <button onclick={() => bulk({ hidden: false })}>Show</button>
           <select aria-label="Move to a group" value="" onchange={(e) => bulk({ groupId: Number(e.currentTarget.value) })}><option value="" disabled>Move to</option>{#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
           <button disabled={ticked.length < 2} onclick={joinTicked}>Join into one</button>
+          <button onclick={number}>Number…</button>
+          <button title="Look for the TV guide of these channels anew" onclick={() => bulk({ match: true })}>Match guide again</button>
+          <button title="Take the logos from the channel list again" onclick={() => bulk({ sourceLogo: true })}>Reset logos</button>
           <button class="quiet" onclick={() => (ticked = [])}>Clear</button>
         </div>
       {/if}

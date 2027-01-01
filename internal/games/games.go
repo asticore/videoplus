@@ -81,6 +81,10 @@ func initModule(d module.Deps) (module.Parts, error) {
 		return module.Parts{}, err
 	}
 	current.Store(s)
+	d.Library.OnRefresh("games", s.again)
+	d.Library.AddFields(library.Field{ID: "platform", Name: "Platform", Type: "tag", Kinds: []string{"games"}, SQL: platformName()},
+		library.Field{ID: "region", Name: "Region or version in its file name", Type: "text", Kinds: []string{"games"}, SQL: "json_extract(i.extra, '$.file')"},
+		library.Field{ID: "saved", Name: "You have a save", Type: "yesno", Kinds: []string{"games"}, SQL: "EXISTS (SELECT 1 FROM games_saves w WHERE w.user_id = {user} AND w.item_id = i.id)"})
 	return module.Parts{
 		Kinds:  []library.Kind{{ID: "games", Name: "Games", Extensions: extensions(), Identify: identify, Page: "/games", NoSearch: true}},
 		Jobs:   map[string]jobs.Handler{"games.match": {MaxAttempts: 3, Run: s.runMatch}},
