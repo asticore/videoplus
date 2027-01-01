@@ -1,12 +1,14 @@
 <script lang="ts">
   import { api, get, message, type Role } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
+  import Share from './Share.svelte'
   import { readPass, saveFile, type Pass } from './pass'
 
   type Link = { id: string; name: string; urls: string[] }
   type Person = { profile: string; name: string }
   let links = $state<Link[]>([])
   let people = $state<Record<string, Person[]>>({})
+  let sharing = $state<Record<string, boolean>>({})
   let role = $state<Role>('member')
   let all = $state(true)
   let libraries = $state<number[]>([])
@@ -50,7 +52,7 @@
 
 <section class="panel stack">
   <h2>Linked servers</h2>
-  <p class="muted">Link with another owner to give their people libraries here, without making a file for each. Save a link file, and they open it here on their server. Or open theirs.</p>
+  <p class="muted">Link with another owner to give their people libraries here, without making a file for each. Save a link file, and they open it here on their server. Or open theirs. Each owner also chooses what the other server may copy. <a href="/servers/copies">Copy from theirs</a></p>
   <div><button onclick={() => run(async () => saveFile('link.videoplus', await api<Pass>('POST', '/api/network/links/file')), 'Send the file to the other owner. It works once, for 2 days.')}>Save link file</button></div>
   <form class="row" onsubmit={link}>
     <input class="grow" type="file" aria-label="Link file from the other server" accept=".videoplus,application/json" bind:this={file} required />
@@ -58,12 +60,14 @@
   </form>
   <ul class="list">
     {#each links as l (l.id)}
-      <li class="stack">
+      <li><div class="stack link">
         <div class="row">
           <strong class="grow">{l.name}</strong>
           <button onclick={() => run(async () => { people[l.id] = await get<Person[]>(`/api/network/links/${l.id}/people`) })}>People</button>
+          <button aria-expanded={!!sharing[l.id]} onclick={() => (sharing[l.id] = !sharing[l.id])}>What it may copy</button>
           <button class="quiet danger" onclick={() => run(async () => { await api('DELETE', `/api/network/links/${l.id}`); await load() }, 'Unlinked. Accounts already made here stay.')}>Unlink</button>
         </div>
+        {#if sharing[l.id]}<Share id={l.id} name={l.name} />{/if}
         {#if people[l.id]}
           {#if !people[l.id].length}<p class="muted">Nobody there has an account that can travel yet.</p>{/if}
           {#each people[l.id] as p (p.profile)}
@@ -73,7 +77,11 @@
             </div>
           {/each}
         {/if}
-      </li>
+      </div></li>
     {/each}
   </ul>
 </section>
+
+<style>
+  .link { flex: 1; min-width: 0; }
+</style>

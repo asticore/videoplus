@@ -1,22 +1,26 @@
 <script lang="ts">
   import { api, get, message, type Limits, type Role, type User } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
+  import { bytes } from '../../lib/format'
 
   const roles: { id: Role; label: string }[] = [
     { id: 'member', label: 'Member' }, { id: 'child', label: 'Child' }, { id: 'guest', label: 'Guest' }, { id: 'admin', label: 'Admin, can change everything' },
   ]
   type Form = { id: number; name: string; password: string; role: Role; allLibraries: boolean; libraries: number[]; limits: Flat }
-  type Flat = { maxAge: number; hideUnrated: boolean; genres: string; blockedModules: string[]; noDownloads: boolean; maxHeight: number }
+  type Flat = { maxAge: number; hideUnrated: boolean; genres: string; blockedModules: string[]; noDownloads: boolean; downloadGb: number; maxHeight: number }
   let people = $state<User[]>([])
   let form = $state<Form | null>(null)
   let removing = $state<number | null>(null)
   let error = $state('')
 
+  let used = $state<Record<number, number>>({})
+
   const load = () => get<User[]>('/api/users').then((p) => { people = p }, (e) => { error = message(e) })
+  get<{ userId: number; bytes: number }[]>('/api/users/downloads').then((l) => { used = Object.fromEntries(l.map((d) => [d.userId, d.bytes])) }, () => {})
   void load()
 
   const blank = (): Form => ({ id: 0, name: '', password: '', role: 'member', allLibraries: true, libraries: [], limits: flat() })
-  const flat = (l?: Limits): Flat => ({ maxAge: l?.maxAge ?? 0, hideUnrated: l?.hideUnrated ?? false, genres: (l?.blockedGenres ?? []).join(', '), blockedModules: [...(l?.blockedModules ?? [])], noDownloads: l?.noDownloads ?? false, maxHeight: l?.maxHeight ?? 0 })
+  const flat = (l?: Limits): Flat => ({ maxAge: l?.maxAge ?? 0, hideUnrated: l?.hideUnrated ?? false, genres: (l?.blockedGenres ?? []).join(', '), blockedModules: [...(l?.blockedModules ?? [])], noDownloads: l?.noDownloads ?? false, downloadGb: l?.downloadGb ?? 0, maxHeight: l?.maxHeight ?? 0 })
   async function save(e: Event) {
     e.preventDefault()
     if (!form) return
@@ -43,7 +47,7 @@
   <ul class="list">
     {#each people as u (u.id)}
       <li>
-        <div><strong>{u.name}</strong><br /><small class="muted">{u.role[0].toUpperCase() + u.role.slice(1)} · {sees(u)}{u.twoFactor ? ' · Two-step sign-in' : ''}</small></div>
+        <div><strong>{u.name}</strong><br /><small class="muted">{u.role[0].toUpperCase() + u.role.slice(1)} · {sees(u)}{u.twoFactor ? ' · Two-step sign-in' : ''}{used[u.id] ? ` · Downloaded ${bytes(used[u.id])} in 7 days` : ''}</small></div>
         <div class="row">
           {#if removing === u.id}
             <button class="danger" onclick={() => remove(u.id)}>Delete {u.name}</button><button class="quiet" onclick={() => (removing = null)}>Keep</button>
@@ -76,6 +80,7 @@
       <label>Hidden genres and tags<input bind:value={form.limits.genres} placeholder="Horror, War" /></label>
       <label>Best video quality<select bind:value={form.limits.maxHeight}><option value={0}>Original</option>{#each [1080, 720, 480] as h (h)}<option value={h}>{h}p</option>{/each}</select></label>
       <label class="check"><input type="checkbox" bind:checked={form.limits.noDownloads} />No downloads or offline copies</label>
+      {#if !form.limits.noDownloads}<label>Downloads in 7 days, in GB (0 for no limit)<input type="number" min="0" max="1000000" bind:value={form.limits.downloadGb} required /></label>{/if}
       <fieldset>
         <legend>Hide these areas</legend>
         {#each app.modules.filter((m) => m.enabled) as m (m.id)}<label class="check"><input type="checkbox" value={m.id} bind:group={form.limits.blockedModules} />{m.name}</label>{/each}

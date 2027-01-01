@@ -452,7 +452,8 @@ func (s *service) raw(ctx context.Context, from *http.Request, token, method, pa
 // pass lets the core answer a request for a file, with ranges and caching.
 func (s *service) pass(c *call, path string) error {
 	r := c.r.Clone(c.r.Context())
-	r.URL.Path, r.URL.RawPath, r.URL.RawQuery = path, "", ""
+	path, query, _ := strings.Cut(path, "?")
+	r.URL.Path, r.URL.RawPath, r.URL.RawQuery = path, "", query
 	for _, h := range []string{"Cookie", "X-Api-Key"} {
 		r.Header.Del(h)
 	}

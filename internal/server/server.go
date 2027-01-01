@@ -148,6 +148,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	if s.play, err = playback.New(log, cfg.CacheDir(), s.library, registry, s.media); err != nil {
 		return fail(err)
 	}
+	s.play.Download = s.auth.Download
 	extra, err := s.modules.Init(module.Deps{DB: conn, Log: log, Config: cfg, Hub: s.hub, Jobs: s.jobs, Library: s.library, Nodes: registry,
 		Media: s.media, Auth: s.auth, Handler: s.Handler})
 	if err != nil {

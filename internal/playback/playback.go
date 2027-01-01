@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -41,6 +42,9 @@ type Service struct {
 	maxHeavy int
 	encoder  func(context.Context) media.H264
 	tune     func(context.Context) Tune // nil before UseSettings
+
+	// Download counts a file that is saved instead of played, and may refuse it.
+	Download func(ctx context.Context, u auth.User, key string, size int64) error
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -113,7 +117,7 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "GET", Path: "/api/items/{id}/image/{kind}", Access: httpx.User, Summary: "Artwork. kind is poster or backdrop", Handle: s.handleImage},
 		{Method: "POST", Path: "/api/items/{id}/image/{kind}", Access: httpx.Admin, Summary: "Choose a picture. Send an image file, or JSON with the second of the video to use", Handle: s.handleChoose},
 		{Method: "DELETE", Path: "/api/items/{id}/image/{kind}", Access: httpx.Admin, Summary: "Go back to the picture that was found", Handle: s.handleUnchoose},
-		{Method: "GET", Path: "/api/files/{id}/stream", Access: httpx.User, Summary: "The original file. Supports ranges", Handle: s.handleFile},
+		{Method: "GET", Path: "/api/files/{id}/stream", Access: httpx.User, Summary: "The original file. Supports ranges. Add ?download=1 to save it", Handle: s.handleFile},
 		{Method: "GET", Path: "/api/files/{id}/preview/{seconds}", Access: httpx.User, Summary: "A small picture of one moment, for the seek bar", Handle: s.handlePreview},
 		{Method: "GET", Path: "/api/files/{id}/subtitles/{track}", Access: httpx.User, Summary: "A subtitle track as WebVTT", Handle: s.handleSubtitle},
 		{Method: "GET", Path: "/api/streams/{session}/{file}", Access: httpx.User, Summary: "Part of a converted stream", Handle: s.handleStream},
@@ -297,6 +301,12 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) error {
 		return offline(err, f.Name)
 	}
 	defer body.Close()
+	if r.URL.Query().Get("download") != "" && r.Method == http.MethodGet {
+		if err := s.Download(r.Context(), auth.From(r.Context()), fmt.Sprintf("file:%d", f.ID), info.Size); err != nil {
+			return err
+		}
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+	}
 	ct := contentTypes[strings.ToLower(path.Ext(f.Name))]
 	if ct == "" {
 		ct = "application/octet-stream" // never let a browser guess
@@ -455,9 +465,9 @@ func (s *Service) sendImage(w http.ResponseWriter, r *http.Request, name string,
 
 var subtitleExts = []string{".srt", ".vtt", ".ass", ".ssa"}
 
-// sidecars lists subtitle files that belong to a video, such as
+// Sidecars lists subtitle files that belong to a video, such as
 // "Heat (1995).en.forced.srt" next to "Heat (1995).mkv".
-func sidecars(names []string, video string) []string {
+func Sidecars(names []string, video string) []string {
 	base := strings.ToLower(strings.TrimSuffix(video, path.Ext(video)))
 	var out []string
 	for _, n := range names {
@@ -483,7 +493,7 @@ func (s *Service) subtitles(ctx context.Context, node nodes.Node, f library.Medi
 	if err != nil {
 		s.log.Debug("could not look for subtitles", "error", err)
 	}
-	for i, n := range sidecars(names, f.Name) {
+	for i, n := range Sidecars(names, f.Name) {
 		sub := Subtitle{URL: fmt.Sprintf("/api/files/%d/subtitles/x%d", f.ID, i)}
 		tags := n[len(f.Name)-len(path.Ext(f.Name)) : len(n)-len(path.Ext(n))]
 		for _, t := range strings.FieldsFunc(tags, func(r rune) bool { return r == '.' || r == '_' }) {
@@ -561,7 +571,7 @@ func (s *Service) sidecar(ctx context.Context, node nodes.Node, f library.MediaF
 	if err != nil {
 		return "", err
 	}
-	list := sidecars(names, f.Name)
+	list := Sidecars(names, f.Name)
 	i, err := strconv.Atoi(n)
 	if err != nil || i < 0 || i >= len(list) {
 		return "", httpx.NotFound("That subtitle file was not found.")

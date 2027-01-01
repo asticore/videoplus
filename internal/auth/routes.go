@@ -90,6 +90,7 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "POST", Path: "/api/me/keys", Access: httpx.User, Summary: "Create an API key", Req: KeyInput{}, Resp: APIKey{}, Handle: s.handleCreateKey},
 		{Method: "DELETE", Path: "/api/me/keys/{id}", Access: httpx.User, Summary: "Delete an API key", Handle: s.handleDeleteKey},
 		{Method: "GET", Path: "/api/users", Access: httpx.Admin, Summary: "All accounts", Resp: []User{}, Handle: s.handleUsers},
+		{Method: "GET", Path: "/api/users/downloads", Access: httpx.Admin, Summary: "How much each account downloaded in the last 7 days", Resp: []Downloaded{}, Handle: s.handleDownloads},
 		{Method: "POST", Path: "/api/users", Access: httpx.Admin, Summary: "Add an account", Req: UserInput{}, Resp: User{}, Handle: s.handleCreateUser},
 		{Method: "PUT", Path: "/api/users/{id}", Access: httpx.Admin, Summary: "Change an account", Req: UserInput{}, Resp: User{}, Handle: s.handleUpdateUser},
 		{Method: "DELETE", Path: "/api/users/{id}", Access: httpx.Admin, Summary: "Delete an account", Handle: s.handleDeleteUser},

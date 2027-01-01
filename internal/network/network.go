@@ -2,8 +2,8 @@
 // service: profiles that follow a person, access files, linked servers and
 // watch history.
 //
-// Nothing here runs on a timer. Servers talk when a person does something, so an
-// idle server stays idle.
+// Nothing here runs on a timer, except to try a copy again that someone asked
+// for. Servers talk when a person does something, so an idle server stays idle.
 package network
 
 import (
@@ -44,8 +44,13 @@ var Module = module.Module{
 	Default:     true,
 	Migrations:  sub(),
 	Init: func(d module.Deps) (module.Parts, error) {
+		stay := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		// Files take long, but the first byte does not.
+		patient := http.DefaultTransport.(*http.Transport).Clone()
+		patient.ResponseHeaderTimeout = time.Minute
 		s := &service{Deps: d, codes: map[string]restore{}, pulled: map[int64]time.Time{}, work: make(chan int64, 64),
-			client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+			client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: stay}, files: &http.Client{Transport: patient, CheckRedirect: stay},
+			sending: map[string]bool{}, wake: make(chan struct{}, 1)}
 		d.Auth.Hooks.PasswordChanged = s.passwordChanged
 		d.Auth.Hooks.CheckPassword = s.checkNew
 		d.Auth.Hooks.Seen = func(id int64) {
@@ -69,12 +74,18 @@ func sub() fs.FS {
 type service struct {
 	module.Deps
 	client *http.Client
-	work   chan int64 // accounts in use, or 0 when the address may have changed
+	files  *http.Client // has no time limit
+	work   chan int64   // accounts in use, or 0 when the address may have changed
 
 	mu     sync.Mutex // guards codes, pulled and identity
 	codes  map[string]restore
 	pulled map[int64]time.Time
 	key    ed25519.PrivateKey
+
+	wake    chan struct{}   // there may be something to copy
+	sending map[string]bool // linked servers that are fetching a file, guarded by mu
+	copying int64           // the copy being fetched, guarded by mu
+	cancel  func()          // stops it
 
 	write sync.Mutex // one change to profiles or the server record at a time
 }
@@ -83,6 +94,9 @@ type service struct {
 func (s *service) run(ctx context.Context) error {
 	changes, stop := s.Hub.Subscribe()
 	defer stop()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() { s.copyAll(ctx) })
 	for {
 		var err error
 		select {
@@ -231,9 +245,23 @@ func (s *service) known(ctx context.Context, id string) (Server, bool, error) {
 
 // call posts to the first address of a server that answers.
 func (s *service) call(ctx context.Context, to Server, path string, in, out any) error {
-	body, err := json.Marshal(in)
+	res, err := s.open(ctx, s.client, to, path, in)
 	if err != nil {
 		return err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil || out == nil || len(data) == 0 {
+		return err
+	}
+	return json.Unmarshal(data, out)
+}
+
+// open is call for an answer that the caller reads and closes.
+func (s *service) open(ctx context.Context, client *http.Client, to Server, path string, in any) (*http.Response, error) {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
 	}
 	last := error(httpx.Unavailable("That server has no address that can be used."))
 	for _, base := range to.URLs {
@@ -242,36 +270,39 @@ func (s *service) call(ctx context.Context, to Server, path string, in, out any)
 		}
 		req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimSuffix(base, "/")+"/api/network/"+path, bytes.NewReader(body))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		res, err := s.client.Do(req)
+		res, err := client.Do(req)
 		if err != nil {
 			var op *net.OpError
 			last = httpx.Unavailable("%s cannot be reached. Check that it is on, and try again.", to.Name)
 			if errors.As(err, &op) || ctx.Err() == nil {
 				continue
 			}
-			return last
+			return nil, last
 		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+		if res.StatusCode < 300 {
+			return res, nil
+		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		res.Body.Close()
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if res.StatusCode >= 300 {
-			var e struct{ Error string }
-			if json.Unmarshal(data, &e) != nil || e.Error == "" {
-				e.Error = res.Status
-			}
-			return httpx.BadRequest("%s said: %.300s", to.Name, e.Error)
+		var e struct{ Error string }
+		if json.Unmarshal(data, &e) != nil || e.Error == "" {
+			e.Error = res.Status
 		}
-		if out == nil || len(data) == 0 {
-			return nil
+		switch {
+		case res.StatusCode == http.StatusTooManyRequests:
+			return nil, httpx.TooMany("%s said: %.300s", to.Name, e.Error)
+		case res.StatusCode >= 502 && res.StatusCode <= 504:
+			return nil, httpx.Unavailable("%s said: %.300s", to.Name, e.Error)
 		}
-		return json.Unmarshal(data, out)
+		return nil, httpx.BadRequest("%s said: %.300s", to.Name, e.Error)
 	}
-	return last
+	return nil, last
 }
 
 // announce tells every known server when this one's address changed.

@@ -695,6 +695,11 @@ func (s *service) subStream(w http.ResponseWriter, r *http.Request, u auth.User,
 			return offline(err, f.Name)
 		}
 		defer body.Close()
+		if download && r.Method != http.MethodHead {
+			if err := s.auth.Download(ctx, u, fmt.Sprintf("file:%d", f.ID), info.Size); err != nil {
+				return err
+			}
+		}
 		w.Header().Set("Content-Type", contentType(f.Name))
 		w.Header().Set("Cache-Control", "private, no-cache")
 		http.ServeContent(w, r, "", time.UnixMilli(info.Modified), body)

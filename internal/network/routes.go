@@ -124,6 +124,18 @@ func (s *service) routes() []httpx.Route {
 		{Method: "GET", Path: "/api/network/links/{id}/people", Access: httpx.Admin, Summary: "People on a linked server", Resp: []Person{}, Handle: s.handleLinkPeople},
 		{Method: "POST", Path: "/api/network/links/{id}/offers", Access: httpx.Admin, Summary: "Offer someone there access to libraries here", Req: Offer{}, Handle: s.handleSendOffer},
 
+		{Method: "GET", Path: "/api/network/links/{id}/share", Access: httpx.Admin, Summary: "What a linked server may copy from here, and what it copied", Resp: Share{}, Handle: s.handleShare},
+		{Method: "PUT", Path: "/api/network/links/{id}/share", Access: httpx.Admin, Summary: "Choose what a linked server may copy from here. No libraries means nothing", Req: ShareInput{}, Handle: s.handleSaveShare},
+		{Method: "GET", Path: "/api/network/links/{id}/titles", Access: httpx.User, Summary: "Titles a linked server lets this one copy. Query: search, parent, offset", Resp: Titles{}, Handle: s.handleTitles},
+		{Method: "GET", Path: "/api/network/copies", Access: httpx.User, Summary: "Copies from linked servers. Admins see everyone's", Resp: Copies{}, Handle: s.handleCopies},
+		{Method: "POST", Path: "/api/network/copies", Access: httpx.User, Summary: "Copy a title from a linked server. An admin may have to allow it", Req: CopyInput{}, Handle: s.handleCopy},
+		{Method: "PUT", Path: "/api/network/copies/settings", Access: httpx.Admin, Summary: "Choose whether members may copy without asking", Req: CopySettings{}, Handle: s.handleCopySettings},
+		{Method: "POST", Path: "/api/network/copies/{id}/start", Access: httpx.Admin, Summary: "Allow a copy, or try it again", Handle: s.handleStartCopy},
+		{Method: "DELETE", Path: "/api/network/copies/{id}", Access: httpx.User, Summary: "Refuse, cancel or clear a copy. Finished files stay", Handle: s.handleDropCopy},
+
+		{Method: "POST", Path: "/api/network/peer/titles", Summary: "Titles a linked server may copy", Req: Envelope{}, Handle: s.handlePeerTitles},
+		{Method: "POST", Path: "/api/network/peer/files", Summary: "The files of a title, for a linked server", Req: Envelope{}, Handle: s.handlePeerFiles},
+		{Method: "POST", Path: "/api/network/peer/file", Summary: "One file, for a linked server", Req: Envelope{}, Handle: s.handlePeerFile},
 		{Method: "POST", Path: "/api/network/peer/link", Summary: "Another server uses a link file", Req: Redeem{}, Resp: Signed{}, Handle: s.handlePeerLink},
 		{Method: "POST", Path: "/api/network/peer/profile", Summary: "A change that an account signed", Req: Signed{}, Handle: s.handlePushProfile},
 		{Method: "POST", Path: "/api/network/peer/record", Summary: "A known server's new address", Req: Signed{}, Handle: s.handlePushRecord},
