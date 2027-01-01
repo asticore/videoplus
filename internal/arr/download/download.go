@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/cookiejar"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -25,7 +26,8 @@ type Config struct {
 	Password string           `json:"password" secret:"1"`
 	APIKey   string           `json:"apiKey" secret:"1"`
 	Category string           `json:"category"`
-	Folder   string           `json:"folder"`   // where the built-in downloader saves
+	Folder   string           `json:"folder"`   // where the built-in downloader saves, or where files are left for another program
+	Watch    string           `json:"watch"`    // where that other program puts what is finished
 	Priority int              `json:"priority"` // 1 is tried first
 	Enabled  bool             `json:"enabled"`
 	// RemoveDone removes a download after it is imported. Torrents stay until
@@ -36,6 +38,8 @@ type Config struct {
 	// computer sees, for a program in a container or on another computer.
 	Paths []PathMap `json:"paths"`
 	Tags  []string  `json:"tags"`
+	// Paused adds downloads on hold, until a person starts them.
+	Paused bool `json:"paused"`
 }
 
 // PathMap says that From on the download program is To here.
@@ -71,6 +75,12 @@ type Download struct {
 	Ratio    float64 `json:"ratio"`
 	// SeedDone means the program stopped seeding because its goal was reached.
 	SeedDone bool `json:"seedDone"`
+
+	Up      int64 `json:"up"`    // bytes per second
+	Seeds   int   `json:"seeds"` // connected people who have all of it
+	Peers   int   `json:"peers"` // connected people who have a part
+	Place   int   `json:"place"` // in the queue from 1, or 0
+	AddedAt int64 `json:"addedAt"`
 }
 
 // Add is a new download.
@@ -81,6 +91,7 @@ type Add struct {
 	SeedRatio float64
 	SeedHours int
 	Top       bool // before everything else in the queue
+	Paused    bool // wait until a person starts it
 }
 
 // Client is a download program.
@@ -92,6 +103,7 @@ type Client interface {
 	// List returns the downloads in our category.
 	List(ctx context.Context) ([]Download, error)
 	Remove(ctx context.Context, id string, files bool) error
+	Controller
 }
 
 // Kind describes a supported program for the settings page.
@@ -100,7 +112,7 @@ type Kind struct {
 	Name     string           `json:"name"`
 	Protocol indexer.Protocol `json:"protocol"`
 	URL      string           `json:"url"`  // example
-	Auth     string           `json:"auth"` // user, password, key or none
+	Auth     string           `json:"auth"` // user, password, key, folder or none
 
 	open func(base) Client
 }
@@ -112,13 +124,17 @@ var Kinds = []Kind{
 	{"transmission", "Transmission", indexer.Torrent, "http://localhost:9091", "user", func(b base) Client { return &transmission{base: b} }},
 	{"deluge", "Deluge", indexer.Torrent, "http://localhost:8112", "password", func(b base) Client { return &deluge{base: b} }},
 	{"rtorrent", "rTorrent", indexer.Torrent, "http://localhost:8000/RPC2", "user", func(b base) Client { return &rtorrent{base: b} }},
+	{"aria2", "aria2", indexer.Torrent, "http://localhost:6800", "password", func(b base) Client { return &aria2{b} }},
 	{"downloadstation", "Synology Download Station", indexer.Torrent, "http://localhost:5000", "user", func(b base) Client { return &synology{base: b} }},
 	{"downloadstation-usenet", "Synology Download Station (Usenet)", indexer.Usenet, "http://localhost:5000", "user", func(b base) Client { return &synology{base: b} }},
 	{"sabnzbd", "SABnzbd", indexer.Usenet, "http://localhost:8080", "key", func(b base) Client { return &sabnzbd{base: b} }},
 	{"nzbget", "NZBGet", indexer.Usenet, "http://localhost:6789", "user", func(b base) Client { return &nzbget{base: b} }},
+	{"folder", "Another torrent program, through a folder", indexer.Torrent, "", "folder", func(b base) Client { return &dropped{b, ".torrent"} }},
+	{"folder-usenet", "Another Usenet program, through a folder", indexer.Usenet, "", "folder", func(b base) Client { return &dropped{b, ".nzb"} }},
 }
 
 type base struct {
+	limited
 	c    Config
 	url  string
 	http *http.Client
@@ -136,6 +152,12 @@ func Open(c Config) (Client, error) {
 	i := slices.IndexFunc(Kinds, func(k Kind) bool { return k.ID == c.Kind })
 	if i < 0 || Kinds[i].open == nil {
 		return nil, errors.New("choose which download program this is")
+	}
+	if Kinds[i].Auth == "folder" {
+		if !filepath.IsAbs(c.Folder) || !filepath.IsAbs(c.Watch) {
+			return nil, errors.New("give the whole path of both folders")
+		}
+		return Kinds[i].open(base{c: c}), nil
 	}
 	u, err := fetch.Base(c.URL)
 	if err != nil {

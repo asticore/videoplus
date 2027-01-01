@@ -128,6 +128,10 @@ func (q *qbittorrent) Add(ctx context.Context, a Add) (string, error) {
 		f.Write(a.File.Data)
 	}
 	w.WriteField("category", q.category())
+	if a.Paused { // named "stopped" since qBittorrent 5
+		w.WriteField("paused", "true")
+		w.WriteField("stopped", "true")
+	}
 	if a.SeedRatio > 0 {
 		w.WriteField("ratioLimit", strconv.FormatFloat(a.SeedRatio, 'f', 2, 64))
 	}
@@ -170,13 +174,19 @@ func (q *qbittorrent) List(ctx context.Context) ([]Download, error) {
 		SavePath    string  `json:"save_path"`
 		ContentPath string  `json:"content_path"`
 		Ratio       float64 `json:"ratio"`
+		UpSpeed     int64   `json:"upspeed"`
+		Seeds       int     `json:"num_seeds"`
+		Peers       int     `json:"num_leechs"`
+		Place       int     `json:"priority"`
+		Added       int64   `json:"added_on"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return nil, errors.New("the answer was not understood")
 	}
 	out := make([]Download, 0, len(list))
 	for _, t := range list {
-		d := Download{ID: strings.ToLower(t.Hash), Name: t.Name, Category: t.Category, Size: t.Size, Left: t.AmountLeft, Speed: t.Speed, ETA: t.ETA, Ratio: t.Ratio, Path: t.ContentPath}
+		d := Download{ID: strings.ToLower(t.Hash), Name: t.Name, Category: t.Category, Size: t.Size, Left: t.AmountLeft, Speed: t.Speed, ETA: t.ETA, Ratio: t.Ratio, Path: t.ContentPath,
+			Up: t.UpSpeed, Seeds: t.Seeds, Peers: t.Peers, Place: max(0, t.Place), AddedAt: t.Added * 1000}
 		if d.ETA >= 8640000 {
 			d.ETA = 0
 		}
@@ -295,7 +305,7 @@ func (t *transmission) Add(ctx context.Context, a Add) (string, error) {
 		return "", err
 	}
 	// A folder of our own works on every version. Labels came later.
-	args := map[string]any{"download-dir": join(dir, t.category()), "paused": false}
+	args := map[string]any{"download-dir": join(dir, t.category()), "paused": a.Paused}
 	if a.File.Magnet != "" {
 		args["filename"] = a.File.Magnet
 	} else {
@@ -359,9 +369,13 @@ func (t *transmission) List(ctx context.Context) ([]Download, error) {
 			Stalled  bool    `json:"isStalled"`
 			Ratio    float64 `json:"uploadRatio"`
 			Peers    int     `json:"peersConnected"`
+			Seeds    int     `json:"peersSendingToUs"`
+			Up       int64   `json:"rateUpload"`
+			Place    int     `json:"queuePosition"`
+			Added    int64   `json:"addedDate"`
 		} `json:"torrents"`
 	}
-	fields := []string{"hashString", "name", "downloadDir", "status", "sizeWhenDone", "leftUntilDone", "metadataPercentComplete", "rateDownload", "eta", "error", "errorString", "isFinished", "isStalled", "uploadRatio", "peersConnected"}
+	fields := []string{"hashString", "name", "downloadDir", "status", "sizeWhenDone", "leftUntilDone", "metadataPercentComplete", "rateDownload", "eta", "error", "errorString", "isFinished", "isStalled", "uploadRatio", "peersConnected", "peersSendingToUs", "rateUpload", "queuePosition", "addedDate"}
 	if err := t.call(ctx, "torrent-get", map[string]any{"fields": fields}, &out); err != nil {
 		return nil, err
 	}
@@ -371,7 +385,8 @@ func (t *transmission) List(ctx context.Context) ([]Download, error) {
 		if strings.TrimRight(x.Dir, `/\`) != want {
 			continue
 		}
-		d := Download{ID: strings.ToLower(x.Hash), Name: x.Name, Category: t.category(), Size: x.Size, Left: x.Left, Speed: x.Speed, ETA: max(0, x.ETA), Path: join(x.Dir, x.Name), Ratio: max(0, x.Ratio), Message: x.ErrorStr}
+		d := Download{ID: strings.ToLower(x.Hash), Name: x.Name, Category: t.category(), Size: x.Size, Left: x.Left, Speed: x.Speed, ETA: max(0, x.ETA), Path: join(x.Dir, x.Name), Ratio: max(0, x.Ratio), Message: x.ErrorStr,
+			Up: x.Up, Seeds: x.Seeds, Peers: max(0, x.Peers-x.Seeds), Place: x.Place + 1, AddedAt: x.Added * 1000}
 		done := x.Left == 0 && x.Meta >= 1 && x.Size > 0
 		switch {
 		case x.Error == 3: // a problem on its own disk, not a tracker
@@ -489,7 +504,7 @@ func (d *deluge) Add(ctx context.Context, a Add) (string, error) {
 		return "", err
 	}
 	// The Label plugin is off by default, so our downloads are known by folder.
-	opts := map[string]any{"download_location": dir, "add_paused": false}
+	opts := map[string]any{"download_location": dir, "add_paused": a.Paused}
 	if a.SeedRatio > 0 {
 		opts["stop_at_ratio"], opts["stop_ratio"] = true, a.SeedRatio
 	}
@@ -528,8 +543,12 @@ func (d *deluge) List(ctx context.Context) ([]Download, error) {
 		Ratio    float64 `json:"ratio"`
 		Finished bool    `json:"is_finished"`
 		Peers    int     `json:"num_peers"`
+		Seeds    int     `json:"num_seeds"`
+		Up       float64 `json:"upload_payload_rate"`
+		Place    int     `json:"queue"`
+		Added    float64 `json:"time_added"`
 	}
-	if err := d.call(ctx, &all, "core.get_torrents_status", map[string]any{}, []string{"name", "state", "progress", "total_wanted", "download_payload_rate", "eta", "save_path", "message", "ratio", "is_finished", "num_peers"}); err != nil {
+	if err := d.call(ctx, &all, "core.get_torrents_status", map[string]any{}, []string{"name", "state", "progress", "total_wanted", "download_payload_rate", "eta", "save_path", "message", "ratio", "is_finished", "num_peers", "num_seeds", "upload_payload_rate", "queue", "time_added"}); err != nil {
 		return nil, err
 	}
 	out := []Download{}
@@ -537,7 +556,8 @@ func (d *deluge) List(ctx context.Context) ([]Download, error) {
 		if strings.TrimRight(t.SavePath, `/\`) != dir {
 			continue
 		}
-		x := Download{ID: strings.ToLower(id), Name: t.Name, Category: d.category(), Size: t.Size, Left: left(t.Size, t.Progress/100), Speed: int64(t.Speed), ETA: max(0, int64(t.ETA)), Path: join(t.SavePath, t.Name), Ratio: max(0, t.Ratio)}
+		x := Download{ID: strings.ToLower(id), Name: t.Name, Category: d.category(), Size: t.Size, Left: left(t.Size, t.Progress/100), Speed: int64(t.Speed), ETA: max(0, int64(t.ETA)), Path: join(t.SavePath, t.Name), Ratio: max(0, t.Ratio),
+			Up: int64(t.Up), Seeds: t.Seeds, Peers: t.Peers, Place: max(0, t.Place+1), AddedAt: int64(t.Added * 1000)}
 		switch {
 		case t.State == "Error":
 			x.State, x.Message = Failed, t.Message
@@ -602,6 +622,8 @@ func (r *rtorrent) call(ctx context.Context, method string, args ...any) (xmlVal
 				return xmlValue{}, err
 			}
 			b.WriteString("</string>")
+		case int64:
+			fmt.Fprintf(&b, "<i8>%d</i8>", x)
 		}
 		b.WriteString("</value></param>")
 	}
@@ -648,11 +670,15 @@ func (r *rtorrent) Test(ctx context.Context) (string, error) {
 
 func (r *rtorrent) Add(ctx context.Context, a Add) (string, error) {
 	label := "d.custom1.set=" + url.PathEscape(r.category())
+	start, raw := "load.start", "load.raw_start"
+	if a.Paused {
+		start, raw = "load.normal", "load.raw"
+	}
 	var err error
 	if a.File.Magnet != "" {
-		_, err = r.call(ctx, "load.start", "", a.File.Magnet, label)
+		_, err = r.call(ctx, start, "", a.File.Magnet, label)
 	} else {
-		_, err = r.call(ctx, "load.raw_start", "", a.File.Data, label)
+		_, err = r.call(ctx, raw, "", a.File.Data, label)
 	}
 	if err != nil {
 		return "", err
@@ -672,21 +698,22 @@ func (r *rtorrent) Add(ctx context.Context, a Add) (string, error) {
 }
 
 func (r *rtorrent) List(ctx context.Context) ([]Download, error) {
-	v, err := r.call(ctx, "d.multicall2", "", "main", "d.hash=", "d.name=", "d.custom1=", "d.size_bytes=", "d.left_bytes=", "d.down.rate=", "d.base_path=", "d.ratio=", "d.complete=", "d.is_active=", "d.is_open=", "d.message=", "d.state=", "d.peers_connected=")
+	v, err := r.call(ctx, "d.multicall2", "", "main", "d.hash=", "d.name=", "d.custom1=", "d.size_bytes=", "d.left_bytes=", "d.down.rate=", "d.base_path=", "d.ratio=", "d.complete=", "d.is_active=", "d.is_open=", "d.message=", "d.state=", "d.peers_connected=", "d.up.rate=", "d.peers_complete=")
 	if err != nil {
 		return nil, err
 	}
 	out := []Download{}
 	for _, row := range v.Array {
 		f := row.Array
-		if len(f) < 14 {
+		if len(f) < 16 {
 			continue
 		}
 		label, _ := url.PathUnescape(f[2].text())
 		if label != r.category() {
 			continue
 		}
-		d := Download{ID: strings.ToLower(f[0].text()), Name: f[1].text(), Category: label, Size: f[3].num(), Left: f[4].num(), Speed: f[5].num(), Path: f[6].text(), Ratio: float64(f[7].num()) / 1000}
+		d := Download{ID: strings.ToLower(f[0].text()), Name: f[1].text(), Category: label, Size: f[3].num(), Left: f[4].num(), Speed: f[5].num(), Path: f[6].text(), Ratio: float64(f[7].num()) / 1000,
+			Up: f[14].num(), Seeds: int(f[15].num()), Peers: int(max(0, f[13].num()-f[15].num()))}
 		if d.Speed > 0 {
 			d.ETA = d.Left / d.Speed
 		}
@@ -908,6 +935,7 @@ func (s *synology) List(ctx context.Context) ([]Download, error) {
 					Downloaded int64 `json:"size_downloaded"`
 					Uploaded   int64 `json:"size_uploaded"`
 					Speed      int64 `json:"speed_download"`
+					UpSpeed    int64 `json:"speed_upload"`
 				} `json:"transfer"`
 			} `json:"additional"`
 			StatusExtra struct {
@@ -925,7 +953,7 @@ func (s *synology) List(ctx context.Context) ([]Download, error) {
 		if want != "" && strings.Trim(dest, "/") != want || (t.Type == "nzb") != (s.c.Protocol == "usenet") {
 			continue
 		}
-		d := Download{ID: t.ID, Name: t.Title, Category: dest, Size: t.Size, Left: max(0, t.Size-t.Additional.Transfer.Downloaded), Speed: t.Additional.Transfer.Speed, Path: "/" + path.Join(dest, t.Title)}
+		d := Download{ID: t.ID, Name: t.Title, Category: dest, Size: t.Size, Left: max(0, t.Size-t.Additional.Transfer.Downloaded), Speed: t.Additional.Transfer.Speed, Up: t.Additional.Transfer.UpSpeed, Path: "/" + path.Join(dest, t.Title)}
 		if d.Speed > 0 {
 			d.ETA = d.Left / d.Speed
 		}

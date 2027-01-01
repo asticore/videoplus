@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"bytes"
 	"crypto/sha1"
 	"encoding/base32"
 	"encoding/hex"
@@ -8,6 +9,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/anacrolix/torrent/metainfo"
 )
 
 // Hash returns the info hash of a torrent file or magnet link, in lower case.
@@ -99,4 +102,24 @@ func skip(b []byte, at, depth int) (int, bool) {
 	}
 	_, end, ok := bstring(b, at)
 	return end, ok
+}
+
+// Names lists the files in a torrent. A magnet link does not say.
+func (f File) Names() []string {
+	if f.Magnet != "" || !bytes.HasPrefix(f.Data, []byte("d")) {
+		return nil
+	}
+	mi, err := metainfo.Load(bytes.NewReader(f.Data))
+	if err != nil {
+		return nil
+	}
+	info, err := mi.UnmarshalInfo()
+	if err != nil {
+		return nil
+	}
+	out := []string{}
+	for _, x := range info.UpvertedFiles() {
+		out = append(out, x.DisplayPath(&info))
+	}
+	return out
 }

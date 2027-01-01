@@ -114,6 +114,9 @@ func (s *sabnzbd) Add(ctx context.Context, a Add) (string, error) {
 	if a.Top {
 		v.Set("priority", "1")
 	}
+	if a.Paused {
+		v.Set("priority", "-2")
+	}
 	var out struct {
 		IDs []string `json:"nzo_ids"`
 	}
@@ -150,11 +153,11 @@ func (s *sabnzbd) List(ctx context.Context) ([]Download, error) {
 		return int64(f * 1024 * 1024)
 	}
 	out := []Download{}
-	for _, x := range q.Queue.Slots {
+	for i, x := range q.Queue.Slots {
 		if !strings.EqualFold(x.Category, s.category()) {
 			continue
 		}
-		d := Download{ID: x.ID, Name: x.Name, Category: x.Category, Size: mb(x.MB), Left: mb(x.Left), ETA: clock(x.Time), State: Queued}
+		d := Download{ID: x.ID, Name: x.Name, Category: x.Category, Size: mb(x.MB), Left: mb(x.Left), ETA: clock(x.Time), State: Queued, Place: i + 1}
 		switch {
 		case x.Status == "Paused" || q.Queue.Paused:
 			d.State = Paused
@@ -264,7 +267,7 @@ func (n *nzbget) Add(ctx context.Context, a Add) (string, error) {
 		priority = 50
 	}
 	var id int
-	if err := n.call(ctx, &id, "append", safeName(a.Name)+".nzb", base64.StdEncoding.EncodeToString(a.File.Data), n.category(), priority, false, false, "", 0, "all", []any{}); err != nil {
+	if err := n.call(ctx, &id, "append", safeName(a.Name)+".nzb", base64.StdEncoding.EncodeToString(a.File.Data), n.category(), priority, false, a.Paused, "", 0, "all", []any{}); err != nil {
 		return "", err
 	}
 	if id <= 0 {
@@ -285,6 +288,8 @@ func (n *nzbget) List(ctx context.Context) ([]Download, error) {
 		SizeLo   uint32 `json:"FileSizeLo"`
 		LeftHi   uint32 `json:"RemainingSizeHi"`
 		LeftLo   uint32 `json:"RemainingSizeLo"`
+		HeldHi   uint32 `json:"PausedSizeHi"`
+		HeldLo   uint32 `json:"PausedSizeLo"`
 	}
 	if err := n.call(ctx, &groups, "listgroups", 0); err != nil {
 		return nil, err
@@ -296,11 +301,11 @@ func (n *nzbget) List(ctx context.Context) ([]Download, error) {
 		return nil, err
 	}
 	out := []Download{}
-	for _, g := range groups {
+	for i, g := range groups {
 		if !strings.EqualFold(g.Category, n.category()) {
 			continue
 		}
-		d := Download{ID: strconv.Itoa(g.ID), Name: g.Name, Category: g.Category, Size: size(g.SizeHi, g.SizeLo), Left: size(g.LeftHi, g.LeftLo), State: Queued}
+		d := Download{ID: strconv.Itoa(g.ID), Name: g.Name, Category: g.Category, Size: size(g.SizeHi, g.SizeLo), Left: size(g.LeftHi, g.LeftLo), State: Queued, Place: i + 1}
 		switch g.Status {
 		case "PAUSED":
 			d.State = Paused
@@ -309,6 +314,10 @@ func (n *nzbget) List(ctx context.Context) ([]Download, error) {
 			if st.Rate > 0 {
 				d.ETA = d.Left / st.Rate
 			}
+		}
+		// Parts it is busy with still count as downloading.
+		if d.Left > 0 && size(g.HeldHi, g.HeldLo) >= d.Left {
+			d.State, d.Speed, d.ETA = Paused, 0, 0
 		}
 		out = append(out, d)
 	}

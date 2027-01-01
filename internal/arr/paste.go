@@ -3,6 +3,7 @@ package arr
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -26,7 +27,10 @@ type PasteInput struct {
 	Link     string `json:"link"`     // magnet link, or http(s) address of a .torrent or .nzb
 	Name     string `json:"name"`     // of the uploaded file
 	File     []byte `json:"file"`     // the uploaded .torrent or .nzb
-	Category string `json:"category"` // movies, tv or other
+	Category string `json:"category"` // a library kind, or other
+	Library  int64  `json:"library"`  // 0 is the first of the kind
+	Root     string `json:"root"`     // a folder of the library, or empty for the first
+	Paused   bool   `json:"paused"`   // wait until a person starts it
 }
 
 // stateDone is a pasted download that needs nothing more. It stays in the queue
@@ -67,52 +71,99 @@ func (s *Service) handlePaste(w http.ResponseWriter, r *http.Request) error {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20)).Decode(&in); err != nil {
 		return httpx.BadRequest("That could not be read. A file can be up to 10 MB.")
 	}
-	ctx := r.Context()
-	pick := Pick{Indexer: "Added by hand", To: in.Category}
-	switch in.Category {
-	case "movies", "tv":
-		var err error
-		if pick.Library, pick.Root, err = s.target(ctx, auth.From(ctx), in.Category, 0, ""); err != nil {
-			return err
-		}
-	case "other":
-	default:
-		return httpx.BadRequest("Choose movies, TV or other.")
+	if err := s.paste(r.Context(), auth.From(r.Context()), in); err != nil {
+		return err
 	}
-	file, protocol, name, err := in.read(ctx)
+	return httpx.NoContent(w)
+}
+
+func (s *Service) paste(ctx context.Context, u auth.User, in PasteInput) error {
+	p := pasted{Pick: Pick{Indexer: "Added by hand"}, paused: in.Paused}
+	if err := s.direct(ctx, u, &p, in.Category, in.Library, in.Root); err != nil {
+		return err
+	}
+	var err error
+	if p.file, p.Protocol, p.name, err = in.read(ctx); err != nil {
+		return err
+	}
+	return s.receive(ctx, p)
+}
+
+// pasted is a download that is for no title.
+type pasted struct {
+	Pick
+	file    indexer.File
+	name    string
+	paused  bool
+	client  int64 // the program a source wants, or 0
+	ratio   float64
+	hours   int
+	private bool
+}
+
+// direct chooses the library a download goes to.
+func (s *Service) direct(ctx context.Context, u auth.User, p *pasted, kind string, lib int64, root string) error {
+	p.To = kind
+	if kind == "other" {
+		return nil
+	}
+	k, ok := kindOf(kind)
+	if !ok || u.ID != 0 && !s.shows(auth.WithUser(ctx, u), k) {
+		return httpx.BadRequest("Choose which library it is for, or other.")
+	}
+	var err error
+	p.private = k.Private
+	p.Library, p.Root, err = s.target(ctx, u, kind, lib, root)
+	return err
+}
+
+// receive hands a download to a program and puts it in the queue.
+func (s *Service) receive(ctx context.Context, p pasted) error {
+	conf, cl, err := s.client(ctx, p.Protocol, nil, p.client)
 	if err != nil {
 		return err
 	}
-	add := download.Add{File: file, Top: true}
-	if protocol == indexer.Torrent {
-		if add.Hash, err = file.Hash(); err != nil {
+	add := download.Add{File: p.file, Top: true, Paused: p.paused || conf.Paused, SeedRatio: p.ratio, SeedHours: p.hours}
+	if p.Protocol == indexer.Torrent {
+		if add.Hash, err = p.file.Hash(); err != nil {
 			return httpx.BadRequest("That torrent can't be read.")
 		}
-		pick.Hash = add.Hash
+		p.Hash = add.Hash
+		if p.To != "games" && p.To != "other" {
+			own, err := s.downloadSettings(ctx)
+			if err != nil {
+				return err
+			}
+			if bad := own.refuses(p.file); bad != "" {
+				return httpx.BadRequest("It holds %s, a kind of file you refuse. To download it anyway, choose no library.", filepath.Base(bad))
+			}
+		}
 	}
-	if name = folderName(name); name == "" {
+	name := folderName(p.name)
+	if name == "" {
 		name = folderName(add.Hash)
 	}
 	if name == "" {
 		name = "Download"
 	}
-	add.Name, pick.Name, pick.Protocol = name, name, protocol
-	conf, cl, err := s.client(ctx, protocol, nil)
-	if err != nil {
-		return err
-	}
+	add.Name, p.Name = name, name
 	id, err := cl.Add(ctx, add)
 	if err != nil {
 		return httpx.Unavailable("%s did not take the download: %s", conf.Name, sentence(err))
 	}
 	now := db.Now()
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO arr_grabs (units, client_id, download_id, release, state, added_at, changed_at) VALUES ('[]',?,?,?,?,?,?)`,
-		conf.ID, id, toJSON(pick), download.Queued, now, now); err != nil {
+	if err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO arr_grabs (units, client_id, download_id, release, state, size, remaining, added_at, changed_at) VALUES ('[]',?,?,?,?,?,?,?,?)`,
+			conf.ID, id, toJSON(p.Pick), download.Queued, p.Size, p.Size, now, now); err != nil {
+			return err
+		}
+		return s.tag(ctx, tx, conf.ID, id, p.Library, p.private, name)
+	}); err != nil {
 		return err
 	}
 	s.changed("arr.queue")
 	s.wake()
-	return httpx.NoContent(w)
+	return nil
 }
 
 // folderName makes a name that is safe as one folder.
@@ -212,7 +263,7 @@ func (s *Service) importPasted(ctx context.Context, g Grab) error {
 		return err
 	}
 	if videos == 0 {
-		return fmt.Errorf("there is no video in it. The files are in %s", g.Path)
+		return fmt.Errorf("there is nothing in it for a library with %s. The files are in %s", strings.ToLower(k.Name), g.Path)
 	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE arr_grabs SET state = ?, message = ? WHERE id = ?`, stateDone, "Copied to "+dir, g.ID); err != nil {
 		return err
