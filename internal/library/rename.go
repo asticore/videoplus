@@ -110,14 +110,37 @@ func (s *Service) handleRename(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer s.scanning.Unlock()
 
-	plans := make([]RenamePlan, 0, len(in.Files))
+	plans, libs, bad, err := s.plan(ctx, auth.From(ctx), in.Files)
+	if err != nil {
+		return err
+	}
+	// All or nothing, as far as can be told before starting.
+	if in.Apply && !bad {
+		for i := range plans {
+			if err := s.move(ctx, plans[i]); err != nil {
+				s.log.Warn("could not rename a file", "file", plans[i].From, "error", err)
+				plans[i].Problem = "Could not rename it: " + err.Error()
+				break
+			}
+			plans[i].Done = true
+		}
+		tidy(plans)
+		for id := range libs {
+			s.hub.Publish(events.Event{Type: "library.scanned", Audience: events.Everyone, Data: map[string]int64{"libraryId": id}})
+		}
+	}
+	return httpx.JSON(w, plans)
+}
+
+// plan works out every move of a rename. bad means that something stands in the
+// way of at least one.
+func (s *Service) plan(ctx context.Context, u auth.User, rows []RenameRow) (plans []RenamePlan, libs map[int64]bool, bad bool, err error) {
+	plans, libs = make([]RenamePlan, 0, len(rows)), map[int64]bool{}
 	taken := map[string]bool{}
-	libs := map[int64]bool{}
-	bad := false
-	for _, row := range in.Files {
-		p, lib, err := s.planRename(ctx, auth.From(ctx), row)
+	for _, row := range rows {
+		p, lib, err := s.planRename(ctx, u, row)
 		if err != nil {
-			return err
+			return nil, nil, false, err
 		}
 		libs[lib] = true
 		if p.Problem == "" {
@@ -132,21 +155,7 @@ func (s *Service) handleRename(w http.ResponseWriter, r *http.Request) error {
 		bad = bad || p.Problem != ""
 		plans = append(plans, p)
 	}
-	// All or nothing, as far as can be told before starting.
-	if in.Apply && !bad {
-		for i := range plans {
-			if err := s.move(ctx, plans[i]); err != nil {
-				s.log.Warn("could not rename a file", "file", plans[i].From, "error", err)
-				plans[i].Problem = "Could not rename it: " + err.Error()
-				break
-			}
-			plans[i].Done = true
-		}
-		for id := range libs {
-			s.hub.Publish(events.Event{Type: "library.scanned", Audience: events.Everyone, Data: map[string]int64{"libraryId": id}})
-		}
-	}
-	return httpx.JSON(w, plans)
+	return plans, libs, bad, s.along(ctx, plans)
 }
 
 func (s *Service) planRename(ctx context.Context, u auth.User, row RenameRow) (RenamePlan, int64, error) {
@@ -318,6 +327,10 @@ func (s *Service) move(ctx context.Context, p RenamePlan) (err error) {
 		}
 		for _, m := range all {
 			if _, err := tx.ExecContext(ctx, `UPDATE item_images SET rel = ? WHERE node_id = ? AND root = ? AND rel = ?`, m.To, nodes.LocalID, p.root, m.From); err != nil {
+				return err
+			}
+			// The same for what is in a folder that moved.
+			if _, err := tx.ExecContext(ctx, `UPDATE item_images SET rel = ?1 || substr(rel, length(?4) + 1) WHERE node_id = ?2 AND root = ?3 AND substr(rel, 1, length(?4) + 1) = ?4 || '/'`, m.To, nodes.LocalID, p.root, m.From); err != nil {
 				return err
 			}
 			for _, fn := range s.moved {

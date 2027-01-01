@@ -150,6 +150,18 @@ type ItemDetail struct {
 	Tags        []string    `json:"tags"`
 	Collections []string    `json:"collections"`
 	SortTitle   string      `json:"sortTitle"` // empty unless set by hand
+	Studios     []string    `json:"studios"`
+	People      []Person    `json:"people"`
+
+	OriginalTitle string `json:"originalTitle"`
+	Tagline       string `json:"tagline"`
+}
+
+// Person is someone who worked on a title.
+type Person struct {
+	Name      string `json:"name"`
+	Role      string `json:"role"` // actor, director, writer, producer
+	Character string `json:"character"`
 }
 
 // MediaFile is one version of an item.
@@ -179,6 +191,12 @@ type Service struct {
 	// scanning is read-locked by scans; renaming takes it whole.
 	scanning sync.RWMutex
 	moved    []func(ctx context.Context, tx *sql.Tx, root, from, to string) error
+	fields   []Field
+	again    map[string]func(ctx context.Context, ids []int64, forget bool) error
+
+	// Namer suggests names for files by the patterns in Settings. It is nil
+	// without the module that has them.
+	Namer func(ctx context.Context, files []int64, p NamePattern) ([]RenameRow, error)
 
 	// Pictures is the folder of pictures people chose, see item_pictures.
 	Pictures string
@@ -188,7 +206,7 @@ type Service struct {
 }
 
 func New(conn *sql.DB, log *slog.Logger, hub *events.Hub, queue *jobs.Queue, reg *nodes.Registry) *Service {
-	s := &Service{db: conn, log: log, hub: hub, queue: queue, nodes: reg, kinds: map[string]Kind{}, Enabled: func(string) bool { return true }}
+	s := &Service{db: conn, log: log, hub: hub, queue: queue, nodes: reg, kinds: map[string]Kind{}, again: map[string]func(context.Context, []int64, bool) error{}, Enabled: func(string) bool { return true }}
 	queue.Handle("library.scan", jobs.Handler{Run: s.runScan})
 	return s
 }

@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/db"
@@ -61,6 +63,11 @@ type Count struct {
 	Count int    `json:"count"`
 }
 
+// IDs are titles without their details.
+type IDs struct {
+	IDs []int64 `json:"ids"`
+}
+
 // Filters are the values a list of titles can be narrowed by.
 type Filters struct {
 	Genres  []Count `json:"genres"`
@@ -79,8 +86,15 @@ func (s *Service) Routes() []httpx.Route {
 		{Method: "POST", Path: "/api/libraries/{id}/scan", Access: httpx.Admin, Summary: "Scan now. Add ?full=1 to read every file again", Handle: s.handleScan},
 		{Method: "GET", Path: "/api/browse", Access: httpx.Admin, Summary: "Folder picker. Query: node, path", Resp: nodes.Listing{}, Handle: s.handleBrowse},
 		{Method: "GET", Path: "/api/home", Access: httpx.User, Summary: "Continue watching, next up and recently added", Resp: Home{}, Handle: s.handleHome},
-		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, tag, collection, genre, year, decade, rating, watched (yes, no), title, quality (4k, 1080, 720, sd), codec (h264, hevc, av1, other), hdr (yes), missing (poster, match, overview), sort (title, added, year, rating, size), order (asc, desc), offset, limit", Resp: Page{}, Handle: s.handleItems},
+		{Method: "GET", Path: "/api/items", Access: httpx.User, Summary: "Browse or search. Query: library, search, tag, collection, genre, year, decade, rating, watched (yes, no), title, quality (4k, 1080, 720, sd), codec (h264, hevc, av1, other), hdr (yes), missing (poster, match, overview), type (season, episode, for lists of those), rules (Rules as JSON, see /api/items/fields), sort (title, added, latest, year, released, rating, myrating, duration, plays, played, unwatched, size, bitrate, resolution, random), seed (for random), order (asc, desc), offset, limit, only (ids, to get every id and no details)", Resp: Page{}, Handle: s.handleItems},
 		{Method: "GET", Path: "/api/items/filters", Access: httpx.User, Summary: "Genres, years and ratings to filter by. Query: library", Resp: Filters{}, Handle: s.handleFilters},
+		{Method: "GET", Path: "/api/items/fields", Access: httpx.User, Summary: "What titles can be filtered by. Query: library or kind", Resp: []Field{}, Handle: s.handleFields},
+		{Method: "GET", Path: "/api/items/values", Access: httpx.User, Summary: "The values of one filter and how many titles have each. Query: field, library or kind, type, search", Resp: []Count{}, Handle: s.handleValues},
+		{Method: "POST", Path: "/api/items/watched", Access: httpx.User, Summary: "Mark many items as watched or not", Req: ManyWatched{}, Handle: s.handleManyWatched},
+		{Method: "POST", Path: "/api/items/edit", Access: httpx.Admin, Summary: "Change the details of many items at once", Req: ManyEdits{}, Resp: Changed{}, Handle: s.handleManyEdits},
+		{Method: "POST", Path: "/api/items/refresh", Access: httpx.Admin, Summary: "Fetch the details of items again, or with again look for a new match", Req: RefreshInput{}, Resp: Changed{}, Handle: s.handleRefresh},
+		{Method: "POST", Path: "/api/items/remove", Access: httpx.Admin, Summary: "List, or with apply set aside, the files of items. They can be restored under Duplicates", Req: TakeAway{}, Resp: Removal{}, Handle: s.handleTakeAway},
+		{Method: "POST", Path: "/api/files/names", Access: httpx.Admin, Summary: "Suggest names for the files of items by a pattern. Nothing is changed", Req: NamesInput{}, Resp: Names{}, Handle: s.handleNames},
 		{Method: "GET", Path: "/api/items/{id}", Access: httpx.User, Summary: "One item with its children and files", Resp: ItemDetail{}, Handle: s.handleItem},
 		{Method: "PUT", Path: "/api/items/{id}/details", Access: httpx.Admin, Summary: "Change an item's details by hand. Changed fields are kept", Req: DetailsInput{}, Handle: s.handleDetails},
 		{Method: "GET", Path: "/api/items/{id}/files", Access: httpx.Admin, Summary: "Files of an item and everything below it", Resp: []TitleFile{}, Handle: s.handleTitleFiles},
@@ -470,6 +484,8 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	}
 	if text != "" {
 		and(`i.type <> 'season' AND i.title LIKE ? ESCAPE '\'`, contains(text))
+	} else if t := q.Get("type"); t != "" {
+		and("i.type = ?", t)
 	} else if q.Get("tag") == "" && q.Get("collection") == "" {
 		and("+i.parent_id IS NULL") // the + keeps SQLite to one library's items
 	}
@@ -490,9 +506,9 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	}
 	switch q.Get("watched") {
 	case "yes":
-		and("NOT "+unwatched, u.ID, u.ID)
+		and("NOT " + forUser(unwatched, u))
 	case "no":
-		and(unwatched, u.ID, u.ID)
+		and(forUser(unwatched, u))
 	}
 	if c, ok := qualities[q.Get("quality")]; ok {
 		and(hasFile(c))
@@ -511,12 +527,23 @@ func (s *Service) handleItems(w http.ResponseWriter, r *http.Request) error {
 	case "overview":
 		and("i.overview = ''")
 	}
-	order := sortOrder(q.Get("sort"), q.Get("order"))
+	rules, err := ParseRules(r)
+	if err != nil {
+		return err
+	}
+	sql, more, err := s.Where(u, rules)
+	if err != nil {
+		return err
+	}
+	and(sql, more...)
+	order := SortFrom(r)
+	if q.Get("only") == "ids" { // for choosing every title at once
+		return s.OnlyIDs(w, r, `FROM items i JOIN libraries l ON l.id = i.library_id WHERE `+where, args)
+	}
 	var p Page
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM items i JOIN libraries l ON l.id = i.library_id WHERE `+where, args...).Scan(&p.Total); err != nil {
 		return err
 	}
-	var err error
 	p.Items, err = s.query(ctx, u, "WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?",
 		append(args, httpx.QueryInt(r, "limit", 100, 1, 500), httpx.QueryInt(r, "offset", 0, 0, 1<<31-1))...)
 	if err != nil {
@@ -565,10 +592,34 @@ func (s *Service) handleItem(w http.ResponseWriter, r *http.Request) error {
 	if d.Collections, err = strs(ctx, s.db, collectionsQuery, id); err != nil {
 		return err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT CASE WHEN edited & ? THEN sort_title ELSE '' END FROM items WHERE id = ?`, lockSort, id).Scan(&d.SortTitle); err != nil {
+	if d.Studios, err = strs(ctx, s.db, tagsQuery, id, "studio"); err != nil {
+		return err
+	}
+	if d.People, err = s.people(ctx, id); err != nil {
+		return err
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT CASE WHEN edited & ? THEN sort_title ELSE '' END, original_title, tagline FROM items WHERE id = ?`, lockSort, id).Scan(&d.SortTitle, &d.OriginalTitle, &d.Tagline); err != nil {
 		return err
 	}
 	return httpx.JSON(w, d)
+}
+
+// people lists who worked on a title, cast last.
+func (s *Service) people(ctx context.Context, id int64) ([]Person, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT p.name, x.role, x.character FROM item_people x JOIN people p ON p.id = x.person_id WHERE x.item_id = ? ORDER BY x.role = 'actor', x.position`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Person{}
+	for rows.Next() {
+		var p Person
+		if err := rows.Scan(&p.Name, &p.Role, &p.Character); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) error {
@@ -598,12 +649,12 @@ func (s *Service) handleHome(w http.ResponseWriter, r *http.Request) error {
 const hasGenre = "EXISTS (SELECT 1 FROM item_tags g WHERE g.item_id = i.id AND g.kind = 'genre' AND g.value = ?)"
 
 // unwatched is true when the item, or anything below it, has not been watched.
-// It takes the user id twice. A show is two levels above its episodes.
+// forUser fills in {user}. A show is two levels above its episodes.
 const unwatched = `(CASE WHEN i.playable = 1
-	THEN NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = ? AND w.item_id = i.id AND w.completed = 1)
+	THEN NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = {user} AND w.item_id = i.id AND w.completed = 1)
 	ELSE EXISTS (SELECT 1 FROM items c LEFT JOIN items e ON e.parent_id = c.id JOIN items x ON x.id = coalesce(e.id, c.id)
 		WHERE c.parent_id = i.id AND x.playable = 1 AND x.available = 1
-		AND NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = ? AND w.item_id = x.id AND w.completed = 1)) END)`
+		AND NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = {user} AND w.item_id = x.id AND w.completed = 1)) END)`
 
 // Black bars are often cut from films, so the width counts as much as the height.
 var qualities = map[string]string{
@@ -629,29 +680,68 @@ func hasFile(condition string) string {
 	return "EXISTS (SELECT 1 FROM item_files x JOIN files f ON f.id = x.file_id WHERE x.item_id IN (" + below + ") AND f.missing_at IS NULL AND " + condition + ")"
 }
 
+// sorts are the orders a list of titles can have: what to sort by, which way is
+// usual, and whether titles without a value come last.
+var sorts = map[string]struct{ sql, usual, none string }{
+	"added":      {"i.added_at", "desc", ""},
+	"year":       {"i.year", "desc", "i.year = 0"},
+	"released":   {"i.released", "desc", "i.released = ''"},
+	"rating":     {"age_of(i.rating)", "asc", "age_of(i.rating) < 0"}, // the age a title is rated for
+	"size":       {sizes, "desc", ""},
+	"bitrate":    {rates, "desc", ""},
+	"resolution": {widths, "desc", ""},
+	"duration":   {"i.duration_ms", "desc", "i.duration_ms = 0"},
+	"myrating":   {ownScore, "desc", ownScore + " = 0"},
+	"plays":      {plays, "desc", ""},
+	"played":     {lastPlay, "desc", ""},
+	"unwatched": {`(SELECT count(*) FROM items e WHERE e.id IN (` + below + `) AND e.playable = 1 AND e.available = 1
+		AND NOT EXISTS (SELECT 1 FROM progress w WHERE w.user_id = {user} AND w.item_id = e.id AND w.completed = 1))`, "desc", ""},
+	"latest": {"(SELECT max(e.added_at) FROM items e WHERE e.id IN (" + below + ") AND e.playable = 1 AND e.available = 1)", "desc", ""},
+}
+
 // sortOrder returns the ORDER BY for a sort. Each has its usual direction,
-// which order can turn round. Titles without a year or rating come last.
-func sortOrder(sort, order string) string {
-	dir := func(usual string) string {
-		if order == "asc" || order == "desc" {
-			return order
+// which order can turn round. seed keeps a random order the same between pages.
+func sortOrder(u auth.User, sort, order string, seed int) string {
+	if order != "asc" && order != "desc" {
+		order = "asc"
+		if v, ok := sorts[sort]; ok {
+			order = v.usual
 		}
-		return usual
 	}
-	switch sort {
-	case "added":
-		d := dir("desc")
-		return "i.added_at " + d + ", i.id " + d
-	case "year":
-		return "i.year = 0, i.year " + dir("desc") + ", i.sort_title, i.id"
-	case "rating": // the age a title is rated for
-		return "age_of(i.rating) < 0, age_of(i.rating) " + dir("asc") + ", i.sort_title, i.id"
+	if sort == "random" {
+		return "(i.id * " + strconv.Itoa(seed%100000*2+7919) + " + " + strconv.Itoa(seed) + ") % 1000003, i.id"
 	}
-	d := dir("asc")
-	if sort == "size" {
-		return "(SELECT sum(f.size) FROM item_files x JOIN files f ON f.id = x.file_id WHERE x.item_id IN (" + below + ") AND f.missing_at IS NULL) " + dir("desc") + " NULLS LAST, i.sort_title, i.id"
+	v, ok := sorts[sort]
+	if !ok {
+		return "i.sort_title " + order + ", i.year " + order + ", i.id " + order
 	}
-	return "i.sort_title " + d + ", i.year " + d + ", i.id " + d
+	out := v.sql + " " + order + " NULLS LAST, "
+	if v.none != "" {
+		out = v.none + ", " + out
+	}
+	if sort == "added" {
+		return forUser(out, u) + "i.id " + order
+	}
+	return forUser(out, u) + "i.sort_title, i.season, i.number, i.id"
+}
+
+// SortFrom is the ORDER BY that a request asks for, for a module's own list.
+func SortFrom(r *http.Request) string {
+	q := r.URL.Query()
+	return sortOrder(auth.From(r.Context()), q.Get("sort"), q.Get("order"), httpx.QueryInt(r, "seed", int(time.Now().Unix()), 0, 1<<31-1))
+}
+
+// OnlyIDs answers with the ids of a list, to choose every title at once. from
+// is the rest of the query, on the items table i.
+func (s *Service) OnlyIDs(w http.ResponseWriter, r *http.Request, from string, args []any) error {
+	ids, err := queryIDs(r.Context(), s.db, `SELECT i.id `+from+` ORDER BY i.sort_title, i.id LIMIT ?`, append(slices.Clone(args), mostAtOnce)...)
+	if err != nil {
+		return err
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	return httpx.JSON(w, IDs{ids})
 }
 
 // topLevel returns SQL for the titles of one library, or of every library that
@@ -829,18 +919,23 @@ func (s *Service) handleWatched(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.Item(ctx, u, id); err != nil {
 		return err
 	}
-	const below = `WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT i.id FROM items i JOIN t ON i.parent_id = t.id) `
-	if in.Completed {
-		_, err = s.db.ExecContext(ctx, below+`INSERT INTO progress (user_id, item_id, length, completed, plays, updated_at)
-			SELECT ?2, i.id, i.duration_ms, 1, 1, ?3 FROM items i JOIN t ON t.id = i.id JOIN libraries l ON l.id = i.library_id AND l.closed = 0 WHERE i.playable = 1
-			ON CONFLICT DO UPDATE SET completed = 1, position = 0, plays = max(progress.plays, 1), updated_at = excluded.updated_at`, id, u.ID, db.Now())
-	} else {
-		_, err = s.db.ExecContext(ctx, below+`DELETE FROM progress WHERE user_id = ?2 AND item_id IN (SELECT id FROM t)`, id, u.ID)
-	}
-	if err != nil {
+	if err := s.setWatched(ctx, u, id, in.Completed); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)
+}
+
+// setWatched marks an item and everything below it.
+func (s *Service) setWatched(ctx context.Context, u auth.User, id int64, completed bool) error {
+	const below = `WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT i.id FROM items i JOIN t ON i.parent_id = t.id) `
+	if !completed {
+		_, err := s.db.ExecContext(ctx, below+`DELETE FROM progress WHERE user_id = ?2 AND item_id IN (SELECT id FROM t)`, id, u.ID)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, below+`INSERT INTO progress (user_id, item_id, length, completed, plays, updated_at)
+		SELECT ?2, i.id, i.duration_ms, 1, 1, ?3 FROM items i JOIN t ON t.id = i.id JOIN libraries l ON l.id = i.library_id AND l.closed = 0 WHERE i.playable = 1
+		ON CONFLICT DO UPDATE SET completed = 1, position = 0, plays = max(progress.plays, 1), updated_at = excluded.updated_at`, id, u.ID, db.Now())
+	return err
 }
 
 // handleForgetPlace drops where you were. Whether you watched it, and how often,

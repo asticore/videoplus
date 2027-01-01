@@ -112,10 +112,13 @@ type named struct {
 func (t *tmdb) details(ctx context.Context, tv bool, id string) (details, error) {
 	var r struct {
 		tmdbResult
+		Tagline   string  `json:"tagline"`
 		Backdrop  string  `json:"backdrop_path"`
 		Genres    []named `json:"genres"`
 		Companies []named `json:"production_companies"`
 		Networks  []named `json:"networks"`
+		Countries []named `json:"production_countries"`
+		Creators  []named `json:"created_by"`
 		IDs       struct {
 			IMDB string `json:"imdb_id"`
 			TVDB int    `json:"tvdb_id"`
@@ -154,7 +157,10 @@ func (t *tmdb) details(ctx context.Context, tv bool, id string) (details, error)
 	}
 	released := r.Released + r.FirstAired
 	d := details{Title: r.Title + r.Name, Released: released, Year: yearOf(released), Overview: r.Overview,
-		Poster: t.image("w780", r.Poster), Backdrop: t.image("w1280", r.Backdrop), External: map[string]string{"tmdb": id}}
+		Poster: t.image("w780", r.Poster), Backdrop: t.image("w1280", r.Backdrop), External: map[string]string{"tmdb": id}, Original: r.OriginalTitle + r.OriginalName, Tagline: r.Tagline}
+	for _, c := range r.Countries {
+		d.Countries = append(d.Countries, c.Name)
+	}
 	if r.IDs.IMDB != "" {
 		d.External["imdb"] = r.IDs.IMDB
 	}
@@ -171,9 +177,13 @@ func (t *tmdb) details(ctx context.Context, tv bool, id string) (details, error)
 	for _, s := range studios {
 		d.Studios = append(d.Studios, s.Name)
 	}
+	for _, c := range r.Creators {
+		d.People = append(d.People, person{c.Name, "writer", ""})
+	}
 	for _, c := range r.Credits.Crew {
-		if c.Job == "Director" {
-			d.People = append(d.People, person{c.Name, "director", ""})
+		role := map[string]string{"Director": "director", "Writer": "writer", "Screenplay": "writer", "Story": "writer", "Producer": "producer"}[c.Job]
+		if role != "" {
+			d.People = append(d.People, person{c.Name, role, ""})
 		}
 	}
 	for _, c := range r.Credits.Cast[:min(len(r.Credits.Cast), 20)] {

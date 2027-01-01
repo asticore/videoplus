@@ -101,6 +101,9 @@ func initModule(d module.Deps) (module.Parts, error) {
 	if err != nil {
 		return module.Parts{}, err
 	}
+	for _, kind := range []string{"movies", "tv", "anime"} {
+		d.Library.OnRefresh(kind, s.again)
+	}
 	return module.Parts{
 		Jobs:   map[string]jobs.Handler{"metadata.match": {MaxAttempts: 8, Run: s.runMatch}},
 		Routes: s.routes(),
@@ -182,6 +185,41 @@ type matchPayload struct {
 
 func (s *service) queue(ctx context.Context, lib int64) error {
 	return s.jobs.Add(ctx, "metadata.match", jsonString(lib), matchPayload{LibraryID: lib})
+}
+
+// again looks titles up anew. An episode or season counts as its show. forget
+// also drops what they were matched with.
+func (s *service) again(ctx context.Context, ids []int64, forget bool) error {
+	libs := map[int64]bool{}
+	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, id := range ids {
+			var top, lib int64
+			if err := tx.QueryRowContext(ctx, `SELECT coalesce(g.id, p.id, i.id), i.library_id FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id WHERE i.id = ?`, id).Scan(&top, &lib); err != nil {
+				return err
+			}
+			libs[lib] = true
+			queries := []string{`UPDATE metadata_state SET checked_at = 0 WHERE item_id = ?`}
+			if forget {
+				const family = `(SELECT ?1 UNION ALL SELECT id FROM items WHERE parent_id = ?1 UNION ALL SELECT e.id FROM items s JOIN items e ON e.parent_id = s.id WHERE s.parent_id = ?1)`
+				queries = []string{`DELETE FROM metadata_state WHERE item_id IN ` + family, `DELETE FROM item_external_ids WHERE item_id IN ` + family}
+			}
+			for _, q := range queries {
+				if _, err := tx.ExecContext(ctx, q, top); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for lib := range libs {
+		if err := s.queue(ctx, lib); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func jsonString(v any) string {
