@@ -93,7 +93,7 @@
     {/if}
     <p class="muted" role="status">{shown.length === found.length ? `${found.length} found` : `${shown.length} of ${found.length}`}</p>
     {#if shown.length}
-      <ul class="panel list">
+      <div class="panel"><ul class="list">
         {#each shown.slice(0, limit) as h (h.key)}
           <li>
             <div class="grow">
@@ -116,7 +116,7 @@
             {/if}
           </li>
         {/each}
-      </ul>
+      </ul></div>
       {#if shown.length > limit}<div><button onclick={() => (limit += 100)}>Show more</button></div>{/if}
     {/if}
   {/if}

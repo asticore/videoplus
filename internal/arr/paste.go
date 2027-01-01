@@ -135,7 +135,7 @@ func (s *Service) receive(ctx context.Context, p pasted) error {
 				return err
 			}
 			if bad := own.refuses(p.file); bad != "" {
-				return httpx.BadRequest("It holds %s, a kind of file you refuse. Choose other to download it anyway.", filepath.Base(bad))
+				return httpx.BadRequest("It holds %s, a kind of file you refuse. To download it anyway, choose no library.", filepath.Base(bad))
 			}
 		}
 	}

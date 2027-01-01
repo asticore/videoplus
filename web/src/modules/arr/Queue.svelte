@@ -91,7 +91,7 @@
     const working = ['downloading', 'stalled', 'paused', 'queued'].includes(s)
     return [
       s === 'completed' && !t.grab ? (t.up ? 'Sharing' : 'Finished') : stateName(s), working && t.size ? `${Math.floor(progress(t) * 100)}% of ${bytes(t.size)}` : t.size ? bytes(t.size) : '',
-      t.speed ? `${speed(t.speed)} down` : '', t.up ? `${speed(t.up)} up` : '', s === 'downloading' ? left(t.eta) : '', t.seeds || t.peers ? `${t.seeds} seeds, ${t.peers} peers` : '', t.ratio >= 0.01 ? `ratio ${t.ratio.toFixed(2)}` : '',
+      t.speed && t.left ? `${speed(t.speed)} down` : '', t.up ? `${speed(t.up)} up` : '', s === 'downloading' ? left(t.eta) : '', t.seeds || t.peers ? `${t.seeds} seeds, ${t.peers} peers` : '', t.ratio >= 0.01 ? `ratio ${t.ratio.toFixed(2)}` : '',
     ].filter(Boolean).join(' · ')
   }
 </script>
@@ -206,7 +206,7 @@
 </div>
 
 <style>
-  .programs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+  .programs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; align-items: start; }
   .programs .panel { display: grid; gap: 4px; align-content: start; padding: 14px 18px; }
   .small { min-height: 32px; padding: 0 8px; margin-right: -8px; color: var(--muted); }
   .numbers { display: flex; gap: 18px; font-size: 1.15rem; font-variant-numeric: tabular-nums; }

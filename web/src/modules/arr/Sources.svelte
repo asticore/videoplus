@@ -37,7 +37,7 @@
     if (results[x.id]) return results[x.id].message
     if (!x.enabled) return 'Switched off'
     if (s?.until && s.until > Date.now()) return `Left alone until ${when(s.until)}: ${s.error}`
-    return [typeOf(x), s && s.searches ? `${s.searches} searches, ${s.grabs} downloads, ${s.errors} errors in 30 days, answers in ${(s.millis / 1000).toFixed(1)} s` : ''].filter(Boolean).join(' · ')
+    return [typeOf(x), s && s.searches ? `${s.searches} ${s.searches === 1 ? 'search' : 'searches'}, ${s.grabs} downloads, ${s.errors} errors in 30 days, answers in ${(s.millis / 1000).toFixed(1)} s` : ''].filter(Boolean).join(' · ')
   }
   async function testAll() {
     testing = true
@@ -65,7 +65,7 @@
 
 <section class="panel stack">
   <h2>What your sources have</h2>
-  {#if missing.length}<p class="warn">No source has {missing.map((c) => c.name.toLowerCase()).join(', ')} yet, so nothing can be found for {missing.length === 1 ? 'that library' : 'those libraries'}.</p>{/if}
+  {#if missing.length}<p class="warn">Nothing can be found yet for {missing.map((c) => c.name).join(', ')}. Add a source that has {missing.length === 1 ? 'it' : 'them'}.{missing.some((c) => c.kind === 'adult') ? ' Prowlarr and Jackett know many adult sites.' : ''}</p>{/if}
   <ul class="cover">
     {#each coverage as c (c.kind)}
       <li><strong>{c.name}</strong><small class={c.libraries && !c.sources.length ? 'warn' : 'muted'}>{c.sources.length ? c.sources.join(', ') : c.libraries ? 'No source' : 'No source, and no library'}</small></li>
@@ -89,7 +89,7 @@
           <button onclick={() => open(blank({ kind: 'feed', search: false }))}><strong>RSS feed</strong><small>A feed with torrents or NZB files</small></button>
           <button onclick={() => open(blank({ kind: 'archive', name: 'Internet Archive', url: 'https://archive.org', rss: false, minSeeders: 0, search: false }))}><strong>Internet Archive</strong><small>Old films, music, books and software that are free to share. No account needed</small></button>
         </div>
-        {#if connect}{#key connect}<Connect app={connect} done={() => round++} close={() => (connect = null)} />{/key}{/if}
+        {#if connect}{#key connect}<Connect app={connect} done={() => { connect = null; round++ }} close={() => (connect = null)} />{/key}{/if}
       {/snippet}
       {#snippet form(x)}
         <h2>{typeOf(x)}</h2>
@@ -155,7 +155,7 @@
   .cover { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 14px 24px; }
   .cover li { display: grid; min-width: 0; }
   .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
-  .choices button { display: grid; justify-items: start; gap: 2px; padding: 12px 16px; white-space: normal; text-align: left; align-content: start; }
+  .choices button { display: grid; justify-content: start; justify-items: start; gap: 2px; padding: 12px 16px; white-space: normal; text-align: left; align-content: start; }
   .choices small { color: var(--muted); }
   .categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0 16px; max-height: 320px; overflow-y: auto; }
   .warn { color: var(--accent); }
