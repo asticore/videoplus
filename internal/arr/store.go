@@ -17,7 +17,7 @@ import (
 
 var everyone = auth.User{Role: "admin", AllLibraries: true}
 
-const titleColumns = `t.id, t.kind, t.library_id, t.root, t.path, t.title, t.year, t.series, t.monitored, t.monitor_new, t.profile_id, t.tags, t.info, t.added_at, t.refreshed_at,
+const titleColumns = `t.id, t.kind, t.library_id, t.root, t.path, t.title, t.year, t.series, t.monitored, t.monitor_new, t.profile_id, t.tags, t.info, t.added_at, t.refreshed_at, t.flat, t.available,
 	(SELECT count(*) FROM arr_units u WHERE u.title_id = t.id AND (u.file_id IS NOT NULL OR u.monitored = 1 AND u.released <> '' AND u.released <= date('now'))),
 	(SELECT count(*) FROM arr_units u WHERE u.title_id = t.id AND u.file_id IS NOT NULL),
 	(SELECT count(*) FROM arr_units u WHERE u.title_id = t.id),
@@ -30,7 +30,7 @@ func scanTitle(row interface{ Scan(...any) error }) (Title, error) {
 	var tags, info string
 	var title, series string
 	var year int
-	if err := row.Scan(&t.ID, &t.Kind, &t.LibraryID, &t.Root, &t.Path, &title, &year, &series, &t.Monitored, &t.MonitorNew, &t.ProfileID, &tags, &info, &t.AddedAt, &t.RefreshedAt,
+	if err := row.Scan(&t.ID, &t.Kind, &t.LibraryID, &t.Root, &t.Path, &title, &year, &series, &t.Monitored, &t.MonitorNew, &t.ProfileID, &tags, &info, &t.AddedAt, &t.RefreshedAt, &t.Flat, &t.Available,
 		&t.Units, &t.Have, &t.Total, &t.Size, &t.ItemID); err != nil {
 		return t, err
 	}
@@ -90,14 +90,14 @@ func (s *Service) saveTitle(ctx context.Context, q db.Querier, t *Title) error {
 	if t.Series == "" {
 		t.Series = "standard"
 	}
-	args := []any{t.Kind, t.LibraryID, t.Root, t.Path, t.Title, library.SortTitle(t.Title), t.Year, t.Series, t.Monitored, t.MonitorNew, t.ProfileID, toJSON(t.Tags), toJSON(t.Info), t.RefreshedAt}
+	args := []any{t.Kind, t.LibraryID, t.Root, t.Path, t.Title, library.SortTitle(t.Title), t.Year, t.Series, t.Monitored, t.MonitorNew, t.ProfileID, toJSON(t.Tags), toJSON(t.Info), t.RefreshedAt, t.Flat, t.Available}
 	if t.ID == 0 {
 		t.AddedAt = db.Now()
-		if err := q.QueryRowContext(ctx, `INSERT INTO arr_titles (kind, library_id, root, path, title, sort_title, year, series, monitored, monitor_new, profile_id, tags, info, refreshed_at, added_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, append(args, t.AddedAt)...).Scan(&t.ID); err != nil {
+		if err := q.QueryRowContext(ctx, `INSERT INTO arr_titles (kind, library_id, root, path, title, sort_title, year, series, monitored, monitor_new, profile_id, tags, info, refreshed_at, flat, available, added_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, append(args, t.AddedAt)...).Scan(&t.ID); err != nil {
 			return err
 		}
-	} else if _, err := q.ExecContext(ctx, `UPDATE arr_titles SET kind=?, library_id=?, root=?, path=?, title=?, sort_title=?, year=?, series=?, monitored=?, monitor_new=?, profile_id=?, tags=?, info=?, refreshed_at=? WHERE id = ?`,
+	} else if _, err := q.ExecContext(ctx, `UPDATE arr_titles SET kind=?, library_id=?, root=?, path=?, title=?, sort_title=?, year=?, series=?, monitored=?, monitor_new=?, profile_id=?, tags=?, info=?, refreshed_at=?, flat=?, available=? WHERE id = ?`,
 		append(args, t.ID)...); err != nil {
 		return err
 	}

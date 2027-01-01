@@ -1,5 +1,5 @@
 const events: Record<string, string> = {
-  grabbed: 'Sent to the download program', imported: 'Added to the library', failed: 'Failed', deleted: 'Deleted', renamed: 'Renamed', ignored: 'Taken out of the queue', removed: 'Taken out of the queue',
+  grabbed: 'Sent to the download program', imported: 'Added to the library', matched: 'Matched again', failed: 'Failed', deleted: 'Deleted', renamed: 'Renamed', ignored: 'Taken out of the queue', removed: 'Taken out of the queue',
 }
 export const eventName = (e: string) => events[e] ?? e
 

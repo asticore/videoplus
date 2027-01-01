@@ -23,6 +23,8 @@
   let series = $state('')
   let tags = $state('')
   let search = $state(true)
+  let flat = $state(false)
+  let available = $state('')
 
   Promise.all([get<Overview>('/api/arr/overview'), get<Profile[]>('/api/arr/profiles')]).then(([o, p]) => {
     overview = o
@@ -59,7 +61,7 @@
     busy = true
     error = ''
     try {
-      const t = await api<Title>('POST', '/api/arr/titles', { kind, ids: picked.ids, libraryId: library, root, profileId: profile, monitor, series: here?.unit === 'episode' ? series : '', tags: split(tags), search })
+      const t = await api<Title>('POST', '/api/arr/titles', { kind, ids: picked.ids, libraryId: library, root, profileId: profile, monitor, series: here?.unit === 'episode' ? series : '', tags: split(tags), search, flat: here?.unit === 'episode' && flat, available: kind === 'movies' ? available : '' })
       go(`/arr/title/${t.id}`)
     } catch (e) { error = message(e); busy = false }
   }
@@ -87,14 +89,15 @@
           <label>What to follow
             <select bind:value={monitor}>
               <option value="all">Everything</option><option value="missing">What is not on disk yet</option><option value="future">Only what still comes out</option>
-              {#if here.unit === 'episode'}<option value="first">The first season</option><option value="latest">The latest season</option>{/if}<option value="none">Nothing yet</option>
+              {#if here.unit === 'episode'}<option value="first">The first season</option><option value="latest">The latest season</option><option value="pilot">Only the first episode</option>{/if}<option value="none">Nothing yet</option>
             </select>
           </label>
         {/if}
         {#if here.unit === 'episode'}
           <label>Numbering<select bind:value={series}><option value="standard">Seasons and episodes</option><option value="daily">By date, such as talk shows</option><option value="anime">Anime, with episodes counted from the start</option></select></label>
         {/if}
-        <details><summary>More</summary><label>Tags, separated by commas<input bind:value={tags} list="arr-tags" /></label></details>
+        {#if kind === 'movies'}<label>Look for it<select bind:value={available}><option value="">Once it is out at home</option><option value="cinema">Once it is in cinemas</option><option value="announced">At once</option></select></label>{/if}
+        <details><summary>More</summary>{#if here.unit === 'episode'}<label class="check"><input type="checkbox" checked={!flat} onchange={(e) => (flat = !e.currentTarget.checked)} />Use a folder per season</label>{/if}<label>Tags, separated by commas<input bind:value={tags} list="arr-tags" /></label></details>
         <label class="check"><input type="checkbox" bind:checked={search} disabled={monitor === 'none'} />Look for it right away</label>
         <div class="row"><button class="primary" disabled={busy}>{busy ? 'Adding…' : 'Add'}</button><button type="button" class="quiet" onclick={() => (picked = null)}>Back to the results</button></div>
       </div>
