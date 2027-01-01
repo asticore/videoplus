@@ -17,7 +17,7 @@
   let busy = $state(false)
   let at = $state(0)
   let error = $state('')
-  get<Pattern>(`/api/files/names?kind=${kind}`).then((p) => { set = p; pattern = { ...p } }, (e) => (error = message(e)))
+  $effect(() => { get<Pattern>(`/api/files/names?kind=${kind}`).then((p) => { set = p; pattern = { ...p } }, (e) => (error = message(e))) })
 
   const words: Record<string, string[]> = {
     movies: ['{Movie Title}', '{Movie TitleThe}', '{Release Year}', '{Quality Full}', '{MediaInfo Simple}', '{Edition Tags}', '{Release Group}', '{TmdbId}', '{ImdbId}'],

@@ -45,6 +45,15 @@
   <label class="check"><input type="checkbox" bind:checked={kids} /> Show to children and guests</label>
   {#if admin}
     <label class="check"><input type="checkbox" bind:checked={rules.autoDownload} /> Download new videos</label>
+    {#if rules.autoDownload}
+      <fieldset class="stack">
+        <legend>Which new videos</legend>
+        <label>Only when the title has one of these words, separated by commas<input bind:value={rules.onlyWords} placeholder="Every title" /></label>
+        <label>Never when the title has one of these words<input bind:value={rules.notWords} placeholder="trailer, live" /></label>
+        <label>Only published from this day on<input type="date" bind:value={() => (rules.since ? new Date(rules.since).toISOString().slice(0, 10) : ''), (v) => (rules.since = v ? Date.parse(v) : 0)} /></label>
+        <label class="check"><input type="checkbox" bind:checked={rules.noShorts} /> Skip Shorts</label>
+      </fieldset>
+    {/if}
     <label>Quality
       <select bind:value={rules.quality} disabled={rules.audioOnly}>
         <option value="best">Best available</option>
@@ -86,3 +95,7 @@
     {/if}
   {/if}
 </form>
+
+<style>
+  fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 0; min-width: 0; }
+</style>

@@ -5,6 +5,7 @@
   import EditMany from './EditMany.svelte'
   import RemoveMany from './RemoveMany.svelte'
   import RenameMany from './RenameMany.svelte'
+  import RetagMany from './RetagMany.svelte'
 
   /**
    * The bar for changing many titles at once. kind is the kind of library, all
@@ -17,7 +18,7 @@
   // Who looks these kinds up online.
   const source = $derived(({ movies: 'metadata', tv: 'metadata', anime: 'metadata', music: 'music', games: 'games' } as Record<string, string>)[kind])
   const ids = $derived([...chosen.ids])
-  let tool = $state<'' | 'edit' | 'rename' | 'remove'>('')
+  let tool = $state<'' | 'edit' | 'rename' | 'retag' | 'remove'>('')
   let busy = $state(false)
   let note = $state('')
   let error = $state('')
@@ -81,6 +82,7 @@
             <button disabled={busy} title="Forget what they were matched with and look for them anew" onclick={() => refresh(true)}>Match again</button>
           {/if}
           {#if kind !== 'games'}<button onclick={() => (tool = 'rename')}>Rename files</button>{/if}
+          {#if kind === 'music'}<button title="Write the titles, artists and albums shown here into the files" onclick={() => (tool = 'retag')}>Write tags</button>{/if}
           <button class="danger" onclick={() => (tool = 'remove')}>Remove files</button>
         {/if}
       {/if}
@@ -94,6 +96,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if tool === 'edit'}<EditMany {ids} {video} done={close} />
     {:else if tool === 'rename'}<RenameMany {ids} {kind} done={close} />
+    {:else if tool === 'retag'}<RetagMany {ids} done={close} />
     {:else if tool === 'remove'}<RemoveMany {ids} done={(did) => { if (did) chosen.ids.clear(); close(did) }} />{/if}
   </section>
 {/if}

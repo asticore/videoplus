@@ -113,6 +113,9 @@ func (s *service) routes() []httpx.Route {
 		{Method: "POST", Path: "/api/music/songs/{id}/played", Access: httpx.User, Summary: "Count one play", Handle: s.handlePlayed},
 		{Method: "GET", Path: "/api/music/files/{id}/parts", Access: httpx.User, Summary: "Where the pieces of a song are, to play songs without gaps", Resp: Parts{}, Handle: s.handleParts},
 		{Method: "GET", Path: "/api/music/files/{id}/audio", Access: httpx.User, Summary: "A song as FLAC in MP4. Supports ranges", Handle: s.handleAudio},
+		{Method: "POST", Path: "/api/music/tags/preview", Access: httpx.Admin, Summary: "What changes when files get the tags that the library shows", Req: RetagInput{}, Resp: Retags{}, Handle: s.handlePreviewTags},
+		{Method: "POST", Path: "/api/music/tags", Access: httpx.Admin, Summary: "Write those tags into files", Req: RetagFiles{}, Resp: []Retag{}, Handle: s.handleWriteTags},
+		{Method: "POST", Path: "/api/music/tags/undo", Access: httpx.Admin, Summary: "Put back the tags files had before Video Plus first changed them", Req: RetagFiles{}, Resp: []Retag{}, Handle: s.handleUndoTags},
 		{Method: "GET", Path: "/api/music/settings", Access: httpx.Admin, Summary: "Music settings", Resp: Settings{}, Handle: s.handleSettings},
 		{Method: "PUT", Path: "/api/music/settings", Access: httpx.Admin, Summary: "Change music settings", Req: Settings{}, Resp: Settings{}, Handle: s.handleSaveSettings},
 	}

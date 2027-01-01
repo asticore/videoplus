@@ -109,6 +109,13 @@ type BulkInput struct {
 	IDs     []int64 `json:"ids"`
 	Hidden  *bool   `json:"hidden"`
 	GroupID *int64  `json:"groupId"`
+	// From numbers the channels in the order of ids, beginning with it.
+	From *int `json:"from"`
+	// Match looks for the TV guide of each channel again, also where a person
+	// chose one.
+	Match bool `json:"match"`
+	// SourceLogo takes the logo from the channel list again.
+	SourceLogo bool `json:"sourceLogo"`
 }
 
 // GroupInput changes the fields that are given. A name that another group
@@ -172,7 +179,7 @@ func (s *service) routes() []httpx.Route {
 		{Method: "PUT", Path: "/api/livetv/channels/{id}", Access: httpx.Admin, Summary: "Change a channel", Req: ChannelInput{}, Resp: ChannelDetail{}, Handle: s.handleEditChannel},
 		{Method: "POST", Path: "/api/livetv/channels/{id}/move", Access: httpx.Admin, Summary: "Change the order of channels in a group", Req: MoveInput{}, Handle: s.handleMoveChannel},
 		{Method: "POST", Path: "/api/livetv/channels/{id}/split", Access: httpx.Admin, Summary: "Make a separate channel from one of a channel's addresses", Req: SplitInput{}, Handle: s.handleSplit},
-		{Method: "POST", Path: "/api/livetv/channels/bulk", Access: httpx.Admin, Summary: "Hide or move many channels", Req: BulkInput{}, Handle: s.handleBulk},
+		{Method: "POST", Path: "/api/livetv/channels/bulk", Access: httpx.Admin, Summary: "Hide, move or number many channels, or find their guide and logo again", Req: BulkInput{}, Handle: s.handleBulk},
 		{Method: "GET", Path: "/api/livetv/duplicates", Access: httpx.Admin, Summary: "Sets of visible channels that look the same", Resp: [][]Channel{}, Handle: s.handleDuplicates},
 		{Method: "POST", Path: "/api/livetv/merge", Access: httpx.Admin, Summary: "Join duplicates. The others become fallbacks", Req: MergeAllInput{}, Handle: s.handleMerge},
 		{Method: "GET", Path: "/api/livetv/guide", Access: httpx.User, Summary: "The TV guide from ?from= to ?to=, filtered like the channels", Resp: Guide{}, Handle: s.handleGuide},
@@ -567,6 +574,12 @@ func filter(r *http.Request) (string, []any) {
 		where += ` AND NOT EXISTS (SELECT 1 FROM livetv_streams t WHERE t.channel_id = c.id AND t.missing_at = 0 AND t.fails < 2)`
 	case "noguide":
 		where += ` AND c.guide_id IS NULL`
+	case "nologo":
+		where += ` AND c.logo = ''`
+	case "hidden":
+		where += ` AND c.hidden = 1`
+	case "manual":
+		where += ` AND c.guide_manual = 1`
 	}
 	return where, args
 }
@@ -809,6 +822,9 @@ func (s *service) handleBulk(w http.ResponseWriter, r *http.Request) error {
 	if len(in.IDs) == 0 || len(in.IDs) > maxBulk {
 		return httpx.BadRequest("Choose between 1 and %d channels.", maxBulk)
 	}
+	if in.From != nil && (*in.From < 1 || *in.From > 1_000_000) {
+		return httpx.BadRequest("Start numbering from 1 or higher.")
+	}
 	ctx := r.Context()
 	m, ids := marks(in.IDs)
 	if err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
@@ -825,9 +841,31 @@ func (s *service) handleBulk(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if in.From != nil {
+			for i, id := range in.IDs {
+				if _, err := tx.ExecContext(ctx, `UPDATE livetv_channels SET number = ? WHERE id = ?`, strconv.Itoa(*in.From+i), id); err != nil {
+					return err
+				}
+			}
+		}
+		if in.Match {
+			if _, err := tx.ExecContext(ctx, `UPDATE livetv_channels SET guide_id = NULL, guide_manual = 0 WHERE id IN (`+m+`)`, ids...); err != nil {
+				return err
+			}
+		}
+		if in.SourceLogo {
+			if _, err := tx.ExecContext(ctx, `UPDATE livetv_channels SET logo = coalesce((SELECT t.logo FROM livetv_streams t WHERE t.channel_id = livetv_channels.id AND t.logo <> '' ORDER BY t.position, t.id LIMIT 1), logo) WHERE id IN (`+m+`)`, ids...); err != nil {
+				return err
+			}
+		}
 		return nil
 	}); err != nil {
 		return err
+	}
+	if in.Match {
+		if err := s.match(ctx); err != nil {
+			return err
+		}
 	}
 	return s.edited(w, r, true)
 }
