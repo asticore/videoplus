@@ -18,6 +18,8 @@ type Hooks struct {
 	CheckPassword func(ctx context.Context, id int64, password string) error
 	// EmailChanged runs after people change their own email address.
 	EmailChanged func(ctx context.Context, id int64, password string)
+	// TwoStepChanged runs after people turn their two-step sign-in on or off.
+	TwoStepChanged func(ctx context.Context, id int64, password string)
 	// Seen runs at sign-in and then at most hourly while a session is used. It
 	// must not block.
 	Seen func(id int64)

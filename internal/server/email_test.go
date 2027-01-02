@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"io"
 	"mime"
 	"net"
@@ -11,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asticore/videoplus/internal/auth"
 	"github.com/asticore/videoplus/internal/mail"
@@ -100,7 +103,7 @@ func confirm(t *testing.T, a *app, message string) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if page, _ := io.ReadAll(res.Body); !strings.Contains(string(page), "Email confirmed") {
+	if page, _ := io.ReadAll(res.Body); !strings.Contains(string(page), "Confirmed") {
 		t.Fatalf("page = %s", page)
 	}
 }
@@ -163,4 +166,55 @@ func TestMailForAccountsAcrossServers(t *testing.T) {
 	until(t, "the address", func() bool {
 		return other.status("/api/auth/login", auth.Credentials{Name: "moved@example.com", Password: "a long password"}) == 200
 	})
+}
+
+func TestTwoStepTravelsAndNewPlaces(t *testing.T) {
+	network.RetryEvery = 50 * time.Millisecond
+	home, homeAdmin := start(t)
+	other, otherAdmin := start(t)
+	server, got := mailbox(t)
+	other.do("PUT", "/api/mail", otherAdmin, server, 200, nil)
+
+	var pass, second network.Pass
+	home.do("POST", "/api/network/passes", homeAdmin, network.PassInput{Role: auth.RoleMember, Days: 7}, 201, &pass)
+	var sam auth.Login
+	const password = "a long password"
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Email: "sam@example.com", Password: password}, 200, &sam)
+	other.do("POST", "/api/network/passes", otherAdmin, network.PassInput{Role: auth.RoleMember, Days: 7}, 201, &second)
+	home.do("POST", "/api/network/account/add", sam.Token, network.UsePass{Pass: second, Password: password}, 204, nil)
+	confirm(t, other, next(t, got, "sam@example.com"))
+
+	login := auth.Credentials{Name: "sam@example.com", Password: password}
+	var setup auth.TOTPSetup
+	home.do("POST", "/api/me/totp", sam.Token, auth.PasswordConfirm{Password: password}, 200, &setup)
+	home.do("POST", "/api/me/totp/confirm", sam.Token, auth.CodeInput{Code: codeAt(t, setup.Secret, time.Now().Unix()/30), Password: password}, 200, nil)
+	until(t, "two-step on the other server", func() bool { return other.status("/api/auth/login", login) == 401 })
+	login.Code = codeAt(t, setup.Secret, time.Now().Unix()/30+1)
+	other.do("POST", "/api/auth/login", "", login, 200, nil)
+
+	// From somewhere new, the link in the mail comes first.
+	from := func(ip string) int {
+		t.Helper()
+		login := auth.Credentials{Name: "sam@example.com", Password: password + "x"}
+		login.Password, login.Code = password, ""
+		body, _ := json.Marshal(login)
+		req, _ := http.NewRequest("POST", other.url+"/api/auth/login", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", ip)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	home.do("POST", "/api/me/totp/off", sam.Token, auth.PasswordConfirm{Password: password}, 204, nil)
+	until(t, "two-step off", func() bool { return from("127.0.0.1") == 200 })
+	if s := from("203.0.113.9"); s != 403 {
+		t.Fatalf("new place = %d", s)
+	}
+	confirm(t, other, next(t, got, "sam@example.com"))
+	if s := from("203.0.113.9"); s != 200 {
+		t.Fatalf("approved place = %d", s)
+	}
 }

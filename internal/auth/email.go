@@ -20,6 +20,7 @@ import (
 const (
 	verifyLength = 7 * 24 * time.Hour
 	verifyAgain  = 5 * time.Minute // at most one new link in this time
+	placeLength  = time.Hour
 )
 
 const emailNeeded = "Enter your email address. It is what you sign in with."
@@ -93,7 +94,7 @@ func (s *Service) Invite(r *http.Request, id int64, intro string, hold bool) err
 	}
 	token, now := newToken(), db.Now()
 	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM email_tokens WHERE user_id = ? OR expires_at <= ?`, id, now); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM email_tokens WHERE user_id = ? AND ip = '' OR expires_at <= ?`, id, now); err != nil {
 			return err
 		}
 		if hold {
@@ -126,7 +127,7 @@ func (s *Service) held(r *http.Request, id int64) error {
 		return nil
 	}
 	var sent int64
-	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(expires_at), 0) FROM email_tokens WHERE user_id = ?`, id).Scan(&sent); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(expires_at), 0) FROM email_tokens WHERE user_id = ? AND ip = ''`, id).Scan(&sent); err != nil {
 		return err
 	}
 	if sent-verifyLength.Milliseconds() < db.Now()-verifyAgain.Milliseconds() {
@@ -135,6 +136,40 @@ func (s *Service) held(r *http.Request, id int64) error {
 		}
 	}
 	return &httpx.Error{Status: http.StatusForbidden, Code: "email_unverified", Message: "Confirm your email address first. Check your inbox for the link."}
+}
+
+// newPlace asks for approval by email before a sign-in from an address that the
+// account has not used on this server. The first address and the home network
+// are trusted, and so is everything while mail cannot be sent, so that nobody
+// is locked out.
+func (s *Service) newPlace(r *http.Request, u User) error {
+	ctx, ip, now := r.Context(), limitIP(r), db.Now()
+	var known, any int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE ip = ?), count(*) FROM known_ips WHERE user_id = ?`, ip, u.ID).Scan(&known, &any); err != nil {
+		return err
+	}
+	base := s.LinkBase(r)
+	if known > 0 || any == 0 || local(r) || !u.EmailVerified || base == "" || s.Mail == nil || !s.Mail.Ready(ctx) {
+		_, err := s.db.ExecContext(ctx, `INSERT INTO known_ips (user_id, ip, at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET at = excluded.at`, u.ID, ip, now)
+		return err
+	}
+	var sent int64
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(expires_at), 0) FROM email_tokens WHERE user_id = ? AND ip = ?`, u.ID, ip).Scan(&sent); err != nil {
+		return err
+	}
+	if sent-placeLength.Milliseconds() < now-verifyAgain.Milliseconds() {
+		token := newToken()
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO email_tokens (token_hash, user_id, email, expires_at, ip) VALUES (?, ?, ?, ?, ?)`,
+			hashToken(token), u.ID, u.Email, now+placeLength.Milliseconds(), ip); err != nil {
+			return err
+		}
+		s.Mail.Send(ctx, u.Email, "Approve a new sign-in to Video Plus",
+			"Your password was used on "+ServerName()+" from a new address, "+clientIP(r)+
+				".\n\nIf this was you, open this link and then sign in again:\n"+base+"/api/auth/verify?token="+token+
+				"\n\nIt works for 1 hour. If this was not you, change your password now.")
+		s.Audit(r, u.Name, "Sign-in from a new address waits for approval", "")
+	}
+	return &httpx.Error{Status: http.StatusForbidden, Code: "new_place", Message: "This is a new place. Approve it with the link we sent to your email, then sign in again."}
 }
 
 // freeEmail checks an address for account id (0 for a new one).
@@ -243,8 +278,8 @@ func (s *Service) handleSendVerify(w http.ResponseWriter, r *http.Request) error
 // The link asks for a click, because mail scanners open links by themselves.
 var verifyPage = template.Must(template.New("verify").Parse(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Video Plus</title>
 <body style="font-family:system-ui;max-width:24rem;margin:20vh auto;padding:0 1rem;text-align:center">
-{{if .Token}}<h1>Confirm your email</h1><form method="post"><input type="hidden" name="token" value="{{.Token}}"><button style="font-size:1rem;padding:.6rem 1.4rem">Confirm</button></form>
-{{else if .Done}}<h1>Email confirmed</h1><p><a href="/">Sign in to Video Plus</a></p>
+{{if .Token}}<h1>Confirm it was you</h1><form method="post"><input type="hidden" name="token" value="{{.Token}}"><button style="font-size:1rem;padding:.6rem 1.4rem">Confirm</button></form>
+{{else if .Done}}<h1>Confirmed</h1><p><a href="/">Sign in to Video Plus</a></p>
 {{else}}<h1>That link no longer works</h1><p><a href="/">Sign in to get a new one</a></p>{{end}}`))
 
 func (s *Service) handleVerifyPage(w http.ResponseWriter, r *http.Request) error {
@@ -260,8 +295,8 @@ func (s *Service) handleVerify(w http.ResponseWriter, r *http.Request) error {
 	done := false
 	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		var id int64
-		var email string
-		err := tx.QueryRowContext(ctx, `DELETE FROM email_tokens WHERE token_hash = ? AND expires_at > ? RETURNING user_id, email`, hashToken(token), db.Now()).Scan(&id, &email)
+		var email, ip string
+		err := tx.QueryRowContext(ctx, `DELETE FROM email_tokens WHERE token_hash = ? AND expires_at > ? RETURNING user_id, email, ip`, hashToken(token), db.Now()).Scan(&id, &email, &ip)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -274,7 +309,10 @@ func (s *Service) handleVerify(w http.ResponseWriter, r *http.Request) error {
 		}
 		n, _ := res.RowsAffected()
 		done = n > 0
-		return nil
+		if done && ip != "" {
+			_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO known_ips (user_id, ip, at) VALUES (?, ?, ?)`, id, ip, db.Now())
+		}
+		return err
 	})
 	if err != nil {
 		return err

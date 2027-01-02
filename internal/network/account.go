@@ -67,6 +67,10 @@ func (s *service) unlock(ctx context.Context, u auth.User, password string) (Pro
 		}
 		p = Profile{ID: idOf(pub), Key: pub, Name: u.Name, Email: email, Hash: hash}
 		p.seal(key, password)
+		if p.Code, err = s.Auth.TwoStep(ctx, u.ID, password); err != nil {
+			return none, nil, err
+		}
+		p.CodeSet = p.Code != nil
 		return p, key, nil
 	}
 	if err != nil {
@@ -77,6 +81,13 @@ func (s *service) unlock(ctx context.Context, u auth.User, password string) (Pro
 		return none, nil, httpx.Conflict("Your password was reset on this server, so this account can no longer change your other servers. Ask for a new access file.")
 	}
 	p.Email = email
+	if !p.CodeSet {
+		// Two-step sign-in that was on before the account was shared.
+		if p.Code, err = s.Auth.TwoStep(ctx, u.ID, password); err != nil {
+			return none, nil, err
+		}
+		p.CodeSet = p.Code != nil
+	}
 	return p, key, nil
 }
 
@@ -101,11 +112,11 @@ func (s *service) publish(ctx context.Context, user int64, p Profile, key ed2551
 		if newer, _, err := s.known(ctx, to.ID); err == nil && newer.Seq > to.Seq {
 			to = newer
 		}
-		go func() {
-			if err := s.call(ctx, to, "peer/profile", m, nil); err != nil {
-				s.Log.Debug("a server will get an account change later", "error", err)
-			}
-		}()
+		// Kept until that server has it, in case it is off now.
+		if _, err := s.DB.ExecContext(ctx, `INSERT OR IGNORE INTO network_pending (profile_id, server_id) VALUES (?, ?)`, p.ID, to.ID); err != nil {
+			return err
+		}
+		go s.deliver(ctx, to, p.ID, m)
 	}
 	return nil
 }
@@ -128,6 +139,28 @@ func (s *service) emailChanged(ctx context.Context, id int64, password string) {
 	}
 	if err != nil {
 		s.Log.Error("could not send a new email address to the other servers", "error", err)
+	}
+}
+
+// twoStepChanged sends two-step sign-in, on or off, to the other servers.
+func (s *service) twoStepChanged(ctx context.Context, id int64, password string) {
+	p, _, err := s.profileOf(ctx, id)
+	if noRows(err) {
+		return
+	}
+	var key ed25519.PrivateKey
+	if err == nil {
+		key, err = p.unseal(password)
+	}
+	if err == nil {
+		p.Code, err = s.Auth.TwoStep(ctx, id, password)
+		p.CodeSet = true
+	}
+	if err == nil {
+		err = s.publish(ctx, id, p, key)
+	}
+	if err != nil {
+		s.Log.Error("could not send two-step sign-in to the other servers", "error", err)
 	}
 }
 
@@ -158,6 +191,11 @@ func (s *service) passwordChanged(ctx context.Context, id int64, old, new string
 	}
 	if err == nil {
 		p.seal(key, new)
+		if p.Code != nil {
+			p.Code, err = s.Auth.Reseal(ctx, p.Code, old, new)
+		}
+	}
+	if err == nil {
 		err = s.publish(ctx, id, p, key)
 	}
 	if err != nil {
@@ -199,6 +237,11 @@ func (s *service) accept(ctx context.Context, m Signed) error {
 	} else if user != 0 {
 		if err := s.Auth.SyncAccount(ctx, user, strings.TrimSpace(p.Name), p.Email, p.Hash); err != nil {
 			return err
+		}
+		if p.CodeSet {
+			if err := s.Auth.SetTwoStep(ctx, user, p.Code); err != nil {
+				return err
+			}
 		}
 	}
 	return s.store(ctx, 0, p.ID, m)

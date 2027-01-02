@@ -169,6 +169,9 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) error {
 		if err := s.held(r, u.ID); err != nil {
 			return err
 		}
+		if err := s.newPlace(r, u); err != nil {
+			return err
+		}
 	}
 	if err != nil {
 		var e *httpx.Error
@@ -192,8 +195,8 @@ func (s *Service) signInUser(ctx context.Context, name, password, code string) (
 	if err != nil && code == "" && len(password) > 6 && allDigits(password[len(password)-6:]) {
 		var id int64
 		if uid, _, e := s.userID(ctx, name); e == nil && s.db.QueryRowContext(ctx, `SELECT user_id FROM totp WHERE user_id = ? AND enabled = 1`, uid).Scan(&id) == nil {
-			code = password[len(password)-6:]
-			u, err = s.login(ctx, name, password[:len(password)-6])
+			code, password = password[len(password)-6:], password[:len(password)-6]
+			u, err = s.login(ctx, name, password)
 		}
 	}
 	if err != nil || !u.TwoFactor {
@@ -202,7 +205,7 @@ func (s *Service) signInUser(ctx context.Context, name, password, code string) (
 	if code == "" {
 		return User{}, &httpx.Error{Status: http.StatusUnauthorized, Code: codeRequired, Message: "Enter the code from your authenticator app."}
 	}
-	ok, err := s.useCode(ctx, u.ID, code)
+	ok, err := s.useCode(ctx, u.ID, code, password)
 	if err == nil && !ok {
 		err = httpx.Unauthorized("That code is not right.")
 	}
@@ -262,9 +265,24 @@ func (s *Service) handlePassword(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// A two-step secret from another server is locked with the password.
+	var sealed []byte
+	if err := s.db.QueryRowContext(r.Context(), `SELECT sealed FROM totp WHERE user_id = ? AND secret = ''`, u.ID).Scan(&sealed); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if sealed != nil {
+		if sealed, err = s.Reseal(r.Context(), sealed, in.Current, in.New); err != nil {
+			return err
+		}
+	}
 	err = db.Tx(r.Context(), s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(r.Context(), `UPDATE users SET password_hash = ? WHERE id = ?`, hash, u.ID); err != nil {
 			return err
+		}
+		if sealed != nil {
+			if _, err := tx.ExecContext(r.Context(), `UPDATE totp SET sealed = ? WHERE user_id = ?`, sealed, u.ID); err != nil {
+				return err
+			}
 		}
 		_, err := tx.ExecContext(r.Context(), `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, u.ID, u.sessionID)
 		return err

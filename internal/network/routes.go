@@ -636,6 +636,9 @@ func (s *service) admitAccount(ctx context.Context, p Profile, m Signed, pass Pa
 	} else {
 		err = s.Auth.AddLibraries(ctx, user, pass.AllLibraries, pass.Libraries)
 	}
+	if err == nil && p.CodeSet && (kept.Body == nil || old.Seq <= p.Seq) {
+		err = s.Auth.SetTwoStep(ctx, user, p.Code)
+	}
 	if err != nil {
 		return 0, err
 	}
