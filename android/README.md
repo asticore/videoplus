@@ -9,6 +9,7 @@ Connects to your server, shows its web app, and plays video with the phone's own
 | `Server`, `Address` | Finding the server and calling its API |
 | `Downloads`, `Progress` | Files kept on the phone, and watch positions to send later |
 | `Backup`, `BackupWorker`, `BackupActivity` | Photo backup in the background, and freeing up the space of photos the server has |
+| `Tv`, `TvActivity`, `TvPlayerActivity` | Live TV from a provider login kept encrypted on the device |
 | `Device` | Tells the server what the phone can play |
 | `Subtitles` | Lines subtitles up with a converted stream |
 
@@ -17,6 +18,10 @@ Every area of the web app also works here, because the pages come from the serve
 ## Photo backup
 
 Turn it on under Server, then Photo backup. New photos go to your own space on the server about once an hour, on Wi-Fi unless you choose otherwise. Free up space (Android 11 and later) removes only files the server says it has at that moment, and Android asks before deleting them.
+
+## Live TV on the device
+
+Under Server, then Live TV on this device, a person signs in to their own TV provider with an M3U address or an Xtream login. The app encrypts the login with a key in Android's key store, fetches the channel list itself and plays straight from the provider, so it works without the Video Plus server. There is no guide or recording here. Only http and https channels are listed.
 
 ## Installing
 

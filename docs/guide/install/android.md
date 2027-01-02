@@ -12,6 +12,16 @@ Android 8 or later.
 
 The server must be running and reachable from the phone. Set up the server first.
 
+## Live TV without the server
+
+You can watch your own TV provider straight from the phone.
+
+1. Open Server, then **Live TV on this device**.
+2. Enter the address of your channel list. For an Xtream login, enter the server, user name and password.
+3. Pick a channel.
+
+The login is stored encrypted on the phone only. **Sign out** erases it. There is no guide or recording here.
+
 ## Other phone and TV apps
 
 Video Plus also answers like Jellyfin, Sonarr and Radarr. Apps made for those can sign in too:

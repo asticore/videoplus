@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         ui.retry.setOnClickListener { openHome() }
         ui.connectButton.setOnClickListener { connect() }
         ui.backup.setOnClickListener { startActivity(Intent(this, BackupActivity::class.java)) }
+        ui.tv.setOnClickListener { startActivity(Intent(this, TvActivity::class.java)) }
         ui.address.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_GO).also { if (it) connect() } }
         ui.restoreCode.setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_GO).also { if (it) connect() } }
         ui.list.adapter = rows
