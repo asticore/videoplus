@@ -151,7 +151,7 @@ func TestFollowAndSort(t *testing.T) {
 	}
 
 	var in auth.Login
-	do("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	do("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	token = in.Token
 	for _, m := range []string{"arr", "games"} {
 		do("PUT", "/api/modules/"+m, server.ModuleInput{Enabled: true}, 200, nil)

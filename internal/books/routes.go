@@ -20,6 +20,7 @@ import (
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/httpx"
 	"github.com/asticore/videoplus/internal/library"
+	mailer "github.com/asticore/videoplus/internal/mail"
 	"github.com/asticore/videoplus/internal/settings"
 )
 
@@ -105,8 +106,8 @@ func (s *service) routes() []httpx.Route {
 		r("POST", "devices/koreader", "Make a new KOReader password", httpx.User, nil, Devices{}, s.handleNewKey),
 		r("GET", "sources", "Keys for the book search", httpx.Admin, nil, Sources{}, s.handleSources),
 		r("PUT", "sources", "Change keys for the book search", httpx.Admin, SourcesInput{}, Sources{}, s.handleSetSources),
-		r("GET", "settings", "The mail server for sending books", httpx.Admin, nil, Mail{}, s.handleMail),
-		r("PUT", "settings", "Change the mail server", httpx.Admin, MailInput{}, Mail{}, s.handleSetMail),
+		r("GET", "settings", "The mail server for sending books", httpx.Admin, nil, mailer.View{}, s.mail.HandleGet),
+		r("PUT", "settings", "Change the mail server", httpx.Admin, mailer.Input{}, mailer.View{}, s.mail.HandleSet),
 	}
 	return append(routes, s.koreaderRoutes()...)
 }

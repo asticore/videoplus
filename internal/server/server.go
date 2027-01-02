@@ -26,6 +26,7 @@ import (
 	"github.com/asticore/videoplus/internal/httpx"
 	"github.com/asticore/videoplus/internal/jobs"
 	"github.com/asticore/videoplus/internal/library"
+	"github.com/asticore/videoplus/internal/mail"
 	"github.com/asticore/videoplus/internal/media"
 	"github.com/asticore/videoplus/internal/module"
 	"github.com/asticore/videoplus/internal/nodes"
@@ -149,6 +150,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 		return fail(err)
 	}
 	s.play.Download = s.auth.Download
+	s.auth.Mail = mail.New(conn, log)
 	extra, err := s.modules.Init(module.Deps{DB: conn, Log: log, Config: cfg, Hub: s.hub, Jobs: s.jobs, Library: s.library, Nodes: registry,
 		Media: s.media, Auth: s.auth, Handler: s.Handler})
 	if err != nil {
@@ -156,6 +158,9 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, modules []mod
 	}
 	s.routes = append(s.routes, s.coreRoutes()...)
 	s.routes = append(s.routes, s.auth.Routes()...)
+	s.routes = append(s.routes,
+		httpx.Route{Method: "GET", Path: "/api/mail", Access: httpx.Admin, Summary: "The mail server", Resp: mail.View{}, Handle: s.auth.Mail.HandleGet},
+		httpx.Route{Method: "PUT", Path: "/api/mail", Access: httpx.Admin, Summary: "Change the mail server", Req: mail.Input{}, Resp: mail.View{}, Handle: s.auth.Mail.HandleSet})
 	s.routes = append(s.routes, s.library.Routes()...)
 	s.routes = append(s.routes, s.play.Routes()...)
 	s.routes = append(s.routes, s.play.UseSettings(conn)...)

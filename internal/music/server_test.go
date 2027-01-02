@@ -86,7 +86,7 @@ func newWorld(t *testing.T) *world {
 	})
 	w.url = app.URL
 	var in auth.Login
-	w.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	w.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	w.token = in.Token
 	w.do("PUT", "/api/modules/music", server.ModuleInput{Enabled: true}, 200, nil)
 	return w
@@ -377,7 +377,7 @@ func TestLibraryAndPlayer(t *testing.T) {
 	w.do("PUT", fmt.Sprintf("/api/music/albums/%d/match", demo.ID), music.MatchInput{ID: "nonsense"}, 400, nil)
 
 	// Someone without this library sees and plays nothing.
-	w.do("POST", "/api/users", auth.UserInput{Name: "Other", Password: "password2", Role: auth.RoleMember}, 201, nil)
+	w.do("POST", "/api/users", auth.UserInput{Name: "Other", Email: "other@example.com", Password: "password2", Role: auth.RoleMember}, 201, nil)
 	var other auth.Login
 	w.as("", "POST", "/api/auth/login", auth.Credentials{Name: "Other", Password: "password2"}, 200, &other)
 	w.as(other.Token, "GET", "/api/music/songs", nil, 200, &songs)

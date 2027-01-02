@@ -17,15 +17,15 @@
     e.preventDefault()
     void run(async () => {
       if (setup) {
-        recovery = (await api<{ codes: string[] }>('POST', '/api/me/totp/confirm', { code })).codes
+        recovery = (await api<{ codes: string[] }>('POST', '/api/me/totp/confirm', { code, password })).codes
         setup = null
       } else if (app.user?.twoFactor) {
         await api('POST', '/api/me/totp/off', { password })
       } else {
         setup = await api<Setup>('POST', '/api/me/totp', { password })
       }
-      password = code = ''
-      if (!setup) await loadUser()
+      code = ''
+      if (!setup) { password = ''; await loadUser() }
     })
   }
 </script>

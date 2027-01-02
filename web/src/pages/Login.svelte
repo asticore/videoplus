@@ -27,7 +27,7 @@
 <main>
   <form class="panel stack" onsubmit={submit}>
     <h1>Sign in to Video Plus</h1>
-    <label>Name<input bind:value={name} autocomplete="username" required /></label>
+    <label>Email<input bind:value={name} autocomplete="username" required /><small class="muted">An account without an email yet can use its name</small></label>
     <label>Password<input type="password" bind:value={password} autocomplete="current-password" required /></label>
     {#if needCode}<label>Code from your authenticator app, or a recovery code<input bind:value={code} autocomplete="one-time-code" required /></label>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}

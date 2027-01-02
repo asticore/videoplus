@@ -69,14 +69,14 @@ func TestPrivate(t *testing.T) {
 	a := app{t, web.URL}
 
 	var admin auth.Login
-	a.do("", "POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &admin)
+	a.do("", "POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &admin)
 	boss := admin.Token
 	a.do(boss, "GET", "/api/adult/status", nil, 404, nil) // off by default
 	a.do(boss, "PUT", "/api/modules/adult", server.ModuleInput{Enabled: true}, 200, nil)
 	a.do(boss, "PUT", "/api/modules/arr", server.ModuleInput{Enabled: true}, 200, nil)
 
 	var kid auth.User
-	a.do(boss, "POST", "/api/users", auth.UserInput{Name: "Kid", Password: "password1", Role: auth.RoleChild, AllLibraries: true}, 201, &kid)
+	a.do(boss, "POST", "/api/users", auth.UserInput{Name: "Kid", Email: "kid@example.com", Password: "password1", Role: auth.RoleChild, AllLibraries: true}, 201, &kid)
 	var child auth.Login
 	a.do("", "POST", "/api/auth/login", auth.Credentials{Name: "Kid", Password: "password1"}, 200, &child)
 
@@ -153,7 +153,7 @@ func TestPrivate(t *testing.T) {
 		t.Error("a release of the performer is not recognised")
 	}
 	// Editing an account through the core leaves the access alone, both ways.
-	a.do(boss, "PUT", "/api/users/"+strconv.FormatInt(kid.ID, 10), auth.UserInput{Name: "Kid", Role: auth.RoleChild, AllLibraries: true, Libraries: []int64{lib.ID}}, 200, nil)
+	a.do(boss, "PUT", "/api/users/"+strconv.FormatInt(kid.ID, 10), auth.UserInput{Name: "Kid", Email: "kid@example.com", Role: auth.RoleChild, AllLibraries: true, Libraries: []int64{lib.ID}}, 200, nil)
 	hidden(child.Token, "a child given it by hand")
 
 	a.do(boss, "POST", "/api/adult/lock", nil, 204, nil)

@@ -51,7 +51,7 @@ func start(t *testing.T) *client {
 		s.Close()
 	})
 	c := &client{t: t, url: web.URL}
-	c.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, nil)
+	c.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, nil)
 	c.login("Admin", "password1")
 	return c
 }
@@ -345,7 +345,7 @@ func TestBrowse(t *testing.T) {
 	}
 
 	// Someone with one library sees nothing of the other, whatever they ask for.
-	c.do("POST", "/api/users", auth.UserInput{Name: "Kid", Password: "password2", Role: auth.RoleChild, Libraries: []int64{lib.ID}}, 201, nil)
+	c.do("POST", "/api/users", auth.UserInput{Name: "Kid", Email: "kid@example.com", Password: "password2", Role: auth.RoleChild, Libraries: []int64{lib.ID}}, 201, nil)
 	c.login("Kid", "password2")
 	if got := c.list("/UserViews").names(); got != "movies" {
 		t.Errorf("a child sees %s", got)

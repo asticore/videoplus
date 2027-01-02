@@ -20,9 +20,9 @@ func TestInviteAndShare(t *testing.T) {
 	a.do("POST", "/api/sharing/invites", admin, sharing.InviteInput{Role: auth.RoleAdmin, Uses: 1, Days: 1}, 400, nil)
 	a.do("POST", "/api/sharing/invites", admin, sharing.InviteInput{Role: auth.RoleMember, AllLibraries: true, Uses: 1, Days: 1}, 201, &inv)
 	join := "/api/sharing/join/" + inv.Token
-	a.do("POST", join, "", sharing.Join{Name: "Admin", Password: "password2"}, 409, nil) // the use is given back
-	a.do("POST", join, "", sharing.Join{Name: "Sam", Password: "password2"}, 204, nil)
-	a.do("POST", join, "", sharing.Join{Name: "Lee", Password: "password3"}, 404, nil)
+	a.do("POST", join, "", sharing.Join{Name: "Admin", Email: "admin@example.com", Password: "password2"}, 409, nil) // the use is given back
+	a.do("POST", join, "", sharing.Join{Name: "Sam", Email: "sam@example.com", Password: "password2"}, 204, nil)
+	a.do("POST", join, "", sharing.Join{Name: "Lee", Email: "lee@example.com", Password: "password3"}, 404, nil)
 	var in auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Sam", Password: "password2"}, 200, &in)
 
@@ -52,7 +52,7 @@ func TestInviteAndShare(t *testing.T) {
 		t.Fatalf("changed key: %d", code)
 	}
 	// The link dies with the sharer's access.
-	a.do("PUT", "/api/users/2", admin, auth.UserInput{Name: "Sam", Role: auth.RoleMember}, 200, nil)
+	a.do("PUT", "/api/users/2", admin, auth.UserInput{Name: "Sam", Email: "sam@example.com", Role: auth.RoleMember}, 200, nil)
 	if code, _ := fetch(got.Files[0].URL); code != 404 {
 		t.Fatalf("sharer lost access: %d", code)
 	}

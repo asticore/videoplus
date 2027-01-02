@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/asticore/videoplus/internal/auth"
@@ -304,6 +305,15 @@ func (s *service) handleOffer(w http.ResponseWriter, r *http.Request) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return httpx.NotFound("That person is no longer there.")
 	}
+	var user int64
+	if err := s.DB.QueryRowContext(r.Context(), `SELECT user_id FROM network_profiles WHERE id = ?`, a.Profile).Scan(&user); err != nil {
+		return err
+	}
+	name, _, err := s.known(r.Context(), from.ID)
+	if err != nil {
+		return err
+	}
+	s.Auth.Notify(r.Context(), user, "You were offered access to a server", fmt.Sprintf("%.100s offered you access. Sign in to %s and open Your servers to accept it.", name.Name, auth.ServerName()))
 	return s.reply(w, r, answer{})
 }
 

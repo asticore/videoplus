@@ -54,7 +54,7 @@ func TestCleanupAndHistory(t *testing.T) {
 	if len(plays) != 1 {
 		t.Fatal(plays)
 	}
-	a.do("POST", "/api/users", token, auth.UserInput{Name: "kim", Password: "correct horse battery", Role: "member"}, 201, nil)
+	a.do("POST", "/api/users", token, auth.UserInput{Name: "kim", Email: "kim@example.com", Password: "correct horse battery", Role: "member"}, 201, nil)
 	// Removing a watched file keeps its history.
 	a.do("GET", "/api/cleanup/files?show=watched", token, nil, 200, &list)
 	a.do("POST", "/api/cleanup/remove", token, library.CleanupInput{Files: []int64{list.Files[0].FileID}}, 204, nil)

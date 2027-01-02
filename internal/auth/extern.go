@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"github.com/asticore/videoplus/internal/httpx"
 )
 
 // These let a module guard a password of its own the way sign-in is guarded.
@@ -50,4 +52,12 @@ func (s *Service) StartSession(w http.ResponseWriter, r *http.Request, id int64,
 func (s *Service) EndSession(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, From(ctx).sessionID)
 	return err
+}
+
+// FreeEmail checks that a new account can use an address.
+func (s *Service) FreeEmail(ctx context.Context, email string) (string, error) {
+	if email == "" {
+		return "", httpx.BadRequest(emailNeeded)
+	}
+	return s.freeEmail(ctx, 0, email)
 }

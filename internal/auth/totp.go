@@ -41,6 +41,8 @@ type PasswordConfirm struct {
 
 type CodeInput struct {
 	Code string `json:"code"`
+	// Password lets two-step sign-in reach your other servers.
+	Password string `json:"password,omitempty"`
 }
 
 // TOTPSetup is what an authenticator app needs.
@@ -85,10 +87,20 @@ func (s *Service) hasTOTP(ctx context.Context, userID int64) (bool, error) {
 }
 
 // useCode spends an authenticator or recovery code.
-func (s *Service) useCode(ctx context.Context, userID int64, code string) (bool, error) {
+func (s *Service) useCode(ctx context.Context, userID int64, code, password string) (bool, error) {
+	// Opened before the transaction, because unlocking takes a while.
+	var sealed []byte
+	var opened string
+	err := s.db.QueryRowContext(ctx, `SELECT sealed FROM totp WHERE user_id = ? AND secret = ''`, userID).Scan(&sealed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	if sealed != nil {
+		opened, _ = s.unseal(ctx, password, sealed) // a locally reset password cannot open it
+	}
 	code = strings.ToLower(strings.NewReplacer(" ", "", "-", "").Replace(code))
 	ok := false
-	err := db.Tx(ctx, s.db, func(tx *sql.Tx) error {
+	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		var secret, recovery string
 		var last int64
 		err := tx.QueryRowContext(ctx, `SELECT secret, last_step, recovery FROM totp WHERE user_id = ? AND enabled = 1`, userID).Scan(&secret, &last, &recovery)
@@ -98,11 +110,14 @@ func (s *Service) useCode(ctx context.Context, userID int64, code string) (bool,
 		if err != nil {
 			return err
 		}
+		if secret == "" {
+			secret = opened
+		}
 		key, err := b32.DecodeString(secret)
 		if err != nil {
 			return err
 		}
-		if step, found := matchStep(key, code, last, time.Now()); found {
+		if step, found := matchStep(key, code, last, time.Now()); len(key) > 0 && found {
 			ok = true
 			_, err = tx.ExecContext(ctx, `UPDATE totp SET last_step = ? WHERE user_id = ?`, step, userID)
 			return err
@@ -127,29 +142,29 @@ func (s *Service) useCode(ctx context.Context, userID int64, code string) (bool,
 }
 
 // confirmPassword guards changes to how an account signs in.
-func (s *Service) confirmPassword(w http.ResponseWriter, r *http.Request) (User, error) {
+func (s *Service) confirmPassword(w http.ResponseWriter, r *http.Request) (User, string, error) {
 	var in PasswordConfirm
 	if err := httpx.Body(w, r, &in); err != nil {
-		return User{}, err
+		return User{}, "", err
 	}
 	u := From(r.Context())
 	key := "password:" + u.Name
 	if s.blocked(key) {
-		return u, httpx.TooMany("Too many failed attempts. Wait 15 minutes and try again.")
+		return u, "", httpx.TooMany("Too many failed attempts. Wait 15 minutes and try again.")
 	}
 	if _, err := s.login(r.Context(), u.Name, in.Password); err != nil {
 		var e *httpx.Error
 		if !errors.As(err, &e) {
-			return u, err
+			return u, "", err
 		}
 		s.fail(key)
-		return u, httpx.BadRequest("Your password is not right.")
+		return u, "", httpx.BadRequest("Your password is not right.")
 	}
-	return u, nil
+	return u, in.Password, nil
 }
 
 func (s *Service) handleStartTOTP(w http.ResponseWriter, r *http.Request) error {
-	u, err := s.confirmPassword(w, r)
+	u, _, err := s.confirmPassword(w, r)
 	if err != nil {
 		return err
 	}
@@ -182,6 +197,16 @@ func (s *Service) handleConfirmTOTP(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	u, ctx := From(r.Context()), r.Context()
+	if in.Password != "" {
+		key := "password:" + u.Name
+		if s.blocked(key) {
+			return httpx.TooMany("Too many failed attempts. Wait 15 minutes and try again.")
+		}
+		if _, err := s.login(ctx, u.Name, in.Password); err != nil {
+			s.fail(key)
+			return httpx.BadRequest("Your password is not right.")
+		}
+	}
 	var secret string
 	err := s.db.QueryRowContext(ctx, `SELECT secret FROM totp WHERE user_id = ? AND enabled = 0`, u.ID).Scan(&secret)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -222,11 +247,14 @@ func (s *Service) handleConfirmTOTP(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	s.Audit(r, u.Name, "Turned on two-step sign-in", "")
+	if s.Hooks.TwoStepChanged != nil && in.Password != "" {
+		s.Hooks.TwoStepChanged(ctx, u.ID, in.Password)
+	}
 	return httpx.JSON(w, out)
 }
 
 func (s *Service) handleStopTOTP(w http.ResponseWriter, r *http.Request) error {
-	u, err := s.confirmPassword(w, r)
+	u, password, err := s.confirmPassword(w, r)
 	if err != nil {
 		return err
 	}
@@ -234,6 +262,9 @@ func (s *Service) handleStopTOTP(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Audit(r, u.Name, "Turned off two-step sign-in", "")
+	if s.Hooks.TwoStepChanged != nil {
+		s.Hooks.TwoStepChanged(r.Context(), u.ID, password)
+	}
 	return httpx.NoContent(w)
 }
 

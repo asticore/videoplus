@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/md5"
 	"encoding/hex"
+	"github.com/asticore/videoplus/internal/mail"
 	"testing"
 )
 
@@ -28,7 +29,7 @@ func TestKOHash(t *testing.T) {
 
 func TestAddress(t *testing.T) {
 	for _, bad := range []string{"x", "a@b.com\r\nBcc: c@d.com", "Name <a@b.com>"} {
-		if _, err := address(bad); err == nil {
+		if _, err := mail.Address(bad); err == nil {
 			t.Error("accepted", bad)
 		}
 	}
