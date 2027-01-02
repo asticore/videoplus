@@ -516,7 +516,8 @@ func (s *service) reach(ctx context.Context, base string) error {
 }
 
 // publicIPs asks Cloudflare which addresses this network has on the internet.
-// It only runs when an admin starts a test.
+// It runs when an admin tests or saves the address, and every few minutes if
+// the owner asked for the domain record to be kept up to date.
 func publicIPs(ctx context.Context) []netip.Addr {
 	urls := []string{"https://1.1.1.1/cdn-cgi/trace", "https://[2606:4700:4700::1111]/cdn-cgi/trace"}
 	found := make([]netip.Addr, len(urls))

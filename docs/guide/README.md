@@ -11,6 +11,7 @@ This guide is written from the code. Nothing in it has been tested on a real mac
 3. [Libraries and folders](libraries-and-folders.md). Decide what goes where.
 4. [Downloads](downloads.md). Add sources, search and keep an eye on downloads.
 5. [One account on several servers](several-servers.md). Access files, linked servers and new devices.
+6. [Remote access](remote-access.md). Your own name, port forwarding and what to do behind CGNAT.
 
 ## Coming from another app
 

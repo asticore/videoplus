@@ -22,7 +22,7 @@ import (
 
 const (
 	recordKey  = "computers.record"
-	recordWait = 30 * time.Minute
+	recordWait = 5 * time.Minute
 )
 
 var (
@@ -46,7 +46,7 @@ type Record struct {
 	Provider  string `json:"provider"`
 	Domain    string `json:"domain"`
 	HasToken  bool   `json:"hasToken"` // the token itself is never shown
-	Keep      bool   `json:"keep"`     // check the address again every half hour
+	Keep      bool   `json:"keep"`     // check the address again every 5 minutes
 	IP        string `json:"ip"`
 	UpdatedAt int64  `json:"updatedAt"`
 	Problem   string `json:"problem"`
