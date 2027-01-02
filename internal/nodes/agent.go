@@ -469,7 +469,7 @@ func (c AgentConfig) newFile(root, rel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !outputs[strings.ToLower(filepath.Ext(p))] {
+	if !outputs[strings.ToLower(filepath.Ext(p))] && !sidecars[strings.ToLower(filepath.Ext(p))] {
 		return "", fmt.Errorf("this computer does not accept new %s files", filepath.Ext(p))
 	}
 	dir, err := filepath.Rel(root, filepath.Dir(p))
