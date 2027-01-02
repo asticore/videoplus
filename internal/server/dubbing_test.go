@@ -79,7 +79,10 @@ func TestAddAudioTracks(t *testing.T) {
 		}
 	}
 	added(map[string]any{"source": "version", "fromFile": small.ID, "language": "fr"})
-	until(t, "the new track to be scanned", func() bool { a.do("GET", "/api/items/1", token, nil, 200, &item); return len(item.Files[0].Probe.Audio)+len(item.Files[1].Probe.Audio) == 3 })
+	until(t, "the new track to be scanned", func() bool {
+		a.do("GET", "/api/items/1", token, nil, 200, &item)
+		return len(item.Files[0].Probe.Audio)+len(item.Files[1].Probe.Audio) == 3
+	})
 	added(map[string]any{"source": "link", "link": web.URL + "/dub.mp3", "language": "de", "beside": true})
 	if _, err := os.Stat(filepath.Join(one, "Clip (2020).de.dub.m4a")); err != nil {
 		t.Fatal(err)
