@@ -80,3 +80,20 @@ func TestHardwareFallsBack(t *testing.T) {
 		t.Errorf("got %q, %v", list, err)
 	}
 }
+
+func TestAdjust(t *testing.T) {
+	p := media.Probe{Container: "mp4", Video: &media.Video{Codec: "h264"}, Audio: []media.Audio{{Codec: "aac"}}}
+	direct := decide(p, browser, nil, 0)
+	if got := adjust(direct, p, 0, false); !got.direct {
+		t.Error("nothing was chosen", got)
+	}
+	if got := adjust(direct, p, 99_000, false); got.direct || !got.copyVideo || got.copyAudio || got.delayMs != maxDelayMs {
+		t.Error("moving the sound", got)
+	}
+	if got := adjust(direct, p, 0, true); got.direct || got.copyVideo || !got.copyAudio || !got.small {
+		t.Error("a smaller stream", got)
+	}
+	if got := audioFilter(-500); got != "aresample=48000,atrim=start_sample=24000,asetpts=PTS-0.500/TB" {
+		t.Error(got)
+	}
+}

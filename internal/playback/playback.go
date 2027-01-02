@@ -75,6 +75,9 @@ type Request struct {
 	AudioIndex *int   `json:"audioIndex"`
 	MaxHeight  int    `json:"maxHeight"`
 	Replaces   string `json:"replaces"` // a session to end first
+	// AudioDelayMs plays the sound later, or earlier when below zero.
+	AudioDelayMs int  `json:"audioDelayMs"`
+	Small        bool `json:"small"` // compress harder, to use less data
 }
 
 // Playback says how to play it.
@@ -226,7 +229,7 @@ func (s *Service) handlePlayback(w http.ResponseWriter, r *http.Request) error {
 	check.Close()
 	s.end(in.Replaces, u.ID)
 
-	pl := decide(f.Probe, in.Client, in.AudioIndex, in.MaxHeight)
+	pl := adjust(decide(f.Probe, in.Client, in.AudioIndex, in.MaxHeight), f.Probe, in.AudioDelayMs, in.Small)
 	out := Playback{Mode: "direct", URL: fmt.Sprintf("/api/files/%d/stream", f.ID), FileID: f.ID, DurationMs: f.Probe.DurationMs,
 		Audio: f.Probe.Audio, Chapters: f.Probe.Chapters, Reason: pl.reason, Subtitles: s.subtitles(ctx, node, f), Versions: []PlaybackVersion{}}
 	if f.Probe.Video != nil {

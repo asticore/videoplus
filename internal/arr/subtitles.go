@@ -488,6 +488,9 @@ func (s *Service) getSubtitle(ctx context.Context, c SubtitleSettings, v subbed,
 		return err
 	}
 	s.chmod(conf, v.file.full(rel))
+	if v.file.ID == 0 {
+		return nil
+	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO arr_subtitles (file_id, language, provider, ref, name, score, path, shift_ms, at) VALUES (?,?,'opensubtitles',?,?,?,?,?,?)
 		ON CONFLICT (file_id, language) DO UPDATE SET ref=excluded.ref, name=excluded.name, score=excluded.score, path=excluded.path, shift_ms=excluded.shift_ms, at=excluded.at`,
 		v.file.ID, p.Language, p.Ref, p.Name, p.Score, rel, shift, db.Now())
@@ -654,6 +657,60 @@ func (s *Service) tried(ctx context.Context, file int64, lang string) error {
 }
 
 // subbedFile finds one file for the web pages.
+// libraryVideo is what to search for a file that is playing. A file that is not
+// on the download list is described from what the library knows, and what is
+// downloaded for it is not followed afterwards: it has no File.ID.
+func (s *Service) libraryVideo(ctx context.Context, u auth.User, id int64) (subbed, error) {
+	f, err := s.lib.File(ctx, u, id)
+	if err != nil {
+		return subbed{}, missing(err, "file")
+	}
+	var tracked int64
+	err = s.db.QueryRowContext(ctx, `SELECT id FROM arr_files WHERE node_id = ? AND root = ? AND rel = ?`, f.Location.Node, f.Location.Root, f.Location.Rel).Scan(&tracked)
+	if err == nil {
+		return s.subbedFile(ctx, u, tracked)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return subbed{}, err
+	}
+	if f.Location.Node != 1 {
+		return subbed{}, httpx.BadRequest("Subtitles can only be downloaded for files on the main server.")
+	}
+	var item, season, number sql.NullInt64
+	var kind, title, show string
+	var showID sql.NullInt64
+	err = s.db.QueryRowContext(ctx, `SELECT i.id, i.season, i.number, l.kind, i.title, coalesce(g.title, p.title, ''), coalesce(g.id, p.id)
+		FROM item_files x JOIN items i ON i.id = x.item_id JOIN libraries l ON l.id = i.library_id
+		LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
+		WHERE x.file_id = ? LIMIT 1`, id).Scan(&item, &season, &number, &kind, &title, &show, &showID)
+	if err != nil {
+		return subbed{}, missing(err, "file")
+	}
+	// Only these, so that nothing private is sent to a subtitle service.
+	if !slices.Contains([]string{"movies", "tv", "anime", "other"}, kind) {
+		return subbed{}, httpx.BadRequest("Online subtitles are for movies and shows.")
+	}
+	v := subbed{title: Title{Kind: kind}, file: File{Node: 1, Root: f.Location.Root, Rel: f.Location.Rel, Size: f.Size, Scene: strings.TrimSuffix(f.Name, filepath.Ext(f.Name))}}
+	v.title.Title = title
+	if showID.Valid { // an episode goes by its show
+		item, v.title.Title = showID, show
+		v.units = []Unit{{Season: int(season.Int64), Number: int(number.Int64)}}
+	}
+	v.title.IDs = map[string]string{}
+	rows, err := s.db.QueryContext(ctx, `SELECT source, value FROM item_external_ids WHERE item_id = ?`, item)
+	if err != nil {
+		return v, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var source, value string
+		if err := rows.Scan(&source, &value); err != nil {
+			return v, err
+		}
+		v.title.IDs[source] = value
+	}
+	return v, rows.Err()
+}
+
 func (s *Service) subbedFile(ctx context.Context, u auth.User, id int64) (subbed, error) {
 	l, err := s.titles(ctx, u, `t.id = (SELECT title_id FROM arr_files WHERE id = ?)`, id)
 	if err != nil {
@@ -736,7 +793,54 @@ func (s *Service) subtitleRoutes() []httpx.Route {
 			return f(w, r, id, v, rel)
 		}
 	}
+	// playing is a library file, whether or not it is on the download list.
+	playing := func(f func(w http.ResponseWriter, r *http.Request, c SubtitleSettings, v subbed) error) func(http.ResponseWriter, *http.Request) error {
+		return func(w http.ResponseWriter, r *http.Request) error {
+			id, err := httpx.ID(r, "id")
+			if err != nil {
+				return err
+			}
+			c, err := s.subtitleSettings(r.Context())
+			if err != nil {
+				return err
+			}
+			if c.APIKey == "" {
+				return httpx.BadRequest("To search online, add your OpenSubtitles.com account under Settings, Subtitles.")
+			}
+			v, err := s.libraryVideo(r.Context(), auth.From(r.Context()), id)
+			if err != nil {
+				return err
+			}
+			return f(w, r, c, v)
+		}
+	}
+	search := func(w http.ResponseWriter, r *http.Request, c SubtitleSettings, v subbed) error {
+		l := r.URL.Query().Get("language")
+		if !languageRE.MatchString(l) {
+			return httpx.BadRequest("Choose a language.")
+		}
+		out, err := s.findSubtitles(r.Context(), c, v, []string{l})
+		if err != nil {
+			return unavailable(r.Context(), err)
+		}
+		return httpx.JSON(w, out)
+	}
+	download := func(w http.ResponseWriter, r *http.Request, c SubtitleSettings, v subbed) error {
+		var in SubtitlePick
+		if err := httpx.Body(w, r, &in); err != nil {
+			return err
+		}
+		if !languageRE.MatchString(in.Language) {
+			return httpx.BadRequest("Choose a language.")
+		}
+		if err := s.getSubtitle(r.Context(), c, v, in); err != nil {
+			return unavailable(r.Context(), err)
+		}
+		return httpx.NoContent(w)
+	}
 	return []httpx.Route{
+		{Method: "GET", Path: "/api/arr/library/{id}/subtitles", Access: httpx.Admin, Summary: "Search subtitles for a library file. Query: language", Resp: []FoundSubtitle{}, Handle: playing(search)},
+		{Method: "POST", Path: "/api/arr/library/{id}/subtitles", Access: httpx.Admin, Summary: "Download subtitles next to a library file", Req: SubtitlePick{}, Handle: playing(download)},
 		{Method: "GET", Path: "/api/arr/playing/{id}", Access: httpx.Admin, Summary: "The id that subtitle searches use for a library file, or 0", Resp: PlayingFile{}, Handle: func(w http.ResponseWriter, r *http.Request) error {
 			id, err := httpx.ID(r, "id")
 			if err != nil {
@@ -825,30 +929,8 @@ func (s *Service) subtitleRoutes() []httpx.Route {
 			}
 			return httpx.NoContent(w)
 		}},
-		{Method: "GET", Path: "/api/arr/files/{id}/subtitles", Access: httpx.Admin, Summary: "Search subtitles for a file. Query: language", Resp: []FoundSubtitle{}, Handle: file(func(w http.ResponseWriter, r *http.Request, c SubtitleSettings, v subbed) error {
-			l := r.URL.Query().Get("language")
-			if !languageRE.MatchString(l) {
-				return httpx.BadRequest("Choose a language.")
-			}
-			out, err := s.findSubtitles(r.Context(), c, v, []string{l})
-			if err != nil {
-				return unavailable(r.Context(), err)
-			}
-			return httpx.JSON(w, out)
-		})},
-		{Method: "POST", Path: "/api/arr/files/{id}/subtitles", Access: httpx.Admin, Summary: "Download subtitles from the last search", Req: SubtitlePick{}, Handle: file(func(w http.ResponseWriter, r *http.Request, c SubtitleSettings, v subbed) error {
-			var in SubtitlePick
-			if err := httpx.Body(w, r, &in); err != nil {
-				return err
-			}
-			if !languageRE.MatchString(in.Language) {
-				return httpx.BadRequest("Choose a language.")
-			}
-			if err := s.getSubtitle(r.Context(), c, v, in); err != nil {
-				return unavailable(r.Context(), err)
-			}
-			return httpx.NoContent(w)
-		})},
+		{Method: "GET", Path: "/api/arr/files/{id}/subtitles", Access: httpx.Admin, Summary: "Search subtitles for a file. Query: language", Resp: []FoundSubtitle{}, Handle: file(search)},
+		{Method: "POST", Path: "/api/arr/files/{id}/subtitles", Access: httpx.Admin, Summary: "Download subtitles from the last search", Req: SubtitlePick{}, Handle: file(download)},
 		{Method: "POST", Path: "/api/arr/subtitles/{id}/shift", Access: httpx.Admin, Summary: "Move the times of downloaded subtitles, or fit them to the sound", Req: ShiftInput{}, Resp: HadSubtitle{}, Handle: one(func(w http.ResponseWriter, r *http.Request, id int64, v subbed, rel string) error {
 			var in ShiftInput
 			if err := httpx.Body(w, r, &in); err != nil {

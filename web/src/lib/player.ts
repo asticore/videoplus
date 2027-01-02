@@ -31,7 +31,7 @@ export const client = {
   ].filter(Boolean),
 }
 
-export type Choice = { fileId?: number; audioIndex?: number | null; maxHeight?: number }
+export type Choice = { fileId?: number; audioIndex?: number | null; maxHeight?: number; audioDelayMs?: number; small?: boolean }
 
 export function requestPlayback(itemId: string, startMs: number, choice: Choice, replaces: string) {
   return api<Playback>('POST', `/api/items/${itemId}/playback`, { client, startMs: Math.round(startMs), replaces, ...choice })
