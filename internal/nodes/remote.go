@@ -226,6 +226,11 @@ func (r *Remote) create(ctx context.Context, root, rel string, body io.Reader, s
 	return err
 }
 
+// Add saves a small file beside the media, and fails if there is one already.
+func (r *Remote) Add(ctx context.Context, root, rel string, data []byte) error {
+	return r.create(ctx, root, rel, bytes.NewReader(data), int64(len(data)))
+}
+
 var errNoChanges = errors.New("the owner of that computer has not allowed changes in its folders")
 
 // convertRequest is a Task as the worker sees it. Input and Output are only set

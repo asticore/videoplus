@@ -323,7 +323,7 @@ func start(t *testing.T) (*client, *service) {
 	})
 	c := &client{t: t, base: web.URL}
 	var in auth.Login
-	c.call("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	c.call("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	c.token = in.Token
 	if _, err := s.db.ExecContext(t.Context(), `UPDATE livetv_sources SET guide_url = '' WHERE url = ?`, catalogMark); err != nil {
 		t.Fatal(err)

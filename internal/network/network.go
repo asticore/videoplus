@@ -50,9 +50,14 @@ var Module = module.Module{
 		patient.ResponseHeaderTimeout = time.Minute
 		s := &service{Deps: d, codes: map[string]restore{}, pulled: map[int64]time.Time{}, work: make(chan int64, 64),
 			client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: stay}, files: &http.Client{Transport: patient, CheckRedirect: stay},
-			sending: map[string]bool{}, wake: make(chan struct{}, 1)}
+			sending: map[string]bool{}, wake: make(chan struct{}, 1), retry: make(chan struct{}, 1)}
+		s.watched = make(chan struct{}, 1)
+		d.Auth.Hooks.Removing = s.removing
+		d.Library.OnProgress = s.played
 		d.Auth.Hooks.PasswordChanged = s.passwordChanged
 		d.Auth.Hooks.CheckPassword = s.checkNew
+		d.Auth.Hooks.EmailChanged = s.emailChanged
+		d.Auth.Hooks.TwoStepChanged = s.twoStepChanged
 		d.Auth.Hooks.Seen = func(id int64) {
 			select {
 			case s.work <- id:
@@ -83,6 +88,8 @@ type service struct {
 	key    ed25519.PrivateKey
 
 	wake    chan struct{}   // there may be something to copy
+	retry   chan struct{}   // an account change is waiting
+	watched chan struct{}   // a place changed
 	sending map[string]bool // linked servers that are fetching a file, guarded by mu
 	copying int64           // the copy being fetched, guarded by mu
 	cancel  func()          // stops it
@@ -97,11 +104,38 @@ func (s *service) run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	wg.Go(func() { s.copyAll(ctx) })
+	var again, soon <-chan time.Time
+	// flush sends whatever waits for another server.
+	flush := func() error {
+		changes, err1 := s.resend(ctx)
+		history, err2 := s.push(ctx)
+		if changes || history {
+			again = time.After(RetryEvery)
+		}
+		return errors.Join(err1, err2)
+	}
+	if err := flush(); err != nil {
+		s.Log.Debug("could not send waiting changes", "error", err)
+	}
 	for {
 		var err error
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-s.retry:
+			if again == nil {
+				again = time.After(RetryEvery)
+			}
+		case <-again:
+			again = nil
+			err = flush()
+		case <-s.watched:
+			if soon == nil {
+				soon = time.After(PushAfter)
+			}
+		case <-soon:
+			soon = nil
+			err = flush()
 		case e := <-changes:
 			if e.Type == "computers.changed" {
 				err = s.announce(ctx)
@@ -109,6 +143,7 @@ func (s *service) run(ctx context.Context) error {
 		case id := <-s.work:
 			if s.due(id) {
 				err = errors.Join(s.announce(ctx), s.pull(ctx, id))
+				s.played() // for places changed by something that does not say so
 			}
 		}
 		if err != nil && ctx.Err() == nil {

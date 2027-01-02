@@ -15,6 +15,7 @@ import (
 	"github.com/asticore/videoplus/internal/events"
 	"github.com/asticore/videoplus/internal/jobs"
 	"github.com/asticore/videoplus/internal/library"
+	"github.com/asticore/videoplus/internal/mail"
 	"github.com/asticore/videoplus/internal/module"
 	"github.com/asticore/videoplus/internal/nodes"
 )
@@ -52,6 +53,7 @@ type service struct {
 	lib   *library.Service
 	nodes *nodes.Registry
 	auth  *auth.Service
+	mail  *mail.Sender
 
 	images string // folder for covers
 	pages  string // folder for unpacked CBR files
@@ -63,7 +65,7 @@ func initModule(d module.Deps) (module.Parts, error) {
 	if err != nil {
 		return module.Parts{}, err
 	}
-	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes, auth: d.Auth,
+	s := &service{db: d.DB, log: d.Log, hub: d.Hub, jobs: d.Jobs, lib: d.Library, nodes: d.Nodes, auth: d.Auth, mail: d.Auth.Mail,
 		images: filepath.Join(data, "images"), pages: filepath.Join(data, "pages")}
 	kinds := []string{"books", "audiobooks"}
 	meta := func(column string) string {

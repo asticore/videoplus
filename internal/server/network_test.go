@@ -41,6 +41,7 @@ func (a *app) status(path string, body any) int {
 }
 
 func TestOneAccountOnTwoServers(t *testing.T) {
+	network.PushAfter = 50 * time.Millisecond
 	home, homeAdmin := start(t)
 	other, otherAdmin := start(t)
 	films := func(s *app, token string) (int64, int64) {
@@ -58,8 +59,8 @@ func TestOneAccountOnTwoServers(t *testing.T) {
 	var pass network.Pass
 	home.do("POST", "/api/network/passes", homeAdmin, network.PassInput{Role: auth.RoleMember, AllLibraries: true, Days: 7}, 201, &pass)
 	var sam auth.Login
-	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Password: "a long password"}, 200, &sam)
-	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Eve", Password: "a long password"}, 404, nil)
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Email: "sam@example.com", Password: "a long password"}, 200, &sam)
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Eve", Email: "eve@example.com", Password: "a long password"}, 404, nil)
 
 	// The second owner gives a file too, and Sam adds the account to that server.
 	var second network.Pass
@@ -84,6 +85,15 @@ func TestOneAccountOnTwoServers(t *testing.T) {
 	if detail.Position != 60000 {
 		t.Fatalf("position on the other server = %d", detail.Position)
 	}
+
+	// A place saved on one server is sent to the other without being asked for.
+	home.do("PUT", "/api/items/"+itoa(heatHome)+"/progress", sam.Token, library.ProgressInput{Position: 120000, Length: 600000}, 204, nil)
+	position := func() int64 {
+		var d library.ItemDetail
+		other.do("GET", "/api/items/"+itoa(heatOther), there.Token, nil, 200, &d)
+		return d.Position
+	}
+	until(t, "the pushed place", func() bool { return position() == 120000 })
 
 	// A new password and name spread.
 	home.do("PUT", "/api/me/password", sam.Token, auth.PasswordChange{Current: "a long password", New: "another long password"}, 204, nil)
@@ -118,7 +128,7 @@ func TestLinkedServersOfferAccess(t *testing.T) {
 	var pass network.Pass
 	home.do("POST", "/api/network/passes", homeAdmin, network.PassInput{Role: auth.RoleMember, Days: 7}, 201, &pass)
 	var sam auth.Login
-	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Password: "a long password"}, 200, &sam)
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Email: "sam@example.com", Password: "a long password"}, 200, &sam)
 
 	var link network.Pass
 	home.do("POST", "/api/network/links/file", homeAdmin, nil, 201, &link)
@@ -139,4 +149,38 @@ func TestLinkedServersOfferAccess(t *testing.T) {
 	}
 	home.do("POST", "/api/network/account/add", sam.Token, network.UsePass{Pass: account.Offered[0], Password: "a long password"}, 204, nil)
 	other.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Sam", Password: "a long password"}, 200, nil)
+}
+
+// An account that is removed from a server keeps what it watched there.
+func TestHistoryOutlivesRemoval(t *testing.T) {
+	network.PushAfter = 50 * time.Millisecond
+	home, homeAdmin := start(t)
+	other, otherAdmin := start(t)
+	films := func(s *app, token string) int64 {
+		dir := t.TempDir()
+		touch(t, dir, "Heat (1995)", "Heat.mkv")
+		lib := s.addLibrary(token, "movies", filepath.Clean(dir))
+		var page library.Page
+		s.do("GET", "/api/items?library="+itoa(lib.ID), token, nil, 200, &page)
+		return page.Items[0].ID
+	}
+	heatHome, heatOther := films(home, homeAdmin), films(other, otherAdmin)
+
+	var pass, second network.Pass
+	home.do("POST", "/api/network/passes", homeAdmin, network.PassInput{Role: auth.RoleMember, AllLibraries: true, Days: 7}, 201, &pass)
+	var sam auth.Login
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Email: "sam@example.com", Password: "a long password"}, 200, &sam)
+	// Watched before the other server is added.
+	home.do("PUT", "/api/items/"+itoa(heatHome)+"/progress", sam.Token, library.ProgressInput{Position: 90000, Length: 600000}, 204, nil)
+	other.do("POST", "/api/network/passes", otherAdmin, network.PassInput{Role: auth.RoleMember, AllLibraries: true, Days: 7}, 201, &second)
+	home.do("POST", "/api/network/account/add", sam.Token, network.UsePass{Pass: second, Password: "a long password"}, 204, nil)
+
+	home.do("DELETE", "/api/users/"+itoa(sam.User.ID), homeAdmin, nil, 204, nil)
+	var there auth.Login
+	other.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Sam", Password: "a long password"}, 200, &there)
+	until(t, "the history", func() bool {
+		var d library.ItemDetail
+		other.do("GET", "/api/items/"+itoa(heatOther), there.Token, nil, 200, &d)
+		return d.Position == 90000
+	})
 }

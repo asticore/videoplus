@@ -9,6 +9,7 @@
   let code = $state(given())
   let file = $state<HTMLInputElement>()
   let name = $state('')
+  let email = $state('')
   let password = $state('')
   let error = $state('')
   let busy = $state(false)
@@ -26,7 +27,7 @@
     e.preventDefault()
     void run(async () => {
       const pass = await readPass(file!, 'access')
-      await api('POST', '/api/network/start', { code: pass.code, name, password, device: '' })
+      await api('POST', '/api/network/start', { code: pass.code, name, email, password, device: '' })
     })
   }
 </script>
@@ -43,7 +44,8 @@
     <form class="panel stack" onsubmit={start}>
       <h2>I have an access file</h2>
       <label>Access file<input type="file" accept=".videoplus,application/json" bind:this={file} required /></label>
-      <label>Choose a name<input bind:value={name} autocomplete="username" maxlength="64" required /></label>
+      <label>Your email<input type="email" bind:value={email} autocomplete="username" required /></label>
+      <label>Choose a name<input bind:value={name} autocomplete="name" maxlength="64" required /></label>
       <label>Choose a password<input type="password" bind:value={password} autocomplete="new-password" minlength="12" required /></label>
       <button class="primary" disabled={busy}>Create account</button>
     </form>

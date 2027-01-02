@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/asticore/videoplus/internal/auth"
@@ -28,6 +29,10 @@ type ask struct {
 	Item   int64     `json:"item,omitempty"`
 	File   *PeerFile `json:"file,omitempty"`
 	Offset int64     `json:"offset,omitempty"`
+
+	// For passing copies along: the servers still to go, and those behind.
+	Route []string `json:"route,omitempty"`
+	Via   []string `json:"via,omitempty"`
 }
 
 // Envelope is a request signed by the server that sends it.
@@ -45,6 +50,8 @@ type answer struct {
 	Titles []Title    `json:"titles,omitempty"`
 	Total  int        `json:"total,omitempty"`
 	Files  []PeerFile `json:"files,omitempty"`
+	Routes []Route    `json:"routes,omitempty"`
+	Source string     `json:"source,omitempty"` // the server at the far end
 }
 
 // Person is someone on a linked server.
@@ -191,12 +198,19 @@ func (s *service) handleSync(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out := answer{Doc: &m}
+	sent := a.History[:min(len(a.History), batch)]
+	if err := s.keep(ctx, a.Profile, sent); err != nil {
+		return err
+	}
 	var user int64
 	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(user_id, 0) FROM network_profiles WHERE id = ?`, a.Profile).Scan(&user); err != nil {
 		return err
 	}
 	if user != 0 {
-		if out.History, err = s.history(ctx, user, a.Since); err != nil {
+		if err := s.place(ctx, user, sent); err != nil {
+			return err
+		}
+		if out.History, err = s.history(ctx, user, a.Since, batch); err != nil {
 			return err
 		}
 	}
@@ -298,6 +312,15 @@ func (s *service) handleOffer(w http.ResponseWriter, r *http.Request) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return httpx.NotFound("That person is no longer there.")
 	}
+	var user int64
+	if err := s.DB.QueryRowContext(r.Context(), `SELECT user_id FROM network_profiles WHERE id = ?`, a.Profile).Scan(&user); err != nil {
+		return err
+	}
+	name, _, err := s.known(r.Context(), from.ID)
+	if err != nil {
+		return err
+	}
+	s.Auth.Notify(r.Context(), user, "You were offered access to a server", fmt.Sprintf("%.100s offered you access. Sign in to %s and open Your servers to accept it.", name.Name, auth.ServerName()))
 	return s.reply(w, r, answer{})
 }
 

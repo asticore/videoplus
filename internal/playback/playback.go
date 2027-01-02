@@ -75,6 +75,9 @@ type Request struct {
 	AudioIndex *int   `json:"audioIndex"`
 	MaxHeight  int    `json:"maxHeight"`
 	Replaces   string `json:"replaces"` // a session to end first
+	// AudioDelayMs plays the sound later, or earlier when below zero.
+	AudioDelayMs int  `json:"audioDelayMs"`
+	Small        bool `json:"small"` // compress harder, to use less data
 }
 
 // Playback says how to play it.
@@ -225,10 +228,15 @@ func (s *Service) handlePlayback(w http.ResponseWriter, r *http.Request) error {
 	}
 	check.Close()
 	s.end(in.Replaces, u.ID)
+	names, err := node.ReadDir(ctx, f.Location.Root, dirOf(f.Location.Rel))
+	if err != nil {
+		s.log.Debug("could not look beside the video", "error", err)
+	}
+	f.Probe.Audio = append(slices.Clip(f.Probe.Audio), audioBeside(f, names)...)
 
-	pl := decide(f.Probe, in.Client, in.AudioIndex, in.MaxHeight)
+	pl := adjust(decide(f.Probe, in.Client, in.AudioIndex, in.MaxHeight), f.Probe, in.AudioDelayMs, in.Small)
 	out := Playback{Mode: "direct", URL: fmt.Sprintf("/api/files/%d/stream", f.ID), FileID: f.ID, DurationMs: f.Probe.DurationMs,
-		Audio: f.Probe.Audio, Chapters: f.Probe.Chapters, Reason: pl.reason, Subtitles: s.subtitles(ctx, node, f), Versions: []PlaybackVersion{}}
+		Audio: f.Probe.Audio, Chapters: f.Probe.Chapters, Reason: pl.reason, Subtitles: s.subtitles(ctx, node, f, names), Versions: []PlaybackVersion{}}
 	if f.Probe.Video != nil {
 		out.Height = f.Probe.Video.Height
 	}
@@ -253,6 +261,11 @@ func (s *Service) handlePlayback(w http.ResponseWriter, r *http.Request) error {
 			pl.copyVideo = false // cannot find where to cut, so convert instead
 		}
 	}
+	if pl.audio != nil && pl.audio.File != "" {
+		if pl.beside, err = node.Input(ctx, f.Location.Root, path.Join(dirOf(f.Location.Rel), pl.audio.File)); err != nil {
+			return offline(err, item.Title)
+		}
+	}
 	x, err := s.start(ctx, u, item.ID, input, pl, at)
 	if err != nil {
 		return err
@@ -264,6 +277,9 @@ func (s *Service) handlePlayback(w http.ResponseWriter, r *http.Request) error {
 
 // best honours a chosen version, then prefers one that plays as it is.
 func best(files []library.MediaFile, in Request) library.MediaFile {
+	if i := in.AudioIndex; in.FileID == 0 && i != nil && *i >= besideIndex {
+		in.FileID = int64((*i - besideIndex) / 100)
+	}
 	for _, f := range files {
 		if f.ID == in.FileID {
 			return f
@@ -487,12 +503,37 @@ func dirOf(rel string) string {
 	return ""
 }
 
-func (s *Service) subtitles(ctx context.Context, node nodes.Node, f library.MediaFile) []Subtitle {
-	out := []Subtitle{}
-	names, err := node.ReadDir(ctx, f.Location.Root, dirOf(f.Location.Rel))
-	if err != nil {
-		s.log.Debug("could not look for subtitles", "error", err)
+var audioExts = []string{".m4a", ".mka", ".mp3", ".aac", ".ac3", ".eac3", ".opus", ".flac"}
+
+// besideIndex numbers the tracks beside a video, above any track inside one.
+// The file is part of the number, so that best() can find the version it is on.
+const besideIndex = 1 << 20
+
+// audioBeside lists audio files named after a video and a language, such as
+// "Heat (1995).fr.dub.m4a" next to "Heat (1995).mkv".
+func audioBeside(f library.MediaFile, names []string) []media.Audio {
+	if f.Probe.Video == nil {
+		return nil
 	}
+	base := strings.TrimSuffix(f.Name, path.Ext(f.Name)) + "."
+	names = slices.Sorted(slices.Values(names))
+	var out []media.Audio
+	for _, n := range names {
+		ext := strings.ToLower(path.Ext(n))
+		if !slices.Contains(audioExts, ext) || len(n) <= len(base)+len(ext) || !strings.EqualFold(n[:len(base)], base) {
+			continue
+		}
+		lang, title, _ := strings.Cut(n[len(base):len(n)-len(ext)], ".")
+		if len(lang) < 2 || len(lang) > 3 || len(out) == 100 {
+			continue
+		}
+		out = append(out, media.Audio{Index: besideIndex + int(f.ID)*100 + len(out), Language: strings.ToLower(lang), Title: strings.TrimSpace(title), Channels: 2, File: n})
+	}
+	return out
+}
+
+func (s *Service) subtitles(ctx context.Context, node nodes.Node, f library.MediaFile, names []string) []Subtitle {
+	out := []Subtitle{}
 	for i, n := range Sidecars(names, f.Name) {
 		sub := Subtitle{URL: fmt.Sprintf("/api/files/%d/subtitles/x%d", f.ID, i)}
 		tags := n[len(f.Name)-len(path.Ext(f.Name)) : len(n)-len(path.Ext(n))]

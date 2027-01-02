@@ -23,6 +23,7 @@ import (
 
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/httpx"
+	"github.com/asticore/videoplus/internal/mail"
 )
 
 const (
@@ -51,6 +52,9 @@ type User struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Role Role   `json:"role"`
+	// Email is what the account signs in with. Older accounts may have none.
+	Email         string `json:"email"`
+	EmailVerified bool   `json:"emailVerified"`
 	// AllLibraries is always true for admins.
 	AllLibraries bool    `json:"allLibraries"`
 	Libraries    []int64 `json:"libraries"`
@@ -111,6 +115,8 @@ func WithUser(ctx context.Context, u User) context.Context {
 type Service struct {
 	db    *sql.DB
 	Hooks Hooks
+	// Mail sends account mail. Without it no mail goes out.
+	Mail *mail.Sender
 
 	// hashing uses about 19 MB each time, so only two run at once.
 	hashSlots chan struct{}
@@ -194,9 +200,7 @@ func (s *Service) user(ctx context.Context, id int64) (User, error) {
 }
 
 func (s *Service) login(ctx context.Context, name, password string) (User, error) {
-	var id int64
-	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT id, password_hash FROM users WHERE name = ?`, strings.TrimSpace(name)).Scan(&id, &hash)
+	id, hash, err := s.userID(ctx, name)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return User{}, err
 	}
@@ -204,7 +208,7 @@ func (s *Service) login(ctx context.Context, name, password string) (User, error
 	if ok, verr := s.verify(ctx, hash, password); verr != nil {
 		return User{}, verr
 	} else if !ok || err != nil {
-		return User{}, httpx.Unauthorized("That name and password do not match.")
+		return User{}, httpx.Unauthorized("That email and password do not match.")
 	}
 	return s.user(ctx, id)
 }

@@ -62,7 +62,7 @@ func start(t *testing.T) (*app, string) {
 	})
 	a := &app{t, web.URL, cfg.DataDir}
 	var in auth.Login
-	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	return a, in.Token
 }
 
@@ -108,7 +108,7 @@ func (a *app) do(method, path, token string, body any, want int, out any) {
 func (a *app) user(admin, name string) (int64, string) {
 	a.t.Helper()
 	var u struct{ ID int64 }
-	a.do("POST", "/api/users", admin, map[string]any{"name": name, "password": "password1", "role": "member", "allLibraries": true, "libraries": []int64{}}, 201, &u)
+	a.do("POST", "/api/users", admin, map[string]any{"name": name, "email": name + "@example.com", "password": "password1", "role": "member", "allLibraries": true, "libraries": []int64{}}, 201, &u)
 	var in auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: name, Password: "password1"}, 200, &in)
 	return u.ID, in.Token

@@ -82,7 +82,7 @@ func newWorld(t *testing.T) *world {
 	})
 	w.url = app.URL
 	var in auth.Login
-	w.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	w.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	w.token = in.Token
 	w.do("PUT", "/api/modules/arr", server.ModuleInput{Enabled: true}, 200, nil)
 	for kind, dir := range map[string]string{"movies": w.movies, "tv": w.tv} {

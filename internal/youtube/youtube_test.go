@@ -156,7 +156,7 @@ func TestFollowDownloadAndRemove(t *testing.T) {
 		}
 	}
 	var in auth.Login
-	call("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	call("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	token = in.Token
 
 	for path, content := range map[string]string{s.tools.ytdlp(): fakeYtDlp, s.tools.deno(): "#!/bin/sh\necho deno 2.0.0\n", filepath.Join(s.tools.dir, "checked"): ""} {

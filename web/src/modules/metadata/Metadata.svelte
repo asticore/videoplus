@@ -88,7 +88,7 @@
       <select bind:value={settings.tvFirst} onchange={() => (picked = true)}><option value="tmdb">TMDB</option><option value="tvdb">TheTVDB</option></select>
     </label>
     <label>Language, such as en-US or de-DE<input bind:value={settings.language} /></label>
-    <label class="check"><input type="checkbox" bind:checked={settings.folders} />Save pictures and details in the media folders</label>
+    <label class="check"><input type="checkbox" bind:checked={settings.folders} />Save pictures and details in each title’s folder (all libraries)</label>
     <div class="row">
       <button class="primary" disabled={busy}>Save</button>
       {#if settings.tmdb}<button type="button" class="quiet danger" onclick={() => save({ tmdbKey: '' })}>Remove TMDB key</button>{/if}

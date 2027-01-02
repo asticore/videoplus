@@ -27,6 +27,11 @@
   let full = $state(false)
   let menu = $state(false)
   let subtitle = $state(-1)
+  let subtitleDelay = $state(0) // milliseconds, later when above zero
+  let audioDelay = $state(0)
+  let small = $state(localStorage.getItem('smallStream') === 'true')
+  let wanted = '' // a language to switch to once its subtitles are listed
+  let delayTimer = 0
   // ?file= asks for one version of the title.
   let choice = $state<Choice>({ fileId: Number(new URLSearchParams(window.location.search).get('file')) || undefined })
   // -1 is Auto: the original, stepping down when the connection cannot keep up.
@@ -58,11 +63,16 @@
     error = ''
     try {
       const maxHeight = quality < 0 ? choice.maxHeight : quality || undefined
-      const p = await requestPlayback(params.id, from * 1000, { ...choice, maxHeight }, play?.sessionId ?? '')
+      const p = await requestPlayback(params.id, from * 1000, { ...choice, maxHeight, small, audioDelayMs: audioDelay }, play?.sessionId ?? '')
       if (mine !== run) { end(p); return }
       release()
       play = p
       at = from
+      if (wanted) {
+        const i = p.subtitles.findIndex((s) => s.language === wanted)
+        if (i >= 0) subtitle = i
+        wanted = ''
+      }
       const target = from - p.startMs / 1000
       const let_go = await attach(el!, p, (why) => { if (mine === run) error = why })
       if (mine !== run) { let_go(); return }
@@ -79,13 +89,40 @@
       try {
         item = await get<ItemDetail>(`/api/items/${params.id}`)
         document.title = `${item.title} · Video Plus`
+        audioDelay = Number(localStorage.getItem(`audioDelay:${params.id}`) ?? 0)
         await open(item.position / 1000)
-        const first = play?.subtitles.findIndex((s) => s.forced || s.default) ?? -1
-        subtitle = first
+        subtitle = preferred(play?.subtitles ?? [])
         if (item.type === 'episode' && item.parentId) await findNext(item)
       } catch (e) { error = message(e); waiting = false }
     })
   })
+
+  /** The language last chosen here, or else what the file asks to be shown. */
+  function preferred(list: Playback['subtitles']) {
+    const lang = localStorage.getItem('subtitleShow')
+    const i = lang ? list.findIndex((s) => s.language === lang && !s.forced) : -1
+    return i >= 0 ? i : list.findIndex((s) => s.forced || (lang !== '' && s.default))
+  }
+  function choose(i: number) {
+    subtitle = i
+    subtitleDelay = 0
+    const lang = i < 0 ? '' : tracks[i]?.language
+    if (lang !== undefined) localStorage.setItem('subtitleShow', lang)
+  }
+  function moveAudio(ms: number) {
+    audioDelay = Math.max(-10000, Math.min(10000, ms))
+    if (audioDelay) localStorage.setItem(`audioDelay:${params.id}`, String(audioDelay))
+    else localStorage.removeItem(`audioDelay:${params.id}`)
+    // Waits for the last press, because each change starts the stream again.
+    clearTimeout(delayTimer)
+    delayTimer = window.setTimeout(() => void open(at), 700)
+  }
+  function setSmall(on: boolean) {
+    small = on
+    localStorage.setItem('smallStream', String(on))
+    void open(at)
+  }
+  const seconds = (ms: number) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixed(1)} s`
 
   async function findNext(i: ItemDetail) {
     const season = await get<ItemDetail>(`/api/items/${i.parentId}`)
@@ -172,6 +209,7 @@
     run++
     clearInterval(ping)
     clearTimeout(idleTimer)
+    clearTimeout(delayTimer)
     release()
     end(play)
     document.title = 'Video Plus'
@@ -202,7 +240,7 @@
     track.label = name(s, subtitle)
     track.srclang = s.language
     track.src = s.url
-    const by = offset
+    const by = offset - subtitleDelay / 1000
     track.addEventListener('load', () => {
       if (by) for (const cue of [...(track.track.cues ?? [])]) { cue.startTime -= by; cue.endTime -= by }
     })
@@ -260,7 +298,8 @@
 
   {#if error}
     <div class="notice" role="alert"><p>{error}</p><div class="row"><button class="primary" onclick={() => open(at)}>Try again</button><button onclick={leave}>Go back</button></div></div>
-  {:else if waiting}<div class="notice" role="status">Loading…</div>{/if}
+  {:else if waiting}<div class="notice" role="status">Loading…</div>
+  {:else if paused && play}<button class="big" onclick={toggle} aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg></button>{/if}
 
   <div class="top">
     <button onclick={leave} aria-label="Back">←</button>
@@ -289,7 +328,7 @@
       {#if advertsEnd !== null}<button class="primary" onclick={() => seek(advertsEnd)}>Skip adverts</button>{/if}
       {#if next}<button onclick={playNext}>Next</button>{/if}
       <label class="volume"><span class="sr">Volume</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} style:--done="{volume * 100}%" /></label>
-      <button onclick={() => (menu = !menu)} aria-expanded={menu}>Options</button>
+      <button onclick={() => (menu = !menu)} aria-expanded={menu}>Subtitles and settings</button>
       <button onclick={fullscreen}>{full ? 'Exit full screen' : 'Full screen'}</button>
     </div>
   </div>
@@ -300,12 +339,19 @@
 
   {#if menu && play}
     <div class="menu stack">
-      <label>Subtitles<select bind:value={subtitle}><option value={-1}>Off</option>{#each tracks as s, i (s.url)}<option value={i}>{name(s, i)}</option>{/each}</select></label>
-      <CaptionsPlayer fileId={play.fileId} current={tracks[subtitle]} add={(t) => (made = t)} reload={() => open(at)} />
+      <label>Subtitles<select value={subtitle} onchange={(e) => choose(Number(e.currentTarget.value))}><option value={-1}>Off</option>{#each tracks as s, i (s.url)}<option value={i}>{name(s, i)}</option>{/each}</select></label>
+      {#if subtitle >= 0}
+        <div class="step" role="group" aria-label="Subtitle timing"><span>Subtitle timing {seconds(subtitleDelay)}</span><button onclick={() => (subtitleDelay -= 250)}>Earlier</button><button onclick={() => (subtitleDelay += 250)}>Later</button></div>
+      {/if}
+      <CaptionsPlayer fileId={play.fileId} current={tracks[subtitle]} add={(t) => (made = t)} reload={(lang) => { wanted = lang; localStorage.setItem('subtitleShow', lang); void open(at) }} />
       {#if play.audio.length > 1}
         <label>Audio<select value={play.audioIndex} onchange={(e) => change({ audioIndex: Number(e.currentTarget.value) })}>{#each play.audio as a, i (a.index)}<option value={a.index}>{name(a, i)}</option>{/each}</select></label>
       {/if}
       <label>Quality<select value={quality} onchange={(e) => setQuality(Number(e.currentTarget.value))}><option value={-1}>Auto{quality < 0 && choice.maxHeight ? `, now ${choice.maxHeight}p` : ''}</option><option value={0}>Original{play.height ? `, ${play.height}p` : ''}</option>{#each heights as h (h)}<option value={h}>{h}p</option>{/each}</select></label>
+      <label>Compression<select value={small} onchange={(e) => setSmall(e.currentTarget.value === 'true')}><option value={false}>Normal</option><option value={true}>Smaller, uses less data</option></select></label>
+      {#if play.audio.length}
+        <div class="step" role="group" aria-label="Audio timing"><span>Audio timing {seconds(audioDelay)}</span><button onclick={() => moveAudio(audioDelay - 100)}>Earlier</button><button onclick={() => moveAudio(audioDelay + 100)}>Later</button>{#if audioDelay}<button onclick={() => moveAudio(0)}>Reset</button>{/if}</div>
+      {/if}
       <label>Speed<select onchange={(e) => { if (el) el.defaultPlaybackRate = el.playbackRate = Number(e.currentTarget.value) }}>{#each [0.5, 0.75, 1, 1.25, 1.5, 2] as r (r)}<option value={r} selected={r === (el?.playbackRate ?? 1)}>{r}×</option>{/each}</select></label>
       {#if play.versions.length > 1}
         <label>Version<select value={play.fileId} onchange={(e) => change({ fileId: Number(e.currentTarget.value), audioIndex: null })}>{#each play.versions as v (v.fileId)}<option value={v.fileId}>{v.name}</option>{/each}</select></label>
@@ -335,6 +381,10 @@
   .time { font-variant-numeric: tabular-nums; padding: 0 8px; }
   .notice { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: min(90%, 460px); padding: 18px 22px; border-radius: 14px; background: rgb(20 18 21 / 0.9); display: grid; gap: 14px; z-index: 1; }
   .menu { position: absolute; right: clamp(12px, 3vw, 32px); bottom: 130px; width: min(320px, calc(100% - 24px)); max-height: calc(100dvh - 200px); overflow-y: auto; padding: 18px; border-radius: 14px; background: rgb(28 26 29 / 0.97); z-index: 2; }
+  .big { position: absolute; inset: 0; margin: auto; width: 88px; height: 88px; padding: 0; border-radius: 50%; border: 0; background: rgb(0 0 0 / 0.6); display: grid; place-items: center; }
+  .big svg { width: 44px; height: 44px; fill: #fff; }
+  .step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .step span { flex: 1 0 100%; font-variant-numeric: tabular-nums; }
   .menu p { font-size: 0.875rem; color: #b8b0b6; }
   input[type='range'] { appearance: none; width: 100%; min-height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
   input[type='range']::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--done), rgb(255 255 255 / 0.3) var(--done)); }

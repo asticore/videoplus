@@ -17,7 +17,7 @@ One Go program holds the server, the web app and a SQLite database. FFmpeg is th
 | `internal/media` | Finds and runs FFmpeg |
 | `internal/module` | The boundary between the core and feature areas |
 | `internal/computers` | Joining computers, the owner's domain and other ways in |
-| `internal/network` | Accounts that work on several servers. Servers only talk when a person does something |
+| `internal/network` | Accounts that work on several servers. Servers only talk when a person does something. Places in films and episodes are sent shortly after they change, and wait in a queue for a server that is off |
 | `internal/video` | Movies and TV. The smallest complete example of a module |
 | `internal/all` | One file per module in the build |
 | `web/src` | The Svelte web app |
@@ -48,6 +48,7 @@ A library with `closed` set is seen only by the accounts in `user_libraries`, ad
 - **Library access.** Every query that returns library content uses `User.LibraryFilter`, `library.Service.Item` or `library.Service.File`.
 - **Files.** Read library files only through `internal/nodes`. A file may be on another computer, so never join its `Root` with a path or pass it to `os.Open`. Give FFmpeg the value from `Registry.Input`.
 - **Items.** Use the shared `items`, `files` and `progress` tables. Put fields only one module needs in `items.extra` or in the module's own table.
+- **Pictures and details.** Keep them in `items` and `item_images` as usual. `library/sidecar.go` copies them into each title's folder after any change, so an area writes nothing there itself.
 - **Large libraries.** A library can hold 500,000 items. Look up neighbouring files with `library.File.Find`, not by looping over `Siblings`, and page long lists without reading every row in full. `scripts/large-test.py` times the server with a library that size.
 - **Routes.** Give every route a summary, request and response type. The API reference at `/api/openapi.json` is made from them.
 - **Errors.** Return `httpx` errors with a sentence a person can act on. Anything else is logged and shown as a general message.
@@ -71,6 +72,8 @@ The main host has the database, accounts and web app, and can use the owner's ow
 ## Copies between linked servers
 
 `internal/network/share.go` gives and `copy.go` takes. The taking server always connects, with requests signed by its key. The giving server checks the owner's choice, the weekly limit and the speed for every file, and sends one file at a time to each server. The taking server checks every path it is given, writes through `os.Root` under a hidden name, and never replaces a file.
+
+`relay.go` passes copies along a chain of up to four links. The far owner must tick "may pass on" and every owner between "pass on to", both off by default. A server in the middle streams the bytes on and stores none, applies its own weekly limit and speed, and cannot be made to loop. Relayed requests use `peer/passed/` paths, so older servers refuse them. Private, closed, photo and adult libraries are never offered, directly or relayed.
 
 Anything that lets a person keep a file calls `auth.Service.Download`, which counts it and applies their limit.
 

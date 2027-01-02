@@ -8,6 +8,7 @@
 
   let { done }: { done: () => void } = $props()
   let name = $state('')
+  let email = $state('')
   let password = $state('')
   let setupCode = $state('')
   let askCode = $state(false)
@@ -65,7 +66,7 @@
     busy = true
     error = ''
     try {
-      await api('POST', '/api/setup', { name, password, setupCode })
+      await api('POST', '/api/setup', { name, email, password, setupCode })
       await loadUser()
     } catch (e) {
       error = message(e)
@@ -101,7 +102,8 @@
         <p class="muted">Step 1 of 4</p>
         <h1>Create your account</h1>
         <p class="muted">You will be the admin. You can add family and friends later.</p>
-        <label>Name<input bind:value={name} autocomplete="username" required maxlength="64" /></label>
+        <label>Email<input type="email" bind:value={email} autocomplete="username" required /><small class="muted">You sign in with this</small></label>
+        <label>Name<input bind:value={name} autocomplete="name" required maxlength="64" /></label>
         <label>Password<input type="password" bind:value={password} autocomplete="new-password" required minlength="8" /><small class="muted">At least 8 characters</small></label>
         {#if askCode}<label>Setup code<input bind:value={setupCode} autocomplete="off" required /></label>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}

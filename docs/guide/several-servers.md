@@ -17,7 +17,9 @@ The copy is saved in your first library of the same kind that has a folder on yo
 
 **New phone or TV.** Under Your servers, choose Get a code and enter it on the new device.
 
-**What travels.** Your name, password, and movie and episode history. Nothing from the adult area, which keeps no history. A server that is switched off catches up when it is next reachable. Two-step sign-in is set on each server.
+**What travels.** Your name, email address, password, and your place in movies and episodes, with what you have watched. It is sent to your other servers about half a minute after it changes, so it stays with you if a server removes your account. Marking something unwatched is not sent. Book and music progress does not travel. Nothing from the adult area, which keeps no history. A server that is switched off catches up when it is next reachable. Two-step sign-in travels too: turn it on or off once. Other servers keep its secret locked with your password. Recovery codes work only on the server where you made them.
+
+**A sign-in from a new place** has to be approved by email, when the server has a mail server and your address is confirmed. The first address and the home network are trusted. Settings, Activity lists each sign-in with its address.
 
 **If an address changes**, servers tell each other the new one. If you have only one server and its old address stops working at once, sign in again at the new address.
 

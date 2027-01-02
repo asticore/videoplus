@@ -56,7 +56,7 @@ func start(t *testing.T) *app {
 	})
 	a := &app{t: t, url: web.URL}
 	var in auth.Login
-	a.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	a.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	a.token = in.Token
 	return a
 }

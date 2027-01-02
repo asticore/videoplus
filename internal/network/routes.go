@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ type Redeem struct {
 type Start struct {
 	Code     string `json:"code"`
 	Name     string `json:"name"`
+	Email    string `json:"email"`
 	Password string `json:"password"`
 	Device   string `json:"device"`
 }
@@ -126,7 +128,8 @@ func (s *service) routes() []httpx.Route {
 
 		{Method: "GET", Path: "/api/network/links/{id}/share", Access: httpx.Admin, Summary: "What a linked server may copy from here, and what it copied", Resp: Share{}, Handle: s.handleShare},
 		{Method: "PUT", Path: "/api/network/links/{id}/share", Access: httpx.Admin, Summary: "Choose what a linked server may copy from here. No libraries means nothing", Req: ShareInput{}, Handle: s.handleSaveShare},
-		{Method: "GET", Path: "/api/network/links/{id}/titles", Access: httpx.User, Summary: "Titles a linked server lets this one copy. Query: search, parent, offset", Resp: Titles{}, Handle: s.handleTitles},
+		{Method: "GET", Path: "/api/network/links/{id}/titles", Access: httpx.User, Summary: "Titles a linked server lets this one copy. Query: search, parent, offset, route", Resp: Titles{}, Handle: s.handleTitles},
+		{Method: "GET", Path: "/api/network/reach", Access: httpx.User, Summary: "Servers that linked ones pass copies on from", Resp: []Reach{}, Handle: s.handleReach},
 		{Method: "GET", Path: "/api/network/copies", Access: httpx.User, Summary: "Copies from linked servers. Admins see everyone's", Resp: Copies{}, Handle: s.handleCopies},
 		{Method: "POST", Path: "/api/network/copies", Access: httpx.User, Summary: "Copy a title from a linked server. An admin may have to allow it", Req: CopyInput{}, Handle: s.handleCopy},
 		{Method: "PUT", Path: "/api/network/copies/settings", Access: httpx.Admin, Summary: "Choose whether members may copy without asking", Req: CopySettings{}, Handle: s.handleCopySettings},
@@ -136,6 +139,11 @@ func (s *service) routes() []httpx.Route {
 		{Method: "POST", Path: "/api/network/peer/titles", Summary: "Titles a linked server may copy", Req: Envelope{}, Handle: s.handlePeerTitles},
 		{Method: "POST", Path: "/api/network/peer/files", Summary: "The files of a title, for a linked server", Req: Envelope{}, Handle: s.handlePeerFiles},
 		{Method: "POST", Path: "/api/network/peer/file", Summary: "One file, for a linked server", Req: Envelope{}, Handle: s.handlePeerFile},
+		{Method: "POST", Path: "/api/network/peer/routes", Summary: "Servers that this one passes copies on from", Req: Envelope{}, Handle: s.handlePeerRoutes},
+		{Method: "POST", Path: "/api/network/peer/passed/routes", Summary: "The same, asked through another server", Req: Envelope{}, Handle: s.handlePeerRoutes},
+		{Method: "POST", Path: "/api/network/peer/passed/titles", Summary: "Titles, asked through another server", Req: Envelope{}, Handle: s.handlePeerTitles},
+		{Method: "POST", Path: "/api/network/peer/passed/files", Summary: "The files of a title, asked through another server", Req: Envelope{}, Handle: s.handlePeerFiles},
+		{Method: "POST", Path: "/api/network/peer/passed/file", Summary: "One file, asked through another server", Req: Envelope{}, Handle: s.handlePeerFile},
 		{Method: "POST", Path: "/api/network/peer/link", Summary: "Another server uses a link file", Req: Redeem{}, Resp: Signed{}, Handle: s.handlePeerLink},
 		{Method: "POST", Path: "/api/network/peer/profile", Summary: "A change that an account signed", Req: Signed{}, Handle: s.handlePushProfile},
 		{Method: "POST", Path: "/api/network/peer/record", Summary: "A known server's new address", Req: Signed{}, Handle: s.handlePushRecord},
@@ -282,6 +290,13 @@ func (s *service) handleAdd(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.remember(ctx, theirs, false); err != nil {
 		return err
 	}
+	defer func() {
+		// The new server gets what was watched here before, once the account is saved.
+		if err := s.queueAll(context.WithoutCancel(ctx), u.ID, to.ID); err != nil {
+			s.Log.Error("could not queue history for the new server", "error", err)
+		}
+		s.played()
+	}()
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM network_offers WHERE user_id = ? AND server_id = ?`, u.ID, to.ID); err != nil {
 		return err
 	}
@@ -289,6 +304,7 @@ func (s *service) handleAdd(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Auth.Audit(r, u.Name, "Added their account to another server", to.Name)
+	s.Auth.Notify(ctx, u.ID, "Your account was added to a server", fmt.Sprintf("Your account on %s was added to %.100s. If this was not you, change your password now.", auth.ServerName(), to.Name))
 	return httpx.NoContent(w)
 }
 
@@ -336,7 +352,7 @@ func (s *service) handleRename(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Auth.SyncAccount(ctx, u.ID, in.Name, hash); err != nil {
+	if err := s.Auth.SyncAccount(ctx, u.ID, in.Name, "", hash); err != nil {
 		return err
 	}
 	if key != nil {
@@ -525,6 +541,10 @@ func (s *service) handleStart(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("Enter a name of up to 64 characters.")
 	}
 	ctx := r.Context()
+	email, err := s.Auth.FreeEmail(ctx, in.Email)
+	if err != nil {
+		return err
+	}
 	hash, err := s.Auth.HashPassword(ctx, in.Password)
 	if err != nil {
 		return err
@@ -533,7 +553,7 @@ func (s *service) handleStart(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	id, err := s.Auth.AddAccount(ctx, auth.UserInput{Name: in.Name, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, hash)
+	id, err := s.Auth.AddAccount(ctx, auth.UserInput{Name: in.Name, Email: email, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, hash)
 	if err != nil {
 		return err
 	}
@@ -552,6 +572,9 @@ func (s *service) handleStart(w http.ResponseWriter, r *http.Request) error {
 	}
 	p.Servers = []Signed{mine}
 	if _, err := s.save(ctx, id, p, key); err != nil {
+		return err
+	}
+	if err := s.Auth.Invite(r, id, "Your account on "+auth.ServerName()+" is ready.", false); err != nil {
 		return err
 	}
 	return httpx.JSON(w, login)
@@ -588,7 +611,16 @@ func (s *service) handleJoin(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Auth.Audit(r, p.Name, "Joined from another server", from.Name)
-	s.Log.Debug("an account joined from another server", "user", user)
+	added := fmt.Sprintf("Your account from %.100s was added to %s.", from.Name, auth.ServerName())
+	var verified bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT email_verified FROM users WHERE id = ?`, user).Scan(&verified); err != nil {
+		return err
+	}
+	if verified {
+		s.Auth.Notify(ctx, user, "Your account was added to a server", added)
+	} else if err := s.Auth.Invite(r, user, added, false); err != nil {
+		return err
+	}
 	return httpx.JSON(w, mine)
 }
 
@@ -613,9 +645,12 @@ func (s *service) admitAccount(ctx context.Context, p Profile, m Signed, pass Pa
 	// An account is only ever matched by its key, never by its name, so nobody
 	// can take over an account here by using the same name.
 	if user == 0 {
-		user, err = s.Auth.AddAccount(ctx, auth.UserInput{Name: p.Name, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, p.Hash)
+		user, err = s.Auth.AddAccount(ctx, auth.UserInput{Name: p.Name, Email: p.Email, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, p.Hash)
 	} else {
 		err = s.Auth.AddLibraries(ctx, user, pass.AllLibraries, pass.Libraries)
+	}
+	if err == nil && p.CodeSet && (kept.Body == nil || old.Seq <= p.Seq) {
+		err = s.Auth.SetTwoStep(ctx, user, p.Code)
 	}
 	if err != nil {
 		return 0, err

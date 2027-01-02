@@ -116,7 +116,7 @@ func TestBooks(t *testing.T) {
 	}
 
 	var in auth.Login
-	call("POST", "/api/setup", nil, auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	call("POST", "/api/setup", nil, auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	token = in.Token
 	call("PUT", "/api/modules/books", nil, server.ModuleInput{Enabled: true}, 200, nil)
 
@@ -207,7 +207,7 @@ func TestBooks(t *testing.T) {
 	token = session
 
 	// Someone without the library sees none of it.
-	call("POST", "/api/users", nil, auth.UserInput{Name: "Guest", Password: "password1", Role: auth.RoleGuest}, 201, nil)
+	call("POST", "/api/users", nil, auth.UserInput{Name: "Guest", Email: "guest@example.com", Password: "password1", Role: auth.RoleGuest}, 201, nil)
 	token = ""
 	call("POST", "/api/auth/login", nil, auth.Credentials{Name: "Guest", Password: "password1"}, 200, &in)
 	token = in.Token

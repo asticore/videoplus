@@ -28,7 +28,11 @@ The last step ends setup. Your library starts to fill as it scans.
 
 ## Signing in later
 
-Open Video Plus and enter your name and password. If you turned on two-step sign-in, enter the code from your authenticator app, or a recovery code.
+Open Video Plus and enter your email address and password. An account made before email sign-in can use its name until it adds an address under Settings, Account. If you turned on two-step sign-in, enter the code from your authenticator app, or a recovery code.
+
+## Email
+
+After setup, open Settings, People, and fill in Email server. New people then get a link to confirm their address before they can sign in, and people get an email when their account is added to another server. Without an email server, addresses are not confirmed.
 
 ## Next
 

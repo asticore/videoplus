@@ -54,7 +54,7 @@ func start(t *testing.T) (*app, string) {
 	})
 	a := &app{t, web.URL, cfg.DataDir}
 	var in auth.Login
-	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	return a, in.Token
 }
 
@@ -124,7 +124,7 @@ func (a *app) waitScan(token string, before library.Library) library.Library {
 
 func TestSetupRunsOnce(t *testing.T) {
 	a, token := start(t)
-	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Other", Password: "password1"}, 409, nil)
+	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Other", Email: "other@example.com", Password: "password1"}, 409, nil)
 	a.do("POST", "/api/setup/join", "", server.JoinInput{Link: "http://127.0.0.1/join/x"}, 409, nil)
 	a.do("GET", "/api/me", "", nil, 401, nil)
 	a.do("GET", "/api/me", token, nil, 200, nil)
@@ -165,17 +165,17 @@ func TestOtherSitesAreBlocked(t *testing.T) {
 
 func TestLoginIsLimited(t *testing.T) {
 	a, _ := start(t)
-	bad := auth.Credentials{Name: "Admin", Password: "nope"}
+	bad := auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "nope"}
 	for range 10 {
 		a.do("POST", "/api/auth/login", "", bad, 401, nil)
 	}
-	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Admin", Password: "password1"}, 429, nil)
+	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 429, nil)
 }
 
 func TestLastAdminStays(t *testing.T) {
 	a, token := start(t)
 	a.do("DELETE", "/api/users/1", token, nil, 409, nil)
-	a.do("PUT", "/api/users/1", token, auth.UserInput{Name: "Admin", Role: auth.RoleMember}, 409, nil)
+	a.do("PUT", "/api/users/1", token, auth.UserInput{Name: "Admin", Email: "admin@example.com", Role: auth.RoleMember}, 409, nil)
 }
 
 func TestLibraryAccess(t *testing.T) {
@@ -187,7 +187,7 @@ func TestLibraryAccess(t *testing.T) {
 		t.Fatalf("items = %d, want 1", lib.Items)
 	}
 	var kid auth.User
-	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Kid", Password: "password2", Role: auth.RoleChild}, 201, &kid)
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Kid", Email: "kid@example.com", Password: "password2", Role: auth.RoleChild}, 201, &kid)
 	var in auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "kid", Password: "password2"}, 200, &in)
 
@@ -199,7 +199,7 @@ func TestLibraryAccess(t *testing.T) {
 	a.do("GET", "/api/items/1", in.Token, nil, 404, nil)
 	a.do("GET", "/api/users", in.Token, nil, 403, nil)
 
-	a.do("PUT", "/api/users/2", admin, auth.UserInput{Name: "Kid", Role: auth.RoleChild, Libraries: []int64{lib.ID}}, 200, nil)
+	a.do("PUT", "/api/users/2", admin, auth.UserInput{Name: "Kid", Email: "kid@example.com", Role: auth.RoleChild, Libraries: []int64{lib.ID}}, 200, nil)
 	var d library.ItemDetail
 	a.do("GET", "/api/items/1", in.Token, nil, 200, &d)
 	if d.Title != "Heat" || d.Year != 1995 || len(d.Files) != 1 {
@@ -344,8 +344,8 @@ func TestPrivateLibrary(t *testing.T) {
 	touch(t, dir, "Diary (2020).mkv")
 	lib := a.addLibrary(admin, "movies", dir)
 	var owner, friend auth.User
-	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Owner", Password: "password2", Role: auth.RoleMember}, 201, &owner)
-	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Friend", Password: "password3", Role: auth.RoleMember, AllLibraries: true}, 201, &friend)
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Owner", Email: "owner@example.com", Password: "password2", Role: auth.RoleMember}, 201, &owner)
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Friend", Email: "friend@example.com", Password: "password3", Role: auth.RoleMember, AllLibraries: true}, 201, &friend)
 	signIn := func(name, password string) string {
 		var in auth.Login
 		a.do("POST", "/api/auth/login", "", auth.Credentials{Name: name, Password: password}, 200, &in)
@@ -386,7 +386,7 @@ func TestPrivateLibrary(t *testing.T) {
 	a.do("DELETE", path, admin, nil, 404, nil)
 
 	// An admin cannot let themselves in, or undo what the owner shared.
-	edit := auth.UserInput{Name: "Friend", Role: auth.RoleMember, AllLibraries: true, Libraries: []int64{lib.ID}}
+	edit := auth.UserInput{Name: "Friend", Email: "friend@example.com", Role: auth.RoleMember, AllLibraries: true, Libraries: []int64{lib.ID}}
 	a.do("PUT", fmt.Sprintf("/api/users/%d", friend.ID), admin, edit, 200, nil)
 	sees(theirs, 0)
 	run("INSERT INTO user_libraries (user_id, library_id) VALUES (?, ?)", friend.ID, lib.ID)

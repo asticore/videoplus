@@ -92,7 +92,7 @@ func checkLimits(l *Limits) error {
 func Load(ctx context.Context, q db.Querier, id int64) (User, error) {
 	u := User{ID: id, Libraries: []int64{}}
 	var limits string
-	err := q.QueryRowContext(ctx, `SELECT name, role, all_libraries, limits FROM users WHERE id = ?`, id).Scan(&u.Name, &u.Role, &u.AllLibraries, &limits)
+	err := q.QueryRowContext(ctx, `SELECT name, role, all_libraries, limits, coalesce(email, ''), email_verified FROM users WHERE id = ?`, id).Scan(&u.Name, &u.Role, &u.AllLibraries, &limits, &u.Email, &u.EmailVerified)
 	if err != nil {
 		return u, err
 	}

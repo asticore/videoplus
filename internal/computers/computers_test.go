@@ -62,7 +62,7 @@ func start(t *testing.T) *host {
 		s.Close()
 	})
 	var in auth.Login
-	h.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	h.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	h.token = in.Token
 	return h
 }

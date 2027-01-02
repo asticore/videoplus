@@ -92,7 +92,7 @@ func (t Title) isTitle(r release.Release) bool {
 }
 
 func (r *round) judge(res indexer.Result) *Candidate {
-	c := &Candidate{Result: res, Release: r.kind.Parse(res.Title), TitleID: r.title.ID, Units: []int64{}, Formats: []string{}, Rejections: []Rejection{}}
+	c := &Candidate{Result: res, Release: r.kind.Parse(res.Title), TitleID: r.title.ID, Units: []int64{}, Formats: []string{}, Rejections: []Rejection{}, judged: r.now.UnixMilli()}
 	no := func(format string, a ...any) {
 		c.Rejections = append(c.Rejections, Rejection{Text: fmt.Sprintf(format, a...)})
 	}

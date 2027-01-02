@@ -100,6 +100,7 @@ One main host has the accounts and the web app. Other people's computers can joi
 - [x] **N-06 Converting on another computer.** Join a machine as a worker so conversion does not slow down the storage machine.
 - [x] **N-07 Computers page:** online or offline, version, what each one shares or does, rename, pause and remove.
 - [x] **N-09 Copies between linked servers.** A server fetches titles from another owner's server for its own people, within the libraries, weekly amount and speed that owner allows. Members ask and an admin allows it.
+- [x] **N-10 Copies through a chain of linked servers.** A title comes hop by hop from a server that is not linked to yours. The far owner and every owner between have to allow it.
 - [x] **N-10 Download limits:** GB in 7 days for each person, and for each linked server.
 - [x] **N-08 Safe by default:** each computer has its own revocable key, all traffic is encrypted, and a joined computer cannot see other people's files or accounts.
 
@@ -230,3 +231,4 @@ Tdarr's licence bans redistribution without written permission, so this is our o
 - [x] **Z-06 Security review** before the first public release.
 - [x] **Z-07 User guide** with an install page for each platform and "coming from Plex or Sonarr" guides.
 - [ ] **Z-08 Harden sign-in behind a proxy.** A reverse proxy on the same computer that sends no X-Forwarded-For makes internet visitors count as local. Also consider a per-account limit on wrong codes.
+- [ ] **Z-09 Rename playcraft.**

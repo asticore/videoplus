@@ -8,7 +8,7 @@ Android 8 or later.
 2. Open the file.
 3. Android asks once if your browser may install apps. Allow it.
 4. Enter your server's address, such as `192.168.1.20`.
-5. Sign in with your Video Plus name and password.
+5. Sign in with your Video Plus email address and password.
 
 The server must be running and reachable from the phone. Set up the server first.
 

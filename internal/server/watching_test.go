@@ -24,7 +24,7 @@ func TestListsRatingsExtrasAndHistory(t *testing.T) {
 	touch(t, dir, "Heat (1995)", "theme.mp3")
 	touch(t, dir, "Ronin (1998)", "Ronin (1998).mkv")
 	a.addLibrary(admin, "movies", dir)
-	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Guest", Password: "password2", Role: auth.RoleGuest}, 201, nil)
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Guest", Email: "guest@example.com", Password: "password2", Role: auth.RoleGuest}, 201, nil)
 	var guest auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Guest", Password: "password2"}, 200, &guest)
 

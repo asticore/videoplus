@@ -80,6 +80,7 @@ type Invite struct {
 }
 
 type Join struct {
+	Email    string `json:"email"`
 	Name     string `json:"name"`
 	Password string `json:"password"`
 }
@@ -232,8 +233,11 @@ func (s *service) handleJoin(w http.ResponseWriter, r *http.Request) error {
 	if s.Auth.Blocked(key) {
 		return httpx.TooMany("Too many attempts. Wait 15 minutes and try again.")
 	}
+	if in.Email == "" {
+		return httpx.BadRequest("Enter your email address. It is what you sign in with.")
+	}
 	// The use is taken first, so two people cannot share the last one.
-	user := auth.UserInput{Name: in.Name, Password: in.Password}
+	user := auth.UserInput{Name: in.Name, Email: in.Email, Password: in.Password}
 	var libs string
 	err := s.DB.QueryRowContext(ctx, `UPDATE sharing_invites SET uses_left = uses_left - 1 WHERE token = ? AND uses_left > 0 AND expires_at > ?
 		RETURNING role, all_libraries, libraries`, token, db.Now()).Scan(&user.Role, &user.AllLibraries, &libs)
@@ -243,9 +247,10 @@ func (s *service) handleJoin(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	var made auth.User
 	err = json.Unmarshal([]byte(libs), &user.Libraries)
 	if err == nil {
-		_, err = s.Auth.Create(ctx, user)
+		made, err = s.Auth.Create(ctx, user)
 	}
 	if err != nil {
 		s.Auth.Failed(key)
@@ -254,7 +259,10 @@ func (s *service) handleJoin(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	s.Auth.Audit(r, strings.TrimSpace(in.Name), "Joined by invite link", "")
+	s.Auth.Audit(r, made.Name, "Joined by invite link", "")
+	if err := s.Auth.Invite(r, made.ID, "Welcome to "+auth.ServerName()+".", true); err != nil {
+		return err
+	}
 	return httpx.NoContent(w)
 }
 

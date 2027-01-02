@@ -30,7 +30,7 @@ func TestSeedLarge(t *testing.T) {
 	}
 	web := httptest.NewServer(s.Handler())
 	var in auth.Login
-	(&app{t, web.URL, dir}).do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	(&app{t, web.URL, dir}).do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	web.Close()
 	s.Close()
 

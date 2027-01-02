@@ -179,6 +179,9 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 	if s.tune != nil {
 		t = s.tune(ctx)
 	}
+	if pl.small {
+		t.Data = "low"
+	}
 	enc = t.encoderFor(enc)
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}
 	// Stay a little ahead of the viewer instead of converting the whole file.
@@ -195,7 +198,14 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 		// Falls back to the processor for formats the hardware cannot read.
 		a = append(append(a, enc.Input...), "-hwaccel", "auto")
 	}
-	a = append(a, "-i", input, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	a = append(a, "-i", input)
+	if pl.beside != "" {
+		if at > 0 {
+			a = append(a, "-ss", fmt.Sprintf("%.3f", at.Seconds()))
+		}
+		a = append(a, "-i", pl.beside)
+	}
+	a = append(a, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	if v := pl.video; v != nil {
 		a = append(a, "-map", "0:"+strconv.Itoa(v.Index))
 		if pl.copyVideo {
@@ -223,11 +233,18 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 		}
 	}
 	if pl.audio != nil {
-		a = append(a, "-map", "0:"+strconv.Itoa(pl.audio.Index))
+		if pl.beside != "" {
+			a = append(a, "-map", "1:a:0")
+		} else {
+			a = append(a, "-map", "0:"+strconv.Itoa(pl.audio.Index))
+		}
 		if pl.copyAudio {
 			a = append(a, "-c:a", "copy")
 		} else {
 			a = append(a, "-c:a", "aac", "-ac", "2", "-b:a", "192k")
+			if pl.delayMs != 0 {
+				a = append(a, "-af", audioFilter(pl.delayMs))
+			}
 		}
 	}
 	return append(a, "-max_muxing_queue_size", "2048", "-f", "hls", "-hls_time", strconv.Itoa(segmentSeconds), "-hls_playlist_type", "event",
