@@ -286,8 +286,9 @@ type Candidate struct {
 	Rejections []Rejection     `json:"rejections"`
 
 	step     int
-	priority int  // of the source
-	waiting  bool // refused only by the delay
+	priority int   // of the source
+	waiting  bool  // refused only by the delay
+	judged   int64 // when the queue it was judged against was read
 }
 
 // Rejection is a reason not to download something.
