@@ -265,10 +265,10 @@ func (s *service) notice(ctx context.Context, n events.Notice, to events.Audienc
 		return err
 	}
 	for _, b := range subs {
-		if to != events.Everyone && !b.user.Admin() {
+		if to == events.Admins && !b.user.Admin() || to == events.Private && b.user.ID != n.User {
 			continue
 		}
-		if err := s.queue(ctx, b.session, message(n)); err != nil {
+		if err := s.queue(ctx, b.session, message{n.Title, n.Body, n.URL}); err != nil {
 			return err
 		}
 	}

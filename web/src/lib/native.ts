@@ -4,6 +4,9 @@ const bridge = (window as { VideoPlusAndroid?: Bridge }).VideoPlusAndroid
 
 export const inApp = !!bridge
 const send = (type: 'play' | 'download', id: number) => bridge?.postMessage(JSON.stringify({ type, id }))
+/** For the app's own player, which the page cannot reach. */
+export const controlApp = (action: 'pause' | 'resume' | 'stop') => bridge?.postMessage(JSON.stringify({ type: action }))
+export const playInApp = (itemId: number) => send('play', itemId)
 export const download = (itemId: number) => send('download', itemId)
 
 // The app has its own player, which plays more kinds of files than a web page can.

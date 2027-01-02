@@ -9,6 +9,8 @@ type Audience int
 const (
 	Admins Audience = iota
 	Everyone
+	// Private is for the server itself: never sent to browsers or webhooks.
+	Private
 )
 
 // Event is one thing that happened, such as "library.scanned".
@@ -24,6 +26,7 @@ type Notice struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
 	URL   string `json:"url"` // a page of the web app, such as /youtube
+	User  int64  `json:"-"`   // with Private, the one account to notify
 }
 
 // Hub is safe for concurrent use.

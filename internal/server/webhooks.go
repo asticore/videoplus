@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/asticore/videoplus/internal/db"
+	"github.com/asticore/videoplus/internal/events"
 	"github.com/asticore/videoplus/internal/httpx"
 	"github.com/asticore/videoplus/internal/jobs"
 )
@@ -119,7 +120,7 @@ func (s *Server) watchWebhooks(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case e := <-ch:
-			if e.Type == "job.updated" {
+			if e.Type == "job.updated" || e.Audience == events.Private {
 				continue
 			}
 			if err := s.queueWebhooks(ctx, e.Type, e.Data); err != nil && ctx.Err() == nil {
