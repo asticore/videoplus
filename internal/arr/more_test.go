@@ -377,9 +377,17 @@ func TestSubtitles(t *testing.T) {
 		}
 		return true
 	}
+	put(t, video(t, 720), w.movies, "heat", "Heat.1995.mkv")
 	w.scanned(w.lib("movies"))
 	var m arr.Title
 	w.do("POST", "/api/arr/titles", arr.NewTitle{Kind: "movies", IDs: map[string]string{"tmdb": "603"}}, 201, &m)
+	var page library.Page
+	w.do("GET", "/api/items?search=Heat", nil, 200, &page)
+	var heat library.ItemDetail
+	w.do("GET", fmt.Sprintf("/api/items/%d", page.Items[0].ID), nil, 200, &heat)
+	loose := heat.Files[0].ID
+	path := fmt.Sprintf("/api/arr/library/%d/subtitles", loose)
+	w.do("GET", path+"?language=en", nil, 400, nil) // no account yet
 	w.do("PUT", "/api/arr/subtitles/settings", arr.SubtitleSettings{Enabled: true, Languages: []string{"en"}}, 400, nil)
 	w.do("PUT", "/api/arr/subtitles/settings", arr.SubtitleSettings{Enabled: true, Languages: []string{"en", "de", "pt"}, APIKey: "k", Username: "u", Password: "p", MinScore: 60, Sync: true, UpgradeDays: 14}, 204, nil)
 	en := filepath.Join(w.movies, "matrix", name+".en.srt")
@@ -395,6 +403,14 @@ func TestSubtitles(t *testing.T) {
 	if !strings.Contains(asked[0], "imdb_id=133093&languages=en%2Cpt-pt") {
 		t.Error(asked)
 	}
+	// The player can also get subtitles for a file that is not on the list.
+	var found []arr.FoundSubtitle
+	w.do("GET", path+"?language=en", nil, 200, &found)
+	w.do("POST", path, arr.SubtitlePick{Ref: found[0].Ref, Language: "en", Score: 100}, 204, nil)
+	if !exists(w.movies, "heat", "Heat.1995.en.srt") {
+		t.Error(w.files(w.movies))
+	}
+	w.do("POST", path, arr.SubtitlePick{Ref: found[0].Ref, Language: "en", Score: 100}, 409, nil)
 	// Moving the times and deleting only work on what was downloaded.
 	var h arr.HadSubtitle
 	w.do("POST", fmt.Sprintf("/api/arr/subtitles/%d/shift", l[0].Have[0].ID), arr.ShiftInput{Ms: 500}, 200, &h)
