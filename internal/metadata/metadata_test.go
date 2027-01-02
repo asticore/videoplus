@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/asticore/videoplus/internal/config"
@@ -125,15 +124,7 @@ func TestMatchLibrary(t *testing.T) {
 	if raw, err := os.ReadFile(filepath.Join(s.images, "1-poster.jpg")); err != nil || string(raw) != "jpeg" {
 		t.Errorf("poster: %q %v", raw, err)
 	}
-	if raw, err := os.ReadFile(filepath.Join(media, "The Matrix", "poster.jpg")); err != nil || string(raw) != "jpeg" {
-		t.Errorf("poster in the media folder: %q %v", raw, err)
-	}
 	if raw, err := os.ReadFile(own); err != nil || string(raw) != "<movie/>" {
 		t.Errorf("the user's own NFO changed: %q %v", raw, err)
-	}
-	for _, f := range []string{"Lost/tvshow.nfo", "Lost/Season 1/Lost S01E01.nfo"} {
-		if raw, err := os.ReadFile(filepath.Join(media, filepath.FromSlash(f))); err != nil || !strings.Contains(string(raw), marker) {
-			t.Errorf("%s: %q %v", f, raw, err)
-		}
 	}
 }

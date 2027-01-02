@@ -236,6 +236,7 @@ func (s *Server) Run(ctx context.Context) error {
 	wg.Go(func() { s.schedule(ctx) })
 	wg.Go(func() { s.autoUpdate(ctx) })
 	wg.Go(func() { s.library.Watch(ctx) })
+	wg.Go(func() { s.library.RunSidecars(ctx) })
 	wg.Go(func() { s.watchWebhooks(ctx) })
 	s.modules.Start(ctx)
 
