@@ -216,6 +216,18 @@ func (s *service) work(ctx context.Context) {
 	if _, err := s.db.ExecContext(ctx, `UPDATE youtube_videos SET status = 'queued' WHERE status = 'downloading'`); err != nil {
 		return
 	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE youtube_links SET status = 'queued' WHERE status = 'downloading'`); err != nil {
+		return
+	}
+	for ctx.Err() == nil {
+		done, err := s.nextLink(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.log.Error("link download", "error", err)
+		}
+		if done || err != nil {
+			break
+		}
+	}
 	for ctx.Err() == nil {
 		done, err := s.next(ctx, c)
 		if err != nil && ctx.Err() == nil {
@@ -301,24 +313,32 @@ func (s *service) next(ctx context.Context, c saved) (done bool, err error) {
 	return false, err
 }
 
-// downloadArgs never contains anything a person typed: the video id and the
-// subtitle languages are both checked against a pattern.
-func downloadArgs(r Rules, deno, ffmpeg, cache, dest, video string) []string {
+// baseArgs are the options every download has.
+func baseArgs(deno, ffmpeg, cache string) []string {
 	args := []string{
-		"--ignore-config", "--no-playlist", "--no-colors", "--newline", "--progress", "--no-simulate",
+		"--ignore-config", "--no-colors", "--newline", "--progress", "--no-simulate",
 		"--progress-template", "download:VP %(progress._percent_str)s",
 		"--print", "after_move:VPFILE %(filepath)s",
 		"--no-js-runtimes", "--js-runtimes", "deno:" + deno,
 		"--cache-dir", cache,
 		"--windows-filenames", "--trim-filenames", "180",
-		"-P", "home:" + dest, "-P", "temp:" + filepath.Join(filepath.Dir(dest), partialDir),
-		"-o", "%(title).150B [%(id)s].%(ext)s",
 		"--write-thumbnail", "--convert-thumbnails", "jpg",
 		"--embed-metadata",
 	}
 	if ffmpeg != "" {
 		args = append(args, "--ffmpeg-location", ffmpeg)
 	}
+	return args
+}
+
+// downloadArgs never contains anything a person typed: the video id and the
+// subtitle languages are both checked against a pattern.
+func downloadArgs(r Rules, deno, ffmpeg, cache, dest, video string) []string {
+	args := append(baseArgs(deno, ffmpeg, cache),
+		"--no-playlist",
+		"-P", "home:"+dest, "-P", "temp:"+filepath.Join(filepath.Dir(dest), partialDir),
+		"-o", "%(title).150B [%(id)s].%(ext)s",
+	)
 	if r.AudioOnly {
 		args = append(args, "-f", "ba/b", "-x", "--audio-format", "m4a")
 	} else {
@@ -365,23 +385,40 @@ func (s *service) download(ctx context.Context, root string, j job) (rel string,
 	if err != nil {
 		return "", errors.New("FFmpeg is needed to download videos")
 	}
-	cmd := exec.CommandContext(ctx, s.tools.ytdlp(), downloadArgs(j.rules, s.tools.deno(), ffmpeg, filepath.Join(s.tools.dir, "cache"), dest, j.video)...)
+	files, err := s.runYtDlp(ctx, downloadArgs(j.rules, s.tools.deno(), ffmpeg, filepath.Join(s.tools.dir, "cache"), dest, j.video), root, func() {
+		s.hub.Publish(events.Event{Type: "youtube.download", Audience: events.Admins, Data: j.id})
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(files) == 0 {
+		return "", errors.New("yt-dlp finished without saying where the file is")
+	}
+	return files[len(files)-1], nil
+}
+
+// runYtDlp runs a download and returns the files it saved below root, which can
+// be some even when it then fails.
+func (s *service) runYtDlp(ctx context.Context, args []string, root string, notify func()) (files []string, err error) {
+	cmd := exec.CommandContext(ctx, s.tools.ytdlp(), args...)
 	cmd.Env = append(os.Environ(), "DENO_DIR="+filepath.Join(s.tools.dir, "cache", "deno"), "PYTHONIOENCODING=utf-8")
 	cmd.WaitDelay = 10 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("could not start yt-dlp: %w", err)
+		return nil, fmt.Errorf("could not start yt-dlp: %w", err)
 	}
-	file, last := "", time.Now()
+	last := time.Now()
 	lines := bufio.NewScanner(out)
 	for lines.Scan() {
 		if p, ok := strings.CutPrefix(lines.Text(), "VPFILE "); ok {
-			file = p
+			if r, err := filepath.Rel(root, p); err == nil && filepath.IsLocal(r) {
+				files = append(files, filepath.ToSlash(r))
+			}
 		} else if p, ok := strings.CutPrefix(lines.Text(), "VP "); ok {
 			n, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(p), "%"), 64)
 			if err != nil {
@@ -392,18 +429,14 @@ func (s *service) download(ctx context.Context, root string, j job) (rel string,
 			s.mu.Unlock()
 			if time.Since(last) > time.Second {
 				last = time.Now()
-				s.hub.Publish(events.Event{Type: "youtube.download", Audience: events.Admins, Data: j.id})
+				notify()
 			}
 		}
 	}
 	if err := cmd.Wait(); err != nil {
-		return "", errors.New(reason(stderr.String(), err))
+		return files, errors.New(reason(stderr.String(), err))
 	}
-	r, err := filepath.Rel(root, file)
-	if file == "" || err != nil || !filepath.IsLocal(r) {
-		return "", errors.New("yt-dlp finished without saying where the file is")
-	}
-	return filepath.ToSlash(r), nil
+	return files, nil
 }
 
 // reason picks yt-dlp's own explanation out of what it printed.

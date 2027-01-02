@@ -90,7 +90,7 @@ func (s *Server) busyWith(ctx context.Context, now time.Time) (string, error) {
 			OR status = 'scheduled' AND start - pad_before * 60000 <= ? AND stop + pad_after * 60000 > ?`, []any{ms + 30*60_000, ms}},
 		{"convert", "a file is being converted or checked", `SELECT 1 FROM convert_tasks WHERE status IN ('running', 'undoing')`, nil},
 		{"watching", "an offline copy is being made", `SELECT 1 FROM watching_copies WHERE status = 'working'`, nil},
-		{"youtube", "a video is downloading", `SELECT 1 FROM youtube_videos WHERE status = 'downloading'`, nil},
+		{"youtube", "a video is downloading", `SELECT 1 FROM youtube_videos WHERE status = 'downloading' UNION ALL SELECT 1 FROM youtube_links WHERE status = 'downloading'`, nil},
 		// A stalled download must not hold updates back for ever.
 		{"arr", "a download is running or being imported", `SELECT 1 FROM arr_grabs WHERE state = 'importing' OR state = 'downloading' AND changed_at > ?`, []any{ms - 10*60_000}},
 	} {
