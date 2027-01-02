@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000" android:keepScreenOn="true">
+
+    <androidx.media3.ui.PlayerView android:id="@+id/video" android:layout_width="match_parent" android:layout_height="match_parent" app:show_buffering="always" app:show_next_button="false" app:show_previous_button="false" />
+
+    <LinearLayout android:id="@+id/top" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/shade_top" android:gravity="center_vertical" android:orientation="horizontal" android:paddingBottom="28dp">
+        <Button android:id="@+id/back" style="@style/Control" android:text="@string/back" />
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:paddingHorizontal="8dp" android:textColor="#ffffff" android:textSize="17sp" android:textStyle="bold" />
+        <Button android:id="@+id/previous" style="@style/Control" android:contentDescription="@string/tv_previous" android:text="CH −" />
+        <Button android:id="@+id/next" style="@style/Control" android:contentDescription="@string/tv_next" android:text="CH +" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/problem" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:layout_margin="24dp" android:accessibilityLiveRegion="polite" android:background="#e6141215" android:gravity="center" android:orientation="vertical" android:padding="20dp" android:visibility="gone">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:text="@string/tv_cannot_play" android:textColor="#ffffff" android:textSize="16sp" />
+        <Button android:id="@+id/retry" style="@style/Control" android:text="@string/try_again" />
+    </LinearLayout>
+</FrameLayout>

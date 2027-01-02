@@ -42,4 +42,30 @@ class LogicTest {
         assertEquals("0:05", clock(5_400))
         assertEquals("1:02:03", clock(3_723_000))
     }
+
+    @Test fun channelListsAreRead() {
+        val list = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="one" group-title="News, local",One
+            #EXTVLCOPT:http-user-agent=Player/1
+            http://tv.example.com/one.m3u8|x=y
+            #EXTINF:-1,A film
+            http://tv.example.com/movie/u/p/1.mkv
+            #EXTINF:-1,Radio over UDP
+            udp://@239.0.0.1:1234
+            https://tv.example.com/live/two.ts?token=1
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                TvChannel("One", "http://tv.example.com/one.m3u8", "News, local", "Player/1"),
+                TvChannel("two", "https://tv.example.com/live/two.ts?token=1"),
+            ),
+            TvList.m3u(list.reader().buffered()),
+        )
+    }
+
+    @Test fun xtreamAddresses() {
+        assertEquals("http://tv.example.com:8080", TvList.xtreamBase(" http://tv.example.com:8080/get.php?username=a&password=b "))
+        assertEquals("http://h/live/a%20b/p%2Fq/7.ts", TvList.xtreamStream("http://h", "a b", "p/q", 7, "ts"))
+    }
 }

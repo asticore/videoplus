@@ -83,4 +83,23 @@
     <string name="freed">Removed from this phone. They are still on your server.</string>
     <string name="nothing_removed">Nothing was removed.</string>
     <string name="nothing_to_free">There is nothing on this phone that can be removed safely.</string>
+    <string name="tv_title">Live TV on this device</string>
+    <string name="tv_help">Sign in to your own TV provider. The login is stored encrypted on this device only, and channels play straight from the provider. For a channel list, enter its address. For an Xtream login, also enter the user name and password. A provider address that starts with http sends them without encryption.</string>
+    <string name="tv_address">List or server address</string>
+    <string name="tv_user">User name (Xtream only)</string>
+    <string name="tv_password">Password (Xtream only)</string>
+    <string name="tv_save">Sign in</string>
+    <string name="tv_no_address">Enter an address first.</string>
+    <string name="tv_unreachable">The provider did not answer. Check the address and your connection.</string>
+    <string name="tv_refused">The provider refused that login.</string>
+    <string name="tv_not_xtream">That server did not answer like an Xtream server. For a channel list address, leave the user name empty.</string>
+    <string name="tv_none">No live channels were found at that address.</string>
+    <string name="tv_loading">Loading channels…</string>
+    <string name="tv_search">Search channels</string>
+    <string name="tv_remove">Sign out</string>
+    <string name="tv_remove_title">Sign out of this provider?</string>
+    <string name="tv_remove_help">The stored login is erased from this device.</string>
+    <string name="tv_previous">Previous channel</string>
+    <string name="tv_next">Next channel</string>
+    <string name="tv_cannot_play">This channel could not be played.</string>
 </resources>
