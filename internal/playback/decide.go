@@ -20,7 +20,8 @@ type plan struct {
 	copyAudio bool
 	video     *media.Video
 	audio     *media.Audio
-	height    int // 0 keeps the original height
+	beside    string // the ffmpeg input of a track saved beside the video
+	height    int    // 0 keeps the original height
 	reason    string
 }
 
@@ -55,6 +56,9 @@ func decide(p media.Probe, c Client, audioIndex *int, maxHeight int) plan {
 	// These are the codecs that also work inside an HLS stream.
 	pl.copyVideo = videoOK && p.Video != nil && (p.Video.Codec == "h264" || p.Video.Codec == "hevc")
 	pl.copyAudio = pl.audio != nil && pl.audio.Codec == "aac" && audioOK
+	if pl.audio != nil && pl.audio.File != "" {
+		pl.direct, pl.copyAudio, pl.reason = false, false, "Another audio track was chosen."
+	}
 	return pl
 }
 

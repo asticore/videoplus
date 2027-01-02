@@ -195,7 +195,14 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 		// Falls back to the processor for formats the hardware cannot read.
 		a = append(append(a, enc.Input...), "-hwaccel", "auto")
 	}
-	a = append(a, "-i", input, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	a = append(a, "-i", input)
+	if pl.beside != "" {
+		if at > 0 {
+			a = append(a, "-ss", fmt.Sprintf("%.3f", at.Seconds()))
+		}
+		a = append(a, "-i", pl.beside)
+	}
+	a = append(a, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	if v := pl.video; v != nil {
 		a = append(a, "-map", "0:"+strconv.Itoa(v.Index))
 		if pl.copyVideo {
@@ -223,7 +230,11 @@ func (s *Service) args(ctx context.Context, input string, pl plan, at time.Durat
 		}
 	}
 	if pl.audio != nil {
-		a = append(a, "-map", "0:"+strconv.Itoa(pl.audio.Index))
+		if pl.beside != "" {
+			a = append(a, "-map", "1:a:0")
+		} else {
+			a = append(a, "-map", "0:"+strconv.Itoa(pl.audio.Index))
+		}
 		if pl.copyAudio {
 			a = append(a, "-c:a", "copy")
 		} else {
