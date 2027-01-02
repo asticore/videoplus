@@ -4,7 +4,7 @@
   import { bytes, when } from '../../lib/format'
 
   let { id, name }: { id: string; name: string } = $props()
-  type Share = { libraries: number[]; weekGb: number; mbps: number; week: number; recent: { name: string; bytes: number; at: number }[] }
+  type Share = { libraries: number[]; weekGb: number; mbps: number; relay: boolean; onward: boolean; week: number; recent: { name: string; bytes: number; at: number }[] }
   let share = $state<Share | null>(null)
   let done = $state('')
   let error = $state('')
@@ -18,9 +18,9 @@
     e.preventDefault()
     error = done = ''
     try {
-      const { libraries, weekGb, mbps } = share!
-      await api('PUT', `/api/network/links/${id}/share`, { libraries, weekGb, mbps })
-      done = libraries.length ? 'Saved.' : `Saved. ${name} can copy nothing.`
+      const { libraries, weekGb, mbps, relay, onward } = share!
+      await api('PUT', `/api/network/links/${id}/share`, { libraries, weekGb, mbps, relay, onward })
+      done = libraries.length || relay ? 'Saved.' : `Saved. ${name} can copy nothing.`
     } catch (e) { error = message(e) }
   }
 </script>
@@ -31,6 +31,10 @@
   <form class="stack" onsubmit={save}>
     <p class="muted">{name} can copy the files of the libraries you choose, for its own people. Nothing is chosen until you do it. A copy stays there when you stop sharing.</p>
     <div>{#each offered as l (l.id)}<label class="check"><input type="checkbox" value={l.id} bind:group={share.libraries} />{l.name}</label>{/each}</div>
+    <div>
+      <label class="check"><input type="checkbox" bind:checked={share.onward} />{name} may also pass the chosen libraries on to servers linked to it</label>
+      <label class="check"><input type="checkbox" bind:checked={share.relay} />Pass on to {name} what my other linked servers allow. It goes through this server, and the limits below count it</label>
+    </div>
     <label>Most in 7 days, in GB (0 for no limit)<input type="number" min="0" max="1000000" bind:value={share.weekGb} required /></label>
     <label>Top speed, in Mbit/s (0 for no limit)<input type="number" min="0" max="100000" bind:value={share.mbps} required /></label>
     <div><button class="primary">Save</button></div>

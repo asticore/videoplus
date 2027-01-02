@@ -9,7 +9,11 @@
 
   const admin = $derived(app.user?.role === 'admin')
   let view = $state<View | null>(null)
-  let server = $state('')
+  type Source = { serverId: string; route: string[]; name: string; through?: string }
+  let beyond = $state<Source[]>([]) // servers behind the linked ones
+  let picked = $state(0)
+  const sources = $derived<Source[]>([...(view?.servers ?? []).map((s) => ({ serverId: s.id, route: [], name: s.name })), ...beyond])
+  const source = $derived(sources[picked])
   let search = $state('')
   let titles = $state<Title[]>([])
   let total = $state(0)
@@ -18,10 +22,16 @@
   let error = $state('')
   let busy = $state(false)
   let latest = 0
+  let started = false
 
   async function load() {
     view = await get<View>('/api/network/copies')
-    if (!server && view.servers.length) { server = view.servers[0].id; await browse() }
+    if (!started && view.servers.length) {
+      started = true
+      // Asking further servers can be slow, so nothing waits for it.
+      get<Source[]>('/api/network/reach').then((v) => (beyond = v), () => {})
+      await browse()
+    }
   }
   async function run(fn: () => Promise<unknown>, after = '') {
     error = note = ''
@@ -33,8 +43,9 @@
   async function browse(more = false) {
     const mine = ++latest
     if (!more) { titles = []; total = 0 }
-    const q = new URLSearchParams({ search, parent: String(open.at(-1)?.id ?? 0), offset: String(titles.length) })
-    const page = await get<{ titles: Title[]; total: number }>(`/api/network/links/${server}/titles?${q}`)
+    const { serverId, route } = source
+    const q = new URLSearchParams({ search, route: route.join(','), parent: String(open.at(-1)?.id ?? 0), offset: String(titles.length) })
+    const page = await get<{ titles: Title[]; total: number }>(`/api/network/links/${serverId}/titles?${q}`)
     if (mine !== latest) return // another search was faster
     titles = more ? [...titles, ...page.titles] : page.titles
     total = page.total
@@ -42,7 +53,7 @@
   const look = (path: Title[]) => { open = path; void run(() => browse()) }
 
   const copy = (t: Title) => run(async () => {
-    await api('POST', '/api/network/copies', { serverId: server, itemId: t.id })
+    await api('POST', '/api/network/copies', { serverId: source.serverId, route: source.route, itemId: t.id })
     await load()
   }, admin || view?.auto ? `${t.full} is on its way.` : `An admin of this server has to allow ${t.full}.`)
   const act = (method: 'POST' | 'DELETE', path: string) => run(async () => { await api(method, `/api/network/copies/${path}`); await load() })
@@ -100,10 +111,10 @@
       <h2>Find a title</h2>
       <p class="muted">{admin || view.auto ? 'A copy is saved on this server, so everyone who can see the library can watch it.' : 'You ask for a copy, and an admin of this server allows it.'}</p>
       <form class="row" onsubmit={(e) => { e.preventDefault(); look([]) }}>
-        {#if view.servers.length > 1}
-          <select aria-label="Server" bind:value={server} onchange={() => look([])}>{#each view.servers as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
+        {#if sources.length > 1}
+          <select aria-label="Server" bind:value={picked} onchange={() => look([])}>{#each sources as s, i (i)}<option value={i}>{s.name}{s.through ? `, through ${s.through}` : ''}</option>{/each}</select>
         {/if}
-        <input class="grow" type="search" aria-label="Search" placeholder="Search {view.servers.find((s) => s.id === server)?.name ?? ''}" bind:value={search} />
+        <input class="grow" type="search" aria-label="Search" placeholder="Search {source?.name ?? ''}" bind:value={search} />
         <button disabled={busy}>Search</button>
       </form>
       {#if open.length}

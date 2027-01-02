@@ -284,6 +284,9 @@ func (s *Service) searchAndGrab(ctx context.Context, t Title, ids []int64, asked
 
 // take downloads the best releases, and puts those that have to wait aside.
 func (s *Service) take(ctx context.Context, t Title, list []*Candidate) (int, error) {
+	// A search and the feed check can run together and choose the same release.
+	s.taking.Lock()
+	defer s.taking.Unlock()
 	n := 0
 	done := map[int64]bool{}
 	var last error
@@ -294,7 +297,16 @@ func (s *Service) take(ctx context.Context, t Title, list []*Candidate) (int, er
 		})
 		failed := false
 		for _, c := range choose(left) {
-			var err error
+			taken, err := s.takenSince(ctx, c)
+			if err != nil {
+				return n, err
+			}
+			if taken {
+				for _, u := range c.Units {
+					done[u] = true
+				}
+				continue
+			}
 			if c.waiting {
 				err = s.hold(ctx, c)
 			} else if _, err = s.grab(ctx, t, c, false); err == nil {
@@ -319,6 +331,15 @@ func (s *Service) take(ctx context.Context, t Title, list []*Candidate) (int, er
 		return 0, last
 	}
 	return n, nil
+}
+
+// takenSince reports whether something for the same units was sent to a
+// download program after c was judged.
+func (s *Service) takenSince(ctx context.Context, c *Candidate) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM arr_grabs WHERE title_id = ?1 AND state <> 'failed' AND added_at >= ?2
+		AND EXISTS (SELECT 1 FROM json_each(units) a JOIN json_each(?3) b ON a.value = b.value)`, c.TitleID, c.judged, toJSON(c.Units)).Scan(&n)
+	return n > 0, err
 }
 
 // hold remembers a release until its delay is over.

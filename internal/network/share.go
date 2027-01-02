@@ -28,6 +28,8 @@ type ShareInput struct {
 	Libraries []int64 `json:"libraries"`
 	WeekGB    int     `json:"weekGb"` // in any 7 days, 0 is no limit
 	Mbps      int     `json:"mbps"`   // 0 is no limit
+	Relay     bool    `json:"relay"`  // also pass it what other linked servers allow
+	Onward    bool    `json:"onward"` // it may pass these libraries to servers further away
 }
 
 // Share adds what was copied.
@@ -87,8 +89,8 @@ var personal = []string{"photos", "adult"}
 func (s *service) share(ctx context.Context, id string) (ShareInput, error) {
 	in := ShareInput{Libraries: []int64{}}
 	var raw string
-	err := s.DB.QueryRowContext(ctx, `SELECT h.libraries, h.week_gb, h.mbps FROM network_shares h JOIN network_servers n ON n.id = h.server_id
-		WHERE h.server_id = ? AND n.linked = 1`, id).Scan(&raw, &in.WeekGB, &in.Mbps)
+	err := s.DB.QueryRowContext(ctx, `SELECT h.libraries, h.week_gb, h.mbps, h.relay, h.onward FROM network_shares h JOIN network_servers n ON n.id = h.server_id
+		WHERE h.server_id = ? AND n.linked = 1`, id).Scan(&raw, &in.WeekGB, &in.Mbps, &in.Relay, &in.Onward)
 	if noRows(err) {
 		return in, nil
 	}
@@ -166,32 +168,49 @@ func (s *service) handleSaveShare(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO network_shares (server_id, libraries, week_gb, mbps) VALUES (?, ?, ?, ?)
-		ON CONFLICT DO UPDATE SET libraries = excluded.libraries, week_gb = excluded.week_gb, mbps = excluded.mbps`, to.ID, string(raw), in.WeekGB, in.Mbps); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO network_shares (server_id, libraries, week_gb, mbps, relay, onward) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET libraries = excluded.libraries, week_gb = excluded.week_gb, mbps = excluded.mbps,
+		relay = excluded.relay, onward = excluded.onward`, to.ID, string(raw), in.WeekGB, in.Mbps, in.Relay, in.Onward); err != nil {
 		return err
 	}
 	now, err := s.share(ctx, to.ID)
 	if err != nil {
 		return err
 	}
-	s.Auth.Audit(r, auth.From(ctx).Name, "Changed what a linked server may copy", fmt.Sprintf("%s: %d libraries", to.Name, len(now.Libraries)))
+	s.Auth.Audit(r, auth.From(ctx).Name, "Changed what a linked server may copy", fmt.Sprintf("%s: %d libraries, passes on others: %t, may pass these on: %t", to.Name, len(now.Libraries), now.Relay, now.Onward))
 	return httpx.NoContent(w)
 }
 
-// giving checks a request to copy from here.
-func (s *service) giving(w http.ResponseWriter, r *http.Request, path string) (Server, ask, ShareInput, error) {
+// giving checks a request from a linked server. One that came through other
+// servers arrives on a peer/passed path and says which.
+func (s *service) giving(w http.ResponseWriter, r *http.Request, what string) (Server, ask, ShareInput, error) {
+	path, through := "peer/"+what, strings.Contains(r.URL.Path, "/"+passed)
+	if through {
+		path = passed + what
+	}
 	from, _, a, err := s.receive(w, r, path)
+	if err == nil && through != (len(a.Via) > 0) {
+		err = httpx.Forbidden("That request could not be checked.")
+	}
+	if err == nil {
+		err = s.linked(r, from.ID)
+	}
 	if err != nil {
 		return from, a, ShareInput{}, err
 	}
-	if err := s.linked(r, from.ID); err != nil {
-		return from, a, ShareInput{}, err
-	}
 	in, err := s.share(r.Context(), from.ID)
-	if err == nil && len(in.Libraries) == 0 {
-		err = httpx.Forbidden("The owner has not allowed copies to your server.")
-	}
 	return from, a, in, err
+}
+
+// own checks that this server's libraries may go to whoever asks.
+func own(a ask, in ShareInput) error {
+	if len(in.Libraries) == 0 {
+		return httpx.Forbidden("The owner has not allowed copies to your server.")
+	}
+	if len(a.Via) > 0 && !in.Onward {
+		return httpx.Forbidden("The owner does not allow these to be passed on.")
+	}
+	return nil
 }
 
 func (s *service) titles(ctx context.Context, libraries []int64, where, tail string, args ...any) ([]Title, error) {
@@ -232,8 +251,14 @@ const below = `f.missing_at IS NULL AND f.id IN (WITH RECURSIVE t(id) AS (SELECT
 	SELECT x.file_id FROM item_files x JOIN t ON t.id = x.item_id)`
 
 func (s *service) handlePeerTitles(w http.ResponseWriter, r *http.Request) error {
-	_, a, in, err := s.giving(w, r, "peer/titles")
+	from, a, in, err := s.giving(w, r, "titles")
 	if err != nil {
+		return err
+	}
+	if len(a.Route) > 0 {
+		return s.passOn(w, r, "titles", from, a, in)
+	}
+	if err := own(a, in); err != nil {
 		return err
 	}
 	ctx := r.Context()
@@ -262,8 +287,14 @@ func (s *service) handlePeerTitles(w http.ResponseWriter, r *http.Request) error
 }
 
 func (s *service) handlePeerFiles(w http.ResponseWriter, r *http.Request) error {
-	_, a, in, err := s.giving(w, r, "peer/files")
+	from, a, in, err := s.giving(w, r, "files")
 	if err != nil {
+		return err
+	}
+	if len(a.Route) > 0 {
+		return s.passOn(w, r, "files", from, a, in)
+	}
+	if err := own(a, in); err != nil {
 		return err
 	}
 	ctx := r.Context()
@@ -337,8 +368,14 @@ func (s *service) names(ctx context.Context, l nodes.Location) ([]string, error)
 
 // handlePeerFile sends one file within the owner's limits.
 func (s *service) handlePeerFile(w http.ResponseWriter, r *http.Request) error {
-	from, a, in, err := s.giving(w, r, "peer/file")
+	from, a, in, err := s.giving(w, r, "file")
 	if err != nil {
+		return err
+	}
+	if len(a.Route) > 0 {
+		return s.passFile(w, r, from, a, in)
+	}
+	if err := own(a, in); err != nil {
 		return err
 	}
 	ctx := r.Context()
@@ -368,19 +405,11 @@ func (s *service) handlePeerFile(w http.ResponseWriter, r *http.Request) error {
 		l.Rel = path.Join(path.Dir(l.Rel), a.File.Sub)
 	}
 
-	// One file at a time, so the limits hold.
-	s.mu.Lock()
-	busy := s.sending[from.ID]
-	s.sending[from.ID] = true
-	s.mu.Unlock()
-	if busy {
-		return httpx.Unavailable("Your server is already copying a file from here.")
+	done, err := s.one(from.ID)
+	if err != nil {
+		return err
 	}
-	defer func() {
-		s.mu.Lock()
-		delete(s.sending, from.ID)
-		s.mu.Unlock()
-	}()
+	defer done()
 
 	body, info, err := s.Nodes.Open(ctx, l)
 	if errors.Is(err, os.ErrNotExist) {
@@ -393,41 +422,26 @@ func (s *service) handlePeerFile(w http.ResponseWriter, r *http.Request) error {
 	if a.File.Sub == "" && (info.Size != a.File.Size || info.Modified != a.File.Modified) || a.File.Sub != "" && info.Size > maxSub || a.Offset > info.Size {
 		return httpx.Conflict("That file has changed. Start the copy again.")
 	}
-	left := info.Size - a.Offset
-	if limit := int64(in.WeekGB) * auth.GB; limit > 0 {
-		used, err := s.sent(ctx, from.ID)
-		if err != nil {
-			return err
-		}
-		if info.Size > limit {
-			return httpx.Forbidden("That file is larger than the %d GB your server may copy in 7 days.", in.WeekGB)
-		}
-		if used+left > limit {
-			return httpx.TooMany("Your server has reached the %d GB it may copy in 7 days.", in.WeekGB)
-		}
-	}
 	if _, err := body.Seek(a.Offset, io.SeekStart); err != nil {
 		return err
 	}
-	var row int64
+	return s.give(ctx, w, body, path.Base(l.Rel), info.Size, info.Size-a.Offset, in, from.ID,
+		func(now ShareInput) bool { return own(a, now) == nil })
+}
+
+// startSent starts the count of a file that is being sent.
+func (s *service) startSent(ctx context.Context, to, name string) (row int64, err error) {
 	now := db.Now()
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM network_sent WHERE at < ?`, now-30*24*60*60*1000); err != nil {
-		return err
+		return 0, err
 	}
-	if err := s.DB.QueryRowContext(ctx, `INSERT INTO network_sent (server_id, name, bytes, at) VALUES (?, ?, 0, ?) RETURNING id`, from.ID, path.Base(l.Rel), now).Scan(&row); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Length", strconv.FormatInt(left, 10))
-	if err := s.pour(ctx, w, body, left, in.Mbps, row, from.ID); err != nil && ctx.Err() == nil {
-		s.Log.Debug("a copy to a linked server stopped", "error", err)
-	}
-	return nil // it has started, so the other side notices a short file itself
+	err = s.DB.QueryRowContext(ctx, `INSERT INTO network_sent (server_id, name, bytes, at) VALUES (?, ?, 0, ?) RETURNING id`, to, name, now).Scan(&row)
+	return row, err
 }
 
 // pour sends left bytes at the allowed speed and counts them. It stops when the
 // owner no longer allows it.
-func (s *service) pour(ctx context.Context, w http.ResponseWriter, body io.Reader, left int64, mbps int, row int64, to string) error {
+func (s *service) pour(ctx context.Context, w http.ResponseWriter, body io.Reader, left int64, mbps int, row int64, to string, allowed func(ShareInput) bool) error {
 	conn := http.NewResponseController(w)
 	defer conn.SetWriteDeadline(time.Time{})
 	var sent int64
@@ -462,7 +476,7 @@ func (s *service) pour(ctx context.Context, w http.ResponseWriter, body io.Reade
 			if err := count(); err != nil {
 				return err
 			}
-			if in, err := s.share(ctx, to); err != nil || len(in.Libraries) == 0 {
+			if in, err := s.share(ctx, to); err != nil || !allowed(in) {
 				return errors.Join(err, errors.New("the owner stopped it"))
 			}
 		}

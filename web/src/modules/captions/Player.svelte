@@ -8,11 +8,10 @@
   type State = { connected: boolean; tracks: { language: string; url: string }[]; working: boolean; error: string }
   type Found = { ref: string; language: string; name: string; score: number }
 
-  let { fileId, current, add, reload }: { fileId: number; current: Track | undefined; add: (tracks: Track[]) => void; reload: () => void } = $props()
+  let { fileId, current, add, reload }: { fileId: number; current: Track | undefined; add: (tracks: Track[]) => void; reload: (language: string) => void } = $props()
 
   const admin = app.user?.role === 'admin'
   let ai = $state<State | null>(null)
-  let arrFile = $state(0)
   let lang = $state(localStorage.getItem('subtitleLanguage') ?? 'en')
   let found = $state<Found[] | null>(null)
   let note = $state(''), error = $state(''), busy = $state(false)
@@ -25,7 +24,8 @@
   $effect(() => {
     void fileId
     look().catch(() => {})
-    if (admin && isOn('arr')) get<{ id: number }>(`/api/arr/playing/${fileId}`).then((f) => (arrFile = f.id), () => {})
+    found = null
+    note = error = ''
   })
   // Asks only while subtitles are being made and this menu is open.
   $effect(() => {
@@ -46,19 +46,19 @@
   })
   const search = () => run(async () => {
     localStorage.setItem('subtitleLanguage', lang)
-    found = await get<Found[]>(`/api/arr/files/${arrFile}/subtitles?language=${encodeURIComponent(lang)}`)
+    found = await get<Found[]>(`/api/arr/library/${fileId}/subtitles?language=${encodeURIComponent(lang)}`)
     if (!found.length) note = 'No subtitles were found.'
   })
   const take = (f: Found) => run(async () => {
-    await api('POST', `/api/arr/files/${arrFile}/subtitles`, f)
+    await api('POST', `/api/arr/library/${fileId}/subtitles`, f)
     found = null
     note = 'Downloaded.'
-    reload()
+    reload(f.language)
   })
 </script>
 
 {#if current}<a class="button" href={current.url} download="subtitles-{current.language || 'track'}.vtt">Save these subtitles to this device</a>{/if}
-{#if arrFile}
+{#if admin && isOn('arr')}
   <div class="row">
     <label>Language<input bind:value={lang} size="4" maxlength="6" /></label>
     <button onclick={search} disabled={busy}>Find subtitles online</button>

@@ -71,6 +71,7 @@ type Service struct {
 
 	adopting sync.Mutex     // two at once would count files twice
 	adding   sync.Mutex     // two at once would follow one title twice
+	taking   sync.Mutex     // two at once would download a release twice
 	notices  sync.WaitGroup // being sent
 
 	mu         sync.Mutex
