@@ -9,6 +9,7 @@
   import { bytes, duration, language } from '../lib/format'
   import { download, inApp } from '../lib/native'
   import type { Params } from '../lib/router.svelte'
+  import Tracks from '../modules/dubbing/Tracks.svelte'
   import FixMatch from '../modules/metadata/FixMatch.svelte'
   import Actions from '../modules/watching/Actions.svelte'
 
@@ -21,7 +22,7 @@
     scores = { rottenTomatoes: '', imdb: '' }
     if (isOn('metadata')) void get<typeof scores>(`/api/metadata/scores/${params.id}`).then((s) => (scores = s), () => {})
   })
-  let tool = $state<'' | 'edit' | 'rename' | 'match' | 'picture'>('')
+  let tool = $state<'' | 'edit' | 'rename' | 'match' | 'picture' | 'audio'>('')
   $effect(() => { void params.id; tool = '' })
   const close = () => { tool = ''; void load() }
   const load = () => get<ItemDetail>(`/api/items/${params.id}`).then((i) => (item = i), (e) => (error = message(e)))
@@ -65,6 +66,7 @@
           <button onclick={() => (tool = 'edit')}>Edit details</button>
           <button onclick={() => (tool = 'rename')}>Rename files</button>
           <button onclick={() => (tool = 'picture')}>Choose picture</button>
+          {#if item.playable && isOn('dubbing') && item.files.some((f) => f.probe.video)}<button onclick={() => (tool = 'audio')}>Audio tracks</button>{/if}
           {#if isOn('arr') && (item.type === 'movie' || item.type === 'show')}<a class="button" href="/arr/add?term={encodeURIComponent(item.title)}">Find downloads</a>{/if}
           {#if isOn('youtube')}<a class="button" href="/youtube?search={encodeURIComponent(`${item.title} ${item.year || ''}`.trim())}">Find on YouTube</a>{/if}
           {#if isOn('metadata') && (item.type === 'movie' || item.type === 'show')}<button onclick={() => (tool = 'match')}>Fix match</button>{/if}
@@ -74,6 +76,7 @@
         {#if tool === 'edit'}<EditDetails {item} done={close} />
         {:else if tool === 'rename'}<RenameFiles id={item.id} movie={item.type === 'movie' ? item : undefined} done={close} />
         {:else if tool === 'picture'}<Pictures {item} done={() => location.reload()} />
+        {:else if tool === 'audio'}<Tracks {item} done={close} />
         {:else if tool === 'match'}<section class="panel stack"><h2>Fix match</h2><FixMatch title={item} done={close} /></section>{/if}
       {/key}
       {#if isOn('watching')}{#key item.id}<Actions {item} />{/key}{/if}

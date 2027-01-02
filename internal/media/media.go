@@ -309,6 +309,8 @@ type Audio struct {
 	Language string `json:"language"`
 	Title    string `json:"title"`
 	Default  bool   `json:"default"`
+	// File is the name of a track saved beside the video, "" for one inside it.
+	File string `json:"-"`
 }
 
 // Text is a subtitle track inside the file.
