@@ -25,7 +25,7 @@ tv=$!
 pid=$!
 api() { curl -fsS -H "Authorization: Bearer ${token:-}" "http://127.0.0.1:8990$1" "${@:2}"; }
 for _ in {1..50}; do curl -fs http://127.0.0.1:8990/api/status >/dev/null && break; sleep 0.2; done
-token=$(api /api/setup -d '{"name":"matt","password":"test-password"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+token=$(api /api/setup -d '{"name":"matt","email":"matt@example.com","password":"test-password"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
 api /api/libraries -d "{\"name\":\"Movies\",\"kind\":\"movies\",\"folders\":[{\"path\":\"$work/media\"}]}" >/dev/null
 for _ in {1..100}; do api /api/items | grep -q '"total":2' && break; sleep 0.3; done
 api /api/items | grep -q '"total":2' || { cat "$work/log"; exit 1; }
