@@ -27,10 +27,19 @@ const batch = 500
 const shared = ` FROM items i JOIN libraries l ON l.id = i.library_id AND l.closed = 0 AND l.owner_id IS NULL`
 
 // history lists what an account watched after since, oldest first.
-func (s *service) history(ctx context.Context, user, since int64) ([]Watched, error) {
+// A limit of -1 lists everything.
+func (s *service) history(ctx context.Context, user, since int64, limit int) ([]Watched, error) {
+	return s.list(ctx, `p.updated_at > ? ORDER BY p.updated_at LIMIT ?`, user, since, limit)
+}
+
+// watchedItem is one title of that history, or nothing if it is not shared.
+func (s *service) watchedItem(ctx context.Context, user, item int64) ([]Watched, error) {
+	return s.list(ctx, `i.id = ?`, user, item)
+}
+
+func (s *service) list(ctx context.Context, where string, user int64, args ...any) ([]Watched, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, p.position, p.length, p.completed, p.updated_at`+shared+`
-		JOIN progress p ON p.item_id = i.id AND p.user_id = ? WHERE i.type IN ('movie', 'episode') AND p.updated_at > ?
-		ORDER BY p.updated_at LIMIT ?`, user, since, batch)
+		JOIN progress p ON p.item_id = i.id AND p.user_id = ? WHERE i.type IN ('movie', 'episode') AND `+where, append([]any{user}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +169,11 @@ func (s *service) apply(ctx context.Context, user int64, profile string) error {
 	if err := rows.Close(); err != nil {
 		return err
 	}
+	return s.place(ctx, user, list)
+}
+
+// place saves history against the titles here that it belongs to.
+func (s *service) place(ctx context.Context, user int64, list []Watched) error {
 	for _, w := range list {
 		for _, k := range w.Keys {
 			id, err := s.find(ctx, k)
@@ -169,11 +183,20 @@ func (s *service) apply(ctx context.Context, user int64, profile string) error {
 			if err != nil {
 				return err
 			}
-			if _, err := s.DB.ExecContext(ctx, `INSERT INTO progress (user_id, item_id, position, length, completed, plays, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
+			res, err := s.DB.ExecContext(ctx, `INSERT INTO progress (user_id, item_id, position, length, completed, plays, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
 				ON CONFLICT DO UPDATE SET position = excluded.position, length = excluded.length, completed = excluded.completed,
 				plays = max(progress.plays, excluded.plays), updated_at = excluded.updated_at WHERE excluded.updated_at > progress.updated_at`,
-				user, id, w.Position, w.Length, w.Completed, w.UpdatedAt); err != nil {
+				user, id, w.Position, w.Length, w.Completed, w.UpdatedAt)
+			if err != nil {
 				return err
+			}
+			// Where it came from has it already, so it is not sent on.
+			if n, err := res.RowsAffected(); err != nil {
+				return err
+			} else if n > 0 {
+				if _, err := s.DB.ExecContext(ctx, `DELETE FROM network_changed WHERE user_id = ? AND item_id = ?`, user, id); err != nil {
+					return err
+				}
 			}
 			break
 		}
