@@ -198,12 +198,19 @@ func (s *service) handleSync(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out := answer{Doc: &m}
+	sent := a.History[:min(len(a.History), batch)]
+	if err := s.keep(ctx, a.Profile, sent); err != nil {
+		return err
+	}
 	var user int64
 	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(user_id, 0) FROM network_profiles WHERE id = ?`, a.Profile).Scan(&user); err != nil {
 		return err
 	}
 	if user != 0 {
-		if out.History, err = s.history(ctx, user, a.Since); err != nil {
+		if err := s.place(ctx, user, sent); err != nil {
+			return err
+		}
+		if out.History, err = s.history(ctx, user, a.Since, batch); err != nil {
 			return err
 		}
 	}

@@ -69,7 +69,7 @@
         {/each}
       </ul>
       {#if account.servers.length}
-        <p class="muted">Watch history moves between them when you use one. Adult viewing is never shared.</p>
+        <p class="muted">Your place in films and episodes follows you between them, and stays with you if one removes your account. Adult viewing is never shared.</p>
         <div><button disabled={busy} onclick={() => run(async () => { await api('POST', '/api/network/sync'); await load() }, 'Up to date.')}>Fetch history now</button></div>
       {/if}
     </section>
