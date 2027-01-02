@@ -34,7 +34,7 @@
 {#if settings}
   <section class="panel stack">
     <p>Downloads are <strong>{settings.enabled ? 'on' : 'off'}</strong>.</p>
-    <p class="muted">YouTube's terms of service do not allow downloading unless YouTube offers it for that video, and many videos are protected by copyright. Download only what you have the right to keep. You are responsible for how you use this.</p>
+    <p class="muted">The terms of YouTube and most other sites do not allow downloading unless the site offers it for that video, and many videos are protected by copyright. Download only what you have the right to keep. You are responsible for how you use this.</p>
     <p class="muted">Turning this on downloads two tools from GitHub, yt-dlp and Deno, and keeps them up to date.</p>
     <p class="break">Folder: {folder || 'not chosen'}</p>
     {#if picking}

@@ -72,6 +72,28 @@ class WatchTest {
         label("Resume")
 
         backUp()
+        liveTv()
+    }
+
+    /** Signs in to the made-up provider of e2e.sh, plays a channel, and signs out. */
+    private fun liveTv() {
+        device.pressBack()
+        tab("Server")
+        find(By.text("Live TV on this device")).click()
+        find(By.clazz("android.widget.EditText"))
+        device.findObjects(By.clazz("android.widget.EditText"))[0].text = args.getString("tv") ?: "10.0.2.2:8991/list.m3u"
+        shot("tv-sign-in")
+        find(By.text("Sign in").clazz("android.widget.Button")).click()
+        find(By.text("Channel One"))
+        shot("tv-channels")
+        find(By.text("Channel One")).click()
+        Thread.sleep(8_000)
+        if (device.hasObject(By.text("This channel could not be played."))) throw failure("the channel did not play")
+        shot("tv-playing")
+        device.pressBack()
+        find(By.text("Sign out")).click()
+        find(By.res("android:id/button1")).click()
+        find(By.text("Live TV on this device"))
     }
 
     /** Backs up the photo that e2e.sh put on the phone, then frees its space. */

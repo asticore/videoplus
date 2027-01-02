@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d)
-trap 'kill ${pid:-} 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'kill ${pid:-} ${tv:-} 2>/dev/null || true; rm -rf "$work"' EXIT
 mkdir "$work/media"
 video=(-f lavfi -i "testsrc=s=640x360:r=24:d=600" -f lavfi -i "sine=d=600")
 ffmpeg -v error "${video[@]}" -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a aac "$work/media/Direct (2020).mkv"
@@ -12,6 +12,13 @@ ffmpeg -v error -f lavfi -i "testsrc=s=640x480" -frames:v 1 "$work/e2e-photo.jpg
 # A phone cannot play FFV1, so the server has to convert this one.
 ffmpeg -v error "${video[@]}" -c:v ffv1 -pix_fmt yuv420p -c:a ac3 "$work/media/Convert (2021).mkv"
 printf '1\n00:00:01,000 --> 00:09:59,000\nA subtitle\n' | tee "$work/media/Direct (2020).en.default.srt" >"$work/media/Convert (2021).en.default.srt"
+
+# A made-up TV provider, for live TV that the phone plays without the server.
+mkdir "$work/tv"
+ffmpeg -v error -f lavfi -i "testsrc=s=640x360:r=24:d=120" -f lavfi -i "sine=d=120" -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a aac -f hls -hls_time 2 -hls_list_size 0 "$work/tv/one.m3u8"
+printf '#EXTM3U\n#EXTINF:-1 group-title="Test",Channel One\nhttp://10.0.2.2:8991/one.m3u8\n' >"$work/tv/list.m3u"
+python3 -I -m http.server 8991 --bind 127.0.0.1 --directory "$work/tv" >/dev/null 2>&1 &
+tv=$!
 
 (cd .. && go build -o "$work/videoplus" ./cmd/videoplus)
 "$work/videoplus" --data "$work/data" --addr :8990 2>"$work/log" &

@@ -55,6 +55,17 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode"
             tools:ignore="DiscouragedApi" />
         <activity
+            android:name=".TvActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".TvPlayerActivity"
+            android:exported="false"
+            android:theme="@style/Player"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode"
+            tools:ignore="DiscouragedApi" />
+        <activity
             android:name=".BackupActivity"
             android:exported="false" />
         <service

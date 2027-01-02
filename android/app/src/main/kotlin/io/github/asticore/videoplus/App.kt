@@ -12,6 +12,7 @@ class App : Application() {
         Downloads.init(this)
         Progress.init(this)
         Backup.init(this)
+        Tv.init(this)
     }
 
     companion object {

@@ -290,6 +290,13 @@ func (s *service) handleAdd(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.remember(ctx, theirs, false); err != nil {
 		return err
 	}
+	defer func() {
+		// The new server gets what was watched here before, once the account is saved.
+		if err := s.queueAll(context.WithoutCancel(ctx), u.ID, to.ID); err != nil {
+			s.Log.Error("could not queue history for the new server", "error", err)
+		}
+		s.played()
+	}()
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM network_offers WHERE user_id = ? AND server_id = ?`, u.ID, to.ID); err != nil {
 		return err
 	}

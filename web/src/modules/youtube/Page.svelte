@@ -93,6 +93,7 @@
       <div class="row">
         {#if unseen}<button class="quiet" disabled={busy} onclick={() => run(() => api('POST', '/api/youtube/seen'))}>Clear {unseen} new</button>{/if}
         <button disabled={busy} onclick={() => run(() => api('POST', '/api/youtube/refresh'))}>Check now</button>
+        {#if admin}<a class="button" href="/youtube/links">Other sites</a>{/if}
       </div>
     {/if}
   </div>

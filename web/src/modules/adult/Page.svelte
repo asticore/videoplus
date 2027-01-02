@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, message } from '../../lib/api'
-  import { app } from '../../lib/app.svelte'
+  import { app, isOn } from '../../lib/app.svelte'
   import ItemGrid from '../../components/ItemGrid.svelte'
   import { adult, loadAdult } from './state.svelte'
 
@@ -46,6 +46,7 @@
     {#each libraries as l (l.id)}
       {#if libraries.length > 1}<button aria-pressed={l.id === library?.id} onclick={() => (chosen = l.id)}>{l.name}</button>{/if}
     {/each}
+    {#if app.user?.role === 'admin' && isOn('youtube')}<a class="button" href="/youtube/links?private">Download from a link</a>{/if}
     <button onclick={lock}>Lock</button>
   </div>
   <p class="muted">Locks again after an hour. While unlocked, every device signed in to your account can see it.</p>

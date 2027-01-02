@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
+
+    <ScrollView android:id="@+id/form" android:layout_width="match_parent" android:layout_height="match_parent">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/tv_title" android:textColor="@color/text" android:textSize="26sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/tv_help" android:textColor="@color/muted" android:textSize="16sp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/text" android:textSize="16sp" android:layout_marginTop="16dp" android:layout_marginBottom="6dp" android:labelFor="@+id/address" android:text="@string/tv_address" />
+            <EditText android:id="@+id/address" android:background="@drawable/field" android:importantForAutofill="no" android:maxLines="1" android:paddingHorizontal="14dp" android:textColor="@color/text" android:layout_width="match_parent" android:layout_height="52dp" android:inputType="textUri" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/text" android:textSize="16sp" android:layout_marginTop="16dp" android:layout_marginBottom="6dp" android:labelFor="@+id/user" android:text="@string/tv_user" />
+            <EditText android:id="@+id/user" android:background="@drawable/field" android:importantForAutofill="no" android:maxLines="1" android:paddingHorizontal="14dp" android:textColor="@color/text" android:layout_width="match_parent" android:layout_height="52dp" android:inputType="textNoSuggestions" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/text" android:textSize="16sp" android:layout_marginTop="16dp" android:layout_marginBottom="6dp" android:labelFor="@+id/password" android:text="@string/tv_password" />
+            <EditText android:id="@+id/password" android:background="@drawable/field" android:importantForAutofill="no" android:maxLines="1" android:paddingHorizontal="14dp" android:textColor="@color/text" android:layout_width="match_parent" android:layout_height="52dp" android:inputType="textPassword" />
+            <TextView android:id="@+id/error" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:accessibilityLiveRegion="polite" android:textColor="@color/accent" android:textSize="16sp" android:visibility="gone" />
+            <Button android:id="@+id/save" style="@style/Primary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/tv_save" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout android:id="@+id/channels" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp">
+            <EditText android:id="@+id/search" android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1" android:background="@drawable/field" android:hint="@string/tv_search" android:imeOptions="actionSearch|flagNoExtractUi" android:importantForAutofill="no" android:inputType="text" android:maxLines="1" android:paddingHorizontal="14dp" android:textColor="@color/text" />
+            <Button android:id="@+id/remove" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="48dp" android:text="@string/tv_remove" android:textAllCaps="false" android:textColor="@color/accent" />
+        </LinearLayout>
+        <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" android:gravity="center" android:padding="24dp" android:textColor="@color/muted" android:textSize="16sp" android:visibility="gone" />
+        <Button android:id="@+id/retry" style="@style/Primary" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:text="@string/try_again" android:visibility="gone" />
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fastScrollEnabled="true" />
+    </LinearLayout>
+</FrameLayout>
