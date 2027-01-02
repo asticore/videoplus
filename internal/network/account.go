@@ -44,8 +44,8 @@ func (s *service) unlock(ctx context.Context, u auth.User, password string) (Pro
 	if s.Auth.Blocked(guard) {
 		return none, nil, httpx.TooMany("Too many failed attempts. Wait 15 minutes and try again.")
 	}
-	var hash string
-	if err := s.DB.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id = ?`, u.ID).Scan(&hash); err != nil {
+	var hash, email string
+	if err := s.DB.QueryRowContext(ctx, `SELECT password_hash, coalesce(email, '') FROM users WHERE id = ?`, u.ID).Scan(&hash, &email); err != nil {
 		return none, nil, err
 	}
 	ok, err := s.Auth.CheckPassword(ctx, hash, password)
@@ -65,7 +65,7 @@ func (s *service) unlock(ctx context.Context, u auth.User, password string) (Pro
 		if err != nil {
 			return none, nil, err
 		}
-		p = Profile{ID: idOf(pub), Key: pub, Name: u.Name, Hash: hash}
+		p = Profile{ID: idOf(pub), Key: pub, Name: u.Name, Email: email, Hash: hash}
 		p.seal(key, password)
 		return p, key, nil
 	}
@@ -76,6 +76,7 @@ func (s *service) unlock(ctx context.Context, u auth.User, password string) (Pro
 	if err != nil {
 		return none, nil, httpx.Conflict("Your password was reset on this server, so this account can no longer change your other servers. Ask for a new access file.")
 	}
+	p.Email = email
 	return p, key, nil
 }
 
@@ -107,6 +108,27 @@ func (s *service) publish(ctx context.Context, user int64, p Profile, key ed2551
 		}()
 	}
 	return nil
+}
+
+// emailChanged sends a new address to the person's other servers.
+func (s *service) emailChanged(ctx context.Context, id int64, password string) {
+	p, _, err := s.profileOf(ctx, id)
+	if noRows(err) {
+		return
+	}
+	var key ed25519.PrivateKey
+	if err == nil {
+		key, err = p.unseal(password)
+	}
+	if err == nil {
+		err = s.DB.QueryRowContext(ctx, `SELECT coalesce(email, '') FROM users WHERE id = ?`, id).Scan(&p.Email)
+	}
+	if err == nil {
+		err = s.publish(ctx, id, p, key)
+	}
+	if err != nil {
+		s.Log.Error("could not send a new email address to the other servers", "error", err)
+	}
 }
 
 // checkNew keeps the password of a travelling account long, because other
@@ -175,7 +197,7 @@ func (s *service) accept(ctx context.Context, m Signed) error {
 			return err
 		}
 	} else if user != 0 {
-		if err := s.Auth.SyncAccount(ctx, user, strings.TrimSpace(p.Name), p.Hash); err != nil {
+		if err := s.Auth.SyncAccount(ctx, user, strings.TrimSpace(p.Name), p.Email, p.Hash); err != nil {
 			return err
 		}
 	}

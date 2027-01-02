@@ -37,21 +37,21 @@ func TestTwoStepSignIn(t *testing.T) {
 	var rec auth.Recovery
 	a.do("POST", "/api/me/totp/confirm", token, auth.CodeInput{Code: codeAt(t, setup.Secret, now-1)}, 200, &rec)
 
-	in := auth.Credentials{Name: "Admin", Password: "password1"}
+	in := auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}
 	a.do("POST", "/api/auth/login", "", in, 401, nil) // no code
 	in.Code = codeAt(t, setup.Secret, now-1)
 	a.do("POST", "/api/auth/login", "", in, 401, nil) // already used
 	in.Code = codeAt(t, setup.Secret, now)
 	a.do("POST", "/api/auth/login", "", in, 200, nil)
 	// An app with only a password box.
-	app := auth.Credentials{Name: "Admin", Password: "password1" + codeAt(t, setup.Secret, now+1)}
+	app := auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1" + codeAt(t, setup.Secret, now+1)}
 	a.do("POST", "/api/auth/login", "", app, 200, nil)
 	in.Code = rec.Codes[0]
 	a.do("POST", "/api/auth/login", "", in, 200, nil)
 	a.do("POST", "/api/auth/login", "", in, 401, nil) // recovery codes work once
 
 	a.do("POST", "/api/me/totp/off", token, auth.PasswordConfirm{Password: "password1"}, 204, nil)
-	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Admin", Password: "password1"}, 200, nil)
+	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, nil)
 
 	var log []auth.AuditEntry
 	a.do("GET", "/api/audit", token, nil, 200, &log)

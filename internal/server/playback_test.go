@@ -93,7 +93,7 @@ func TestPlayback(t *testing.T) {
 	}
 
 	// Someone else cannot use the stream, and it is gone once ended.
-	a.do("POST", "/api/users", token, auth.UserInput{Name: "Other", Password: "password2", Role: auth.RoleMember, AllLibraries: true}, 201, nil)
+	a.do("POST", "/api/users", token, auth.UserInput{Name: "Other", Email: "other@example.com", Password: "password2", Role: auth.RoleMember, AllLibraries: true}, 201, nil)
 	var other auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Other", Password: "password2"}, 200, &other)
 	if code, _, _ := a.fetch(p.URL, other.Token, ""); code != 404 {
@@ -122,7 +122,7 @@ func TestFilesNeedLibraryAccess(t *testing.T) {
 	dir := t.TempDir()
 	touch(t, dir, "Heat (1995).mkv")
 	a.addLibrary(admin, "movies", dir)
-	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Guest", Password: "password2", Role: auth.RoleGuest}, 201, nil)
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Guest", Email: "guest@example.com", Password: "password2", Role: auth.RoleGuest}, 201, nil)
 	var in auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Guest", Password: "password2"}, 200, &in)
 	var d library.ItemDetail

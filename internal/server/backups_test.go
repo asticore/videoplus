@@ -75,7 +75,7 @@ func TestBackup(t *testing.T) {
 	}
 	a, stop := boot(t, dir)
 	var in auth.Login
-	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Password: "password1"}, 200, &in)
+	a.do("POST", "/api/setup", "", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, &in)
 	write("metadata/images/a.jpg", "old picture")
 	write("youtube/yt-dlp", "program")
 	var page server.Backups
@@ -113,7 +113,7 @@ func TestBackup(t *testing.T) {
 	// Things change, and then the backup comes back.
 	write("metadata/images/a.jpg", "new picture")
 	write("metadata/images/b.jpg", "later")
-	a.do("POST", "/api/users", in.Token, auth.UserInput{Name: "Later", Password: "password2", Role: auth.RoleMember}, 201, nil)
+	a.do("POST", "/api/users", in.Token, auth.UserInput{Name: "Later", Email: "later@example.com", Password: "password2", Role: auth.RoleMember}, 201, nil)
 	a.do("GET", "/api/backups/..%2Fvideoplus.db", in.Token, nil, 404, nil)
 	a.send("/api/backups/upload", in.Token, []byte("not a zip"), 400)
 	a.do("POST", "/api/backups/"+name+"/restore", in.Token, nil, 200, nil)
@@ -149,7 +149,7 @@ func TestBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, stop = boot(t, dir)
-	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Admin", Password: "password1"}, 200, nil)
+	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, nil)
 	a.send("/api/setup/restore", "", raw, 409)
 	if err := stop(); err != nil {
 		t.Fatal(err)

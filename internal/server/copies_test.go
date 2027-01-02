@@ -41,7 +41,7 @@ func (a *app) copies(token string) network.Copies {
 
 func (a *app) member(admin, name string, limits *auth.Limits) string {
 	a.t.Helper()
-	a.do("POST", "/api/users", admin, auth.UserInput{Name: name, Password: "password2", Role: auth.RoleMember, AllLibraries: true, Limits: limits}, 201, nil)
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: name, Email: strings.ToLower(name) + "@example.com", Password: "password2", Role: auth.RoleMember, AllLibraries: true, Limits: limits}, 201, nil)
 	var in auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: name, Password: "password2"}, 200, &in)
 	return in.Token

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, get, message } from '../../lib/api'
-  import { app } from '../../lib/app.svelte'
+  import { app, loadUser } from '../../lib/app.svelte'
   import { when } from '../../lib/format'
   import Appearance from './Appearance.svelte'
   import TwoStep from './TwoStep.svelte'
@@ -9,6 +9,12 @@
   type Key = { id: number; name: string; createdAt: number; key?: string }
   let sessions = $state<Session[]>([])
   let keys = $state<Key[]>([])
+  let email = $state(app.user?.email ?? '')
+  let emailPassword = $state('')
+  const changeEmail = (e: Event) => {
+    e.preventDefault()
+    void run(async () => { await api('PUT', '/api/me/email', { email, password: emailPassword }); emailPassword = ''; await loadUser() }, 'Email saved. If a confirmation message arrives, open its link.')
+  }
   let current = $state('')
   let next = $state('')
   let keyName = $state('')
@@ -33,9 +39,18 @@
   }
 </script>
 
-<p class="muted">Signed in as {app.user?.name}</p>
+<p class="muted">Signed in as {app.user?.email || app.user?.name}</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if note}<p role="status">{note}</p>{/if}
+
+<form class="panel stack" onsubmit={changeEmail}>
+  <h2>Email</h2>
+  {#if !app.user?.email}<p>Add your email address. It becomes what you sign in with.</p>
+  {:else if !app.user.emailVerified}<p class="muted">Not confirmed yet. <button type="button" class="quiet" onclick={() => run(() => api('POST', '/api/me/email/send'), 'Email sent.')}>Send the link again</button></p>{/if}
+  <label>Email address<input type="email" autocomplete="email" bind:value={email} required /></label>
+  <label>Your password<input type="password" autocomplete="current-password" bind:value={emailPassword} required /></label>
+  <div><button>Save email</button></div>
+</form>
 
 <form class="panel stack" onsubmit={change}>
   <h2>Change password</h2>

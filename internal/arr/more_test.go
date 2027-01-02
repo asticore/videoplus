@@ -187,7 +187,7 @@ func TestRequests(t *testing.T) {
 	})
 	admin := w.token
 	as := func(name string) {
-		w.do("POST", "/api/users", auth.UserInput{Name: name, Password: "password1", Role: "member", AllLibraries: true}, 201, nil)
+		w.do("POST", "/api/users", auth.UserInput{Name: name, Email: strings.ToLower(name) + "@example.com", Password: "password1", Role: "member", AllLibraries: true}, 201, nil)
 		w.token = ""
 		var in auth.Login
 		w.do("POST", "/api/auth/login", auth.Credentials{Name: name, Password: "password1"}, 200, &in)

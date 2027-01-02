@@ -53,6 +53,7 @@ var Module = module.Module{
 			sending: map[string]bool{}, wake: make(chan struct{}, 1)}
 		d.Auth.Hooks.PasswordChanged = s.passwordChanged
 		d.Auth.Hooks.CheckPassword = s.checkNew
+		d.Auth.Hooks.EmailChanged = s.emailChanged
 		d.Auth.Hooks.Seen = func(id int64) {
 			select {
 			case s.work <- id:

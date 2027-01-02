@@ -13,7 +13,7 @@ func TestAgeLimit(t *testing.T) {
 	touch(t, dir, "Film (2001).mkv")
 	lib := a.addLibrary(admin, "movies", dir)
 
-	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Kid", Password: "password2", Role: auth.RoleChild, AllLibraries: true,
+	a.do("POST", "/api/users", admin, auth.UserInput{Name: "Kid", Email: "kid@example.com", Password: "password2", Role: auth.RoleChild, AllLibraries: true,
 		Limits: &auth.Limits{MaxAge: 12, HideUnrated: true}}, 201, nil)
 	var in auth.Login
 	a.do("POST", "/api/auth/login", "", auth.Credentials{Name: "Kid", Password: "password2"}, 200, &in)
@@ -27,7 +27,7 @@ func TestAgeLimit(t *testing.T) {
 	_ = lib
 
 	// Blocking the area hides its library.
-	a.do("PUT", "/api/users/2", admin, auth.UserInput{Name: "Kid", Role: auth.RoleChild, AllLibraries: true,
+	a.do("PUT", "/api/users/2", admin, auth.UserInput{Name: "Kid", Email: "kid@example.com", Role: auth.RoleChild, AllLibraries: true,
 		Limits: &auth.Limits{BlockedModules: []string{"video"}}}, 200, nil)
 	var libs []library.Library
 	a.do("GET", "/api/libraries", in.Token, nil, 200, &libs)

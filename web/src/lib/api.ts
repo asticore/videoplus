@@ -1,7 +1,7 @@
 // Types mirror the Go structs. The full reference is at /api/openapi.json.
 
 export type Role = 'admin' | 'member' | 'child' | 'guest'
-export type User = { id: number; name: string; role: Role; allLibraries: boolean; libraries: number[]; twoFactor: boolean; limits: Limits }
+export type User = { id: number; name: string; role: Role; allLibraries: boolean; libraries: number[]; email: string; emailVerified: boolean; twoFactor: boolean; limits: Limits }
 export type Limits = {
   maxAge: number; hideUnrated: boolean; blockedGenres: string[] | null; blockedModules: string[] | null; noDownloads: boolean; downloadGb: number; maxHeight: number
 }

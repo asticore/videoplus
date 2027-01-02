@@ -70,8 +70,8 @@ func start(t *testing.T) (*browser, string) {
 	web := httptest.NewServer(s.Handler())
 	t.Cleanup(func() { web.Close(); s.Close() })
 	admin := visitor(t, web.URL)
-	admin.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Password: "password1"}, 200, nil)
-	admin.do("POST", "/api/users", auth.UserInput{Name: "Kid", Password: "password2", Role: auth.RoleChild}, 201, nil)
+	admin.do("POST", "/api/setup", auth.Credentials{Name: "Admin", Email: "admin@example.com", Password: "password1"}, 200, nil)
+	admin.do("POST", "/api/users", auth.UserInput{Name: "Kid", Email: "kid@example.com", Password: "password2", Role: auth.RoleChild}, 201, nil)
 	return admin, web.URL
 }
 

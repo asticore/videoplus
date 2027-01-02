@@ -17,7 +17,10 @@ import (
 )
 
 type Credentials struct {
-	Name     string `json:"name"`
+	// Name is the email address at sign-in. The name of an account works too.
+	Name string `json:"name"`
+	// Email is only used at first-time setup.
+	Email    string `json:"email"`
 	Password string `json:"password"`
 	Device   string `json:"device"`
 	// Code is the two-step sign-in code, for accounts that have it on.
@@ -51,6 +54,7 @@ type APIKey struct {
 
 type UserInput struct {
 	Name         string  `json:"name"`
+	Email        string  `json:"email"`    // empty keeps the current one
 	Password     string  `json:"password"` // empty keeps the current one
 	Role         Role    `json:"role"`
 	AllLibraries bool    `json:"allLibraries"`
@@ -78,6 +82,11 @@ func (s *Service) Routes() []httpx.Route {
 			return httpx.JSON(w, From(r.Context()))
 		}},
 		{Method: "PUT", Path: "/api/me/password", Access: httpx.User, Summary: "Change your password and sign out other devices", Req: PasswordChange{}, Handle: s.handlePassword},
+		{Method: "PUT", Path: "/api/me/email", Access: httpx.User, Summary: "Change the email address you sign in with", Req: EmailChange{}, Handle: s.handleEmail},
+		{Method: "POST", Path: "/api/me/email/send", Access: httpx.User, Summary: "Send your confirmation email again", Handle: s.handleSendVerify},
+		{Method: "POST", Path: "/api/users/{id}/email/send", Access: httpx.Admin, Summary: "Send someone's confirmation email again", Handle: s.handleSendVerify},
+		{Method: "GET", Path: "/api/auth/verify", Summary: "The page a confirmation email links to. Query: token", Handle: s.handleVerifyPage},
+		{Method: "POST", Path: "/api/auth/verify", Summary: "Confirm an email address, as a form with token", Handle: s.handleVerify},
 		{Method: "GET", Path: "/api/me/sessions", Access: httpx.User, Summary: "Devices signed in to your account", Resp: []Session{}, Handle: s.handleSessions},
 		{Method: "DELETE", Path: "/api/me/sessions/{id}", Access: httpx.User, Summary: "Sign out one of your devices", Handle: s.handleDeleteSession},
 		{Method: "DELETE", Path: "/api/me/sessions", Access: httpx.User, Summary: "Sign out all your other devices", Handle: s.handleDeleteOtherSessions},
@@ -103,7 +112,10 @@ func (s *Service) handleSetup(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return s.FirstRun(r, in.SetupCode, func() error {
-		u, err := s.Create(r.Context(), UserInput{Name: in.Name, Password: in.Password, Role: RoleAdmin, AllLibraries: true})
+		if in.Email == "" {
+			return httpx.BadRequest(emailNeeded)
+		}
+		u, err := s.Create(r.Context(), UserInput{Name: in.Name, Email: in.Email, Password: in.Password, Role: RoleAdmin, AllLibraries: true})
 		if err != nil {
 			return err
 		}
@@ -153,6 +165,11 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) error {
 		return httpx.TooMany("Too many failed attempts. Wait 15 minutes and try again.")
 	}
 	u, err := s.signInUser(r.Context(), in.Name, in.Password, in.Code)
+	if err == nil {
+		if err := s.held(r, u.ID); err != nil {
+			return err
+		}
+	}
 	if err != nil {
 		var e *httpx.Error
 		if errors.As(err, &e) && e.Code != codeRequired {
@@ -174,7 +191,7 @@ func (s *Service) signInUser(ctx context.Context, name, password, code string) (
 	u, err := s.login(ctx, name, password)
 	if err != nil && code == "" && len(password) > 6 && allDigits(password[len(password)-6:]) {
 		var id int64
-		if s.db.QueryRowContext(ctx, `SELECT user_id FROM totp JOIN users ON users.id = user_id WHERE name = ? AND enabled = 1`, strings.TrimSpace(name)).Scan(&id) == nil {
+		if uid, _, e := s.userID(ctx, name); e == nil && s.db.QueryRowContext(ctx, `SELECT user_id FROM totp WHERE user_id = ? AND enabled = 1`, uid).Scan(&id) == nil {
 			code = password[len(password)-6:]
 			u, err = s.login(ctx, name, password[:len(password)-6])
 		}
@@ -387,8 +404,15 @@ func (s *Service) handleCreateUser(w http.ResponseWriter, r *http.Request) error
 	if err := httpx.Body(w, r, &in); err != nil {
 		return err
 	}
+	// A child may be too young for an address of their own.
+	if in.Email == "" && in.Role != RoleChild {
+		return httpx.BadRequest("Enter their email address. It is what they sign in with.")
+	}
 	u, err := s.Create(r.Context(), in)
 	if err != nil {
+		return err
+	}
+	if err := s.Invite(r, u.ID, "An account was made for you on "+ServerName()+".", true); err != nil {
 		return err
 	}
 	s.Audit(r, From(r.Context()).Name, "Added an account", u.Name)
@@ -412,6 +436,11 @@ func (s *Service) Create(ctx context.Context, in UserInput) (User, error) {
 		if err := tx.QueryRowContext(ctx, `INSERT INTO users (name, password_hash, role, all_libraries, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
 			in.Name, hash, in.Role, in.AllLibraries, db.Now()).Scan(&id); err != nil {
 			return err
+		}
+		if in.Email != "" {
+			if err := setEmail(ctx, tx, id, in.Email); err != nil {
+				return err
+			}
 		}
 		if err := setLimits(ctx, tx, id, in.Limits); err != nil {
 			return err
@@ -453,6 +482,11 @@ func (s *Service) handleUpdateUser(w http.ResponseWriter, r *http.Request) error
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET name = ?, role = ?, all_libraries = ? WHERE id = ?`, in.Name, in.Role, in.AllLibraries, id); err != nil {
 			return err
 		}
+		if in.Email != "" {
+			if err := setEmail(ctx, tx, id, in.Email); err != nil {
+				return err
+			}
+		}
 		if hash != "" {
 			if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
 				return err
@@ -475,6 +509,11 @@ func (s *Service) handleUpdateUser(w http.ResponseWriter, r *http.Request) error
 	u, err := s.user(ctx, id)
 	if err != nil {
 		return err
+	}
+	if in.Email != "" {
+		if err := s.Invite(r, id, "This address was set for your account on "+ServerName()+".", false); err != nil {
+			return err
+		}
 	}
 	s.Audit(r, From(ctx).Name, "Changed an account", u.Name+" ("+string(u.Role)+")")
 	return httpx.JSON(w, u)
@@ -528,6 +567,12 @@ func (s *Service) checkUser(ctx context.Context, id int64, in *UserInput) error 
 	}
 	if taken > 0 {
 		return httpx.Conflict("Someone already uses the name %s.", in.Name)
+	}
+	if in.Email != "" {
+		var err error
+		if in.Email, err = s.freeEmail(ctx, id, in.Email); err != nil {
+			return err
+		}
 	}
 	return nil
 }

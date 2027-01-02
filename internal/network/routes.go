@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ type Redeem struct {
 type Start struct {
 	Code     string `json:"code"`
 	Name     string `json:"name"`
+	Email    string `json:"email"`
 	Password string `json:"password"`
 	Device   string `json:"device"`
 }
@@ -289,6 +291,7 @@ func (s *service) handleAdd(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Auth.Audit(r, u.Name, "Added their account to another server", to.Name)
+	s.Auth.Notify(ctx, u.ID, "Your account was added to a server", fmt.Sprintf("Your account on %s was added to %.100s. If this was not you, change your password now.", auth.ServerName(), to.Name))
 	return httpx.NoContent(w)
 }
 
@@ -336,7 +339,7 @@ func (s *service) handleRename(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Auth.SyncAccount(ctx, u.ID, in.Name, hash); err != nil {
+	if err := s.Auth.SyncAccount(ctx, u.ID, in.Name, "", hash); err != nil {
 		return err
 	}
 	if key != nil {
@@ -525,6 +528,10 @@ func (s *service) handleStart(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("Enter a name of up to 64 characters.")
 	}
 	ctx := r.Context()
+	email, err := s.Auth.FreeEmail(ctx, in.Email)
+	if err != nil {
+		return err
+	}
 	hash, err := s.Auth.HashPassword(ctx, in.Password)
 	if err != nil {
 		return err
@@ -533,7 +540,7 @@ func (s *service) handleStart(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	id, err := s.Auth.AddAccount(ctx, auth.UserInput{Name: in.Name, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, hash)
+	id, err := s.Auth.AddAccount(ctx, auth.UserInput{Name: in.Name, Email: email, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, hash)
 	if err != nil {
 		return err
 	}
@@ -552,6 +559,9 @@ func (s *service) handleStart(w http.ResponseWriter, r *http.Request) error {
 	}
 	p.Servers = []Signed{mine}
 	if _, err := s.save(ctx, id, p, key); err != nil {
+		return err
+	}
+	if err := s.Auth.Invite(r, id, "Your account on "+auth.ServerName()+" is ready.", false); err != nil {
 		return err
 	}
 	return httpx.JSON(w, login)
@@ -588,7 +598,16 @@ func (s *service) handleJoin(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Auth.Audit(r, p.Name, "Joined from another server", from.Name)
-	s.Log.Debug("an account joined from another server", "user", user)
+	added := fmt.Sprintf("Your account from %.100s was added to %s.", from.Name, auth.ServerName())
+	var verified bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT email_verified FROM users WHERE id = ?`, user).Scan(&verified); err != nil {
+		return err
+	}
+	if verified {
+		s.Auth.Notify(ctx, user, "Your account was added to a server", added)
+	} else if err := s.Auth.Invite(r, user, added, false); err != nil {
+		return err
+	}
 	return httpx.JSON(w, mine)
 }
 
@@ -613,7 +632,7 @@ func (s *service) admitAccount(ctx context.Context, p Profile, m Signed, pass Pa
 	// An account is only ever matched by its key, never by its name, so nobody
 	// can take over an account here by using the same name.
 	if user == 0 {
-		user, err = s.Auth.AddAccount(ctx, auth.UserInput{Name: p.Name, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, p.Hash)
+		user, err = s.Auth.AddAccount(ctx, auth.UserInput{Name: p.Name, Email: p.Email, Role: pass.Role, AllLibraries: pass.AllLibraries, Libraries: pass.Libraries}, p.Hash)
 	} else {
 		err = s.Auth.AddLibraries(ctx, user, pass.AllLibraries, pass.Libraries)
 	}

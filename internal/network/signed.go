@@ -80,6 +80,7 @@ type Profile struct {
 	Seq     int64    `json:"seq"`
 	Name    string   `json:"name"`
 	Hash    string   `json:"hash"` // of the password, as servers store it
+	Email   string   `json:"email,omitempty"`
 	Salt    []byte   `json:"salt"`
 	Sealed  []byte   `json:"sealed"` // the private key, locked with the password
 	Servers []Signed `json:"servers"`
@@ -98,7 +99,7 @@ func profile(m Signed) (Profile, error) {
 	if err := m.open(p.Key, "profile", &p); err != nil {
 		return p, err
 	}
-	if p.ID != idOf(p.Key) || !strings.HasPrefix(p.Hash, hashPrefix) || len(p.Hash) > 128 || len(p.Name) > 256 || len(p.Servers) > 32 {
+	if p.ID != idOf(p.Key) || !strings.HasPrefix(p.Hash, hashPrefix) || len(p.Hash) > 128 || len(p.Name) > 256 || len(p.Email) > 254 || len(p.Servers) > 32 {
 		return p, errForged
 	}
 	return p, nil

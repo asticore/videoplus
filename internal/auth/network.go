@@ -7,6 +7,7 @@ import (
 
 	"github.com/asticore/videoplus/internal/db"
 	"github.com/asticore/videoplus/internal/httpx"
+	"github.com/asticore/videoplus/internal/mail"
 )
 
 // Hooks let a module follow what happens to accounts. Set them in Init.
@@ -15,6 +16,8 @@ type Hooks struct {
 	PasswordChanged func(ctx context.Context, id int64, old, new string)
 	// CheckPassword can refuse a new password before it is saved.
 	CheckPassword func(ctx context.Context, id int64, password string) error
+	// EmailChanged runs after people change their own email address.
+	EmailChanged func(ctx context.Context, id int64, password string)
 	// Seen runs at sign-in and then at most hourly while a session is used. It
 	// must not block.
 	Seen func(id int64)
@@ -42,9 +45,26 @@ func (s *Service) AddAccount(ctx context.Context, in UserInput, hash string) (in
 			name, hash, in.Role, in.AllLibraries, db.Now()).Scan(&id); err != nil {
 			return err
 		}
+		if err := takeEmail(ctx, tx, id, in.Email); err != nil {
+			return err
+		}
 		return addLibraries(ctx, tx, id, in.Libraries)
 	})
 	return id, err
+}
+
+// takeEmail applies an address from another server, unless another account here
+// has it. Accounts are never matched by address, so it gives nobody access.
+func takeEmail(ctx context.Context, tx *sql.Tx, id int64, text string) error {
+	email, err := mail.Address(text)
+	if err != nil {
+		return nil
+	}
+	var taken int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE email = ? AND id <> ?`, email, id).Scan(&taken); err != nil || taken > 0 {
+		return err
+	}
+	return setEmail(ctx, tx, id, email)
 }
 
 // AddLibraries gives an account more shared libraries, and takes none away.
@@ -85,11 +105,14 @@ func freeName(ctx context.Context, tx *sql.Tx, want string, id int64) (string, e
 	}
 }
 
-// SyncAccount applies a name and password changed on another server. A taken
+// SyncAccount applies a name, email address and password changed on another server. A taken
 // name is left as it was. A new password signs every device out.
-func (s *Service) SyncAccount(ctx context.Context, id int64, name, hash string) error {
+func (s *Service) SyncAccount(ctx context.Context, id int64, name, email, hash string) error {
 	return db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE OR IGNORE users SET name = ? WHERE id = ?`, name, id); err != nil {
+			return err
+		}
+		if err := takeEmail(ctx, tx, id, email); err != nil {
 			return err
 		}
 		var old string

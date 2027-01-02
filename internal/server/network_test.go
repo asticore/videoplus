@@ -58,8 +58,8 @@ func TestOneAccountOnTwoServers(t *testing.T) {
 	var pass network.Pass
 	home.do("POST", "/api/network/passes", homeAdmin, network.PassInput{Role: auth.RoleMember, AllLibraries: true, Days: 7}, 201, &pass)
 	var sam auth.Login
-	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Password: "a long password"}, 200, &sam)
-	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Eve", Password: "a long password"}, 404, nil)
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Email: "sam@example.com", Password: "a long password"}, 200, &sam)
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Eve", Email: "eve@example.com", Password: "a long password"}, 404, nil)
 
 	// The second owner gives a file too, and Sam adds the account to that server.
 	var second network.Pass
@@ -118,7 +118,7 @@ func TestLinkedServersOfferAccess(t *testing.T) {
 	var pass network.Pass
 	home.do("POST", "/api/network/passes", homeAdmin, network.PassInput{Role: auth.RoleMember, Days: 7}, 201, &pass)
 	var sam auth.Login
-	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Password: "a long password"}, 200, &sam)
+	home.do("POST", "/api/network/start", "", network.Start{Code: pass.Code, Name: "Sam", Email: "sam@example.com", Password: "a long password"}, 200, &sam)
 
 	var link network.Pass
 	home.do("POST", "/api/network/links/file", homeAdmin, nil, 201, &link)
