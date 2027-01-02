@@ -20,6 +20,8 @@ type Hooks struct {
 	EmailChanged func(ctx context.Context, id int64, password string)
 	// TwoStepChanged runs after people turn their two-step sign-in on or off.
 	TwoStepChanged func(ctx context.Context, id int64, password string)
+	// Removing runs before an admin deletes an account.
+	Removing func(ctx context.Context, id int64)
 	// Seen runs at sign-in and then at most hourly while a session is used. It
 	// must not block.
 	Seen func(id int64)

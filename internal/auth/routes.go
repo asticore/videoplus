@@ -549,6 +549,9 @@ func (s *Service) handleDeleteUser(w http.ResponseWriter, r *http.Request) error
 	} else if err != nil {
 		return err
 	}
+	if s.Hooks.Removing != nil {
+		s.Hooks.Removing(ctx, id)
+	}
 	err = db.Tx(ctx, s.db, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
 		if err != nil {

@@ -200,6 +200,9 @@ type Service struct {
 	Pattern func(ctx context.Context, kind string) (NamePattern, error)
 	Namer   func(ctx context.Context, files []int64, p NamePattern) ([]RenameRow, error)
 
+	// OnProgress runs after someone's place in a title is saved. It must not block.
+	OnProgress func()
+
 	// Pictures is the folder of pictures people chose, see item_pictures.
 	Pictures string
 

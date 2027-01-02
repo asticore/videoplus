@@ -36,3 +36,12 @@ If a download turns out to be bad, open **History** and choose **It was bad**. T
 ## What is untested
 
 Everything above was tried with Prowlarr, qBittorrent, Deluge, Transmission, rTorrent, aria2, SABnzbd and NZBGet, with a made-up site. Not tried yet: Jackett, the Internet Archive, real torrent and Usenet sites, and Synology Download Station.
+
+## Download a video from a link
+
+Turn downloads on in Settings, YouTube downloads. Then open YouTube, Other sites, and paste an address.
+
+- TikTok, Facebook, Instagram, X, Reddit, Vimeo, Dailymotion, Twitch, SoundCloud and Streamable links go into the YouTube downloads library.
+- Every other site, adult sites included, can only be saved to the private area. Unlock it first; you need a library of the adult kind. The same goes for a post that a site itself marks as adult.
+- A profile or playlist address downloads up to 50 videos, once. Only YouTube channels and playlists can be followed.
+- Videos that need you to sign in to the site cannot be downloaded.

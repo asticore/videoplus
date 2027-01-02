@@ -906,6 +906,7 @@ func (s *Service) handleProgress(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.progressed()
 	return httpx.NoContent(w)
 }
 
@@ -925,7 +926,14 @@ func (s *Service) handleWatched(w http.ResponseWriter, r *http.Request) error {
 	if err := s.setWatched(ctx, u, id, in.Completed); err != nil {
 		return err
 	}
+	s.progressed()
 	return httpx.NoContent(w)
+}
+
+func (s *Service) progressed() {
+	if s.OnProgress != nil {
+		s.OnProgress()
+	}
 }
 
 // setWatched marks an item and everything below it.
