@@ -54,7 +54,7 @@ What was looked at: the web apps of Plex, Lidarr, Pinchflat and PhotoPrism were 
 | iPhone, iPad and TV apps of its own | Missing | The web app can be installed on the home screen. Jellyfin apps can connect |
 | Sonic analysis, radio and mixes | Missing | |
 | Movies and shows streamed by Plex itself, and Discover | Left out | Video Plus only shows your own things |
-| Voice control | Left out | |
+| Voice control | Added | Alexa through a private skill, Android through "play … on Video Plus", anything else through a web request. Not tried on real devices. Google speakers cannot take spoken titles. |
 
 ## Lidarr: music
 

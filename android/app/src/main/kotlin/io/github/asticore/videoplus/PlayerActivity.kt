@@ -47,6 +47,7 @@ import io.github.asticore.videoplus.databinding.PlayerBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -104,6 +105,7 @@ class PlayerActivity : ComponentActivity() {
         }
         makePlayer()
         makeControls()
+        current = WeakReference(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) { tick(); delay(500) }
@@ -523,7 +525,21 @@ class PlayerActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** pause, resume or stop, from a voice command. */
+    private fun obey(action: String) {
+        if (isDestroyed || isFinishing) return
+        when (action) {
+            "pause" -> exo.pause()
+            "resume" -> exo.play()
+            "stop" -> finish()
+        }
+    }
+
     companion object {
+        private var current = WeakReference<PlayerActivity>(null)
+
+        fun control(action: String) { current.get()?.obey(action) }
+
         private const val ITEM = "item"
         private const val DOWNLOAD = "download"
 

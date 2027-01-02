@@ -2,6 +2,7 @@ package io.github.asticore.videoplus
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.app.SearchManager
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -43,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 
 /** Shows the server's web app, with native screens for connecting and for downloads. */
 class MainActivity : ComponentActivity() {
@@ -104,6 +107,27 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (Server.base == null) show(Tab.SERVER) else { openHome(); show(Tab.HOME) }
+        if (state == null) playSpoken(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        playSpoken(intent)
+    }
+
+    /** A voice assistant asked for a title by name. */
+    private fun playSpoken(intent: Intent) {
+        if (intent.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH || Server.base == null) return
+        val title = intent.getStringExtra(SearchManager.QUERY).orEmpty().trim()
+        if (title.isEmpty()) return
+        lifecycleScope.launch {
+            try {
+                val id = Server.call("GET", "/api/voice/find?title=" + Uri.encode(title)).optLong("itemId")
+                if (id > 0) startActivity(PlayerActivity.item(this@MainActivity, id))
+            } catch (e: IOException) {
+                Toast.makeText(this@MainActivity, e.message, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     override fun onStart() {
@@ -263,9 +287,11 @@ class MainActivity : ComponentActivity() {
 
     private fun receive(text: String) {
         val m = try { JSONObject(text) } catch (_: JSONException) { return }
+        val type = m.optString("type")
+        if (type in listOf("pause", "resume", "stop")) return PlayerActivity.control(type)
         val id = m.optLong("id")
         if (id <= 0) return
-        when (m.optString("type")) {
+        when (type) {
             "play" -> startActivity(PlayerActivity.item(this, id))
             "download" -> lifecycleScope.launch { Downloads.start(this@MainActivity, id) }
         }

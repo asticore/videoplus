@@ -454,7 +454,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) error {
 			admin = u.Admin()
 			fmt.Fprint(w, ": ping\n\n")
 		case e := <-ch:
-			if e.Audience == events.Admins && !admin {
+			if e.Audience == events.Private || e.Audience == events.Admins && !admin {
 				continue
 			}
 			raw, err := json.Marshal(e)
