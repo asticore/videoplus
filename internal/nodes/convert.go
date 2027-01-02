@@ -111,6 +111,8 @@ var (
 
 	muxers  = words(`matroska webm mp4 mov ipod mp3 flac ogg opus adts wav null`)
 	outputs = words(`.mkv .mka .webm .mp4 .m4v .m4a .m4b .mov .mp3 .flac .ogg .opus .aac .wav`)
+	// sidecars are the pictures and details saved beside media.
+	sidecars = words(`.jpg .png .webp .gif .nfo`)
 
 	device     = regexp.MustCompile(`^(/dev/dri/[A-Za-z0-9]+|[A-Za-z0-9_]+([=:@,]([A-Za-z0-9_]+|/dev/dri/[A-Za-z0-9]+)?)*)$`)
 	bitstreams = regexp.MustCompile(`^[a-z0-9_]+(=[A-Za-z0-9_=:.-]*)?(,[a-z0-9_]+(=[A-Za-z0-9_=:.-]*)?)*$`)

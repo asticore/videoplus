@@ -156,6 +156,115 @@ func TestCopyFromLinkedServer(t *testing.T) {
 	home.do("GET", titles, homeAdmin, nil, 400, nil)
 }
 
+// link links the server home to other and gives the ids each knows the other by.
+func link(home *app, homeAdmin string, other *app, otherAdmin string) (otherID, homeID string) {
+	t := home.t
+	t.Helper()
+	known := map[string]bool{}
+	var links []network.Link
+	home.do("GET", "/api/network/links", homeAdmin, nil, 200, &links)
+	for _, l := range links {
+		known["h"+l.ID] = true
+	}
+	other.do("GET", "/api/network/links", otherAdmin, nil, 200, &links)
+	for _, l := range links {
+		known["o"+l.ID] = true
+	}
+	var pass network.Pass
+	other.do("POST", "/api/network/links/file", otherAdmin, nil, 201, &pass)
+	home.do("POST", "/api/network/links", homeAdmin, pass, 204, nil)
+	home.do("GET", "/api/network/links", homeAdmin, nil, 200, &links)
+	for _, l := range links {
+		if !known["h"+l.ID] {
+			otherID = l.ID
+		}
+	}
+	other.do("GET", "/api/network/links", otherAdmin, nil, 200, &links)
+	for _, l := range links {
+		if !known["o"+l.ID] {
+			homeID = l.ID
+		}
+	}
+	return otherID, homeID
+}
+
+// a is linked to b, and b to c. a copies from c through b.
+func TestCopyThroughLinkedServer(t *testing.T) {
+	a, aAdmin := start(t)
+	b, bAdmin := start(t)
+	c, cAdmin := start(t)
+	theirs, ours := t.TempDir(), t.TempDir()
+	film := bytes.Repeat([]byte("frame "), 200_000)
+	touch(t, theirs, "Heat (1995)", "Heat (1995).mkv")
+	if err := os.WriteFile(filepath.Join(theirs, "Heat (1995)", "Heat (1995).mkv"), film, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, theirs, "Heat (1995)", "Heat (1995).en.srt")
+	lib := c.addLibrary(cAdmin, "movies", theirs)
+	a.addLibrary(aAdmin, "movies", ours)
+	bID, aAtB := link(a, aAdmin, b, bAdmin)
+	cID, bAtC := link(b, bAdmin, c, cAdmin)
+
+	reach := func() (out []network.Reach) {
+		a.do("GET", "/api/network/reach", aAdmin, nil, 200, &out)
+		return out
+	}
+	cShare := "/api/network/links/" + bAtC + "/share"
+	bShare := "/api/network/links/" + aAtB + "/share"
+	through := "/api/network/links/" + bID + "/titles?route=" + cID
+
+	// Neither owner alone is enough.
+	c.do("PUT", cShare, cAdmin, network.ShareInput{Libraries: []int64{lib.ID}}, 204, nil)
+	b.do("PUT", bShare, bAdmin, network.ShareInput{Relay: true}, 204, nil)
+	if got := reach(); len(got) != 0 {
+		t.Fatalf("reach without the far owner = %+v", got)
+	}
+	a.do("GET", through, aAdmin, nil, 400, nil)
+	c.do("PUT", cShare, cAdmin, network.ShareInput{Libraries: []int64{lib.ID}, Onward: true}, 204, nil)
+	b.do("PUT", bShare, bAdmin, network.ShareInput{}, 204, nil)
+	if got := reach(); len(got) != 0 {
+		t.Fatalf("reach without the owner between = %+v", got)
+	}
+	a.do("GET", through, aAdmin, nil, 400, nil)
+
+	b.do("PUT", bShare, bAdmin, network.ShareInput{Relay: true}, 204, nil)
+	got := reach()
+	if len(got) != 1 || got[0].ServerID != bID || len(got[0].Route) != 1 || got[0].Route[0] != cID {
+		t.Fatalf("reach = %+v", got)
+	}
+	var page network.Titles
+	a.do("GET", through, aAdmin, nil, 200, &page)
+	if page.Total != 1 || page.Titles[0].Title != "Heat" {
+		t.Fatalf("titles = %+v", page)
+	}
+	a.do("POST", "/api/network/copies", aAdmin, network.CopyInput{ServerID: bID, Route: []string{cID}, ItemID: page.Titles[0].ID}, 204, nil)
+	until(t, "the copy", func() bool {
+		x := a.copies(aAdmin).Copies[0]
+		if x.Status == "failed" {
+			t.Fatal(x.Error)
+		}
+		return x.Status == "ready"
+	})
+	data, err := os.ReadFile(filepath.Join(ours, "Heat (1995)", "Heat (1995).mkv"))
+	if err != nil || !bytes.Equal(data, film) {
+		t.Fatalf("the copy differs: %d bytes, %v", len(data), err)
+	}
+	if v := a.copies(aAdmin).Copies[0]; !strings.Contains(v.Server, " through ") {
+		t.Fatalf("server = %q", v.Server)
+	}
+	// Both givers counted it.
+	for _, x := range []struct {
+		app          *app
+		token, share string
+	}{{b, bAdmin, bShare}, {c, cAdmin, cShare}} {
+		var sent network.Share
+		x.app.do("GET", x.share, x.token, nil, 200, &sent)
+		if len(sent.Recent) != 2 || sent.Week < int64(len(film)) {
+			t.Fatalf("sent = %+v", sent)
+		}
+	}
+}
+
 func TestDownloadLimit(t *testing.T) {
 	a, admin := start(t)
 	dir := t.TempDir()

@@ -29,6 +29,10 @@ type ask struct {
 	Item   int64     `json:"item,omitempty"`
 	File   *PeerFile `json:"file,omitempty"`
 	Offset int64     `json:"offset,omitempty"`
+
+	// For passing copies along: the servers still to go, and those behind.
+	Route []string `json:"route,omitempty"`
+	Via   []string `json:"via,omitempty"`
 }
 
 // Envelope is a request signed by the server that sends it.
@@ -46,6 +50,8 @@ type answer struct {
 	Titles []Title    `json:"titles,omitempty"`
 	Total  int        `json:"total,omitempty"`
 	Files  []PeerFile `json:"files,omitempty"`
+	Routes []Route    `json:"routes,omitempty"`
+	Source string     `json:"source,omitempty"` // the server at the far end
 }
 
 // Person is someone on a linked server.
