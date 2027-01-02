@@ -65,6 +65,8 @@ type Copy struct {
 type CopyInput struct {
 	ServerID string `json:"serverId"`
 	ItemID   int64  `json:"itemId"`
+	// Route leads on from ServerID to a server further away. See Reach.
+	Route []string `json:"route"`
 	// LibraryID is where it goes. 0 picks the first library of the same kind.
 	LibraryID int64 `json:"libraryId"`
 }
@@ -106,8 +108,12 @@ func (s *service) handleTitles(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	got, err := s.send(ctx, to, "peer/titles", ask{Search: r.URL.Query().Get("search"),
+		Route:  route(r.URL.Query().Get("route")),
 		Parent: int64(httpx.QueryInt(r, "parent", 0, 0, 1<<31-1)), Offset: int64(httpx.QueryInt(r, "offset", 0, 0, 1<<31-1))})
 	if err != nil {
+		return err
+	}
+	if err := arrived(to, route(r.URL.Query().Get("route")), got); err != nil {
 		return err
 	}
 	out := Titles{Titles: append([]Title{}, got.Titles...), Total: got.Total}
@@ -125,6 +131,23 @@ func (s *service) handleTitles(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, out)
 }
 
+// route reads a list of server ids from a query.
+func route(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	return strings.Split(raw, ",")
+}
+
+// arrived makes sure an answer for a server further away came from there, and
+// not from the linked one itself.
+func arrived(to Server, route []string, got answer) error {
+	if len(route) > 0 && got.Source == "" {
+		return httpx.BadRequest("%s cannot pass that on. It may need an update.", to.Name)
+	}
+	return nil
+}
+
 func (s *service) handleCopies(w http.ResponseWriter, r *http.Request) error {
 	ctx, u := r.Context(), auth.From(r.Context())
 	conf, err := settings.Get(ctx, s.DB, copyKey, CopySettings{})
@@ -135,19 +158,21 @@ func (s *service) handleCopies(w http.ResponseWriter, r *http.Request) error {
 	if !out.Allowed {
 		return httpx.JSON(w, out)
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.server_id, c.title, l.name, coalesce(p.name, ''), c.status, c.size, c.done, c.error, c.retry_at, c.created_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.server_id, c.title, l.name, coalesce(p.name, ''), c.status, c.size, c.done, c.error, c.retry_at, c.created_at, c.source
 		FROM network_copies c JOIN libraries l ON l.id = c.library_id LEFT JOIN users p ON p.id = c.user_id
 		WHERE ? OR c.user_id = ? ORDER BY c.status = 'ready', c.id DESC LIMIT 200`, u.Admin(), u.ID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var sources []string
 	for rows.Next() {
 		var c Copy
-		if err := rows.Scan(&c.ID, &c.Server, &c.Title, &c.Library, &c.Person, &c.Status, &c.Size, &c.Done, &c.Error, &c.RetryAt, &c.CreatedAt); err != nil {
+		var source string
+		if err := rows.Scan(&c.ID, &c.Server, &c.Title, &c.Library, &c.Person, &c.Status, &c.Size, &c.Done, &c.Error, &c.RetryAt, &c.CreatedAt, &source); err != nil {
 			return err
 		}
-		out.Copies = append(out.Copies, c)
+		out.Copies, sources = append(out.Copies, c), append(sources, source)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -166,6 +191,9 @@ func (s *service) handleCopies(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		out.Copies[i].Server = v.Name
+		if sources[i] != "" {
+			out.Copies[i].Server = sources[i] + " through " + v.Name
+		}
 	}
 	return httpx.JSON(w, out)
 }
@@ -213,7 +241,14 @@ func (s *service) handleCopy(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	got, err := s.send(ctx, to, "peer/titles", ask{Item: in.ItemID})
+	got, err := s.send(ctx, to, "peer/titles", ask{Item: in.ItemID, Route: in.Route})
+	if err != nil {
+		return err
+	}
+	if err := arrived(to, in.Route, got); err != nil {
+		return err
+	}
+	path, err := json.Marshal(append([]string{}, in.Route...))
 	if err != nil {
 		return err
 	}
@@ -226,8 +261,8 @@ func (s *service) handleCopy(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var same, mine int
-	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(server_id = ? AND item_id = ?), 0), coalesce(sum(user_id = ?), 0) FROM network_copies
-		WHERE status IN ('asked', 'queued', 'copying')`, to.ID, t.ID, u.ID).Scan(&same, &mine); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(sum(server_id = ? AND item_id = ? AND route = ?), 0), coalesce(sum(user_id = ?), 0) FROM network_copies
+		WHERE status IN ('asked', 'queued', 'copying')`, to.ID, t.ID, string(path), u.ID).Scan(&same, &mine); err != nil {
 		return err
 	}
 	if same > 0 {
@@ -246,19 +281,19 @@ func (s *service) handleCopy(w http.ResponseWriter, r *http.Request) error {
 		var known *httpx.Error
 		if !conf.Auto {
 			status = "asked"
-		} else if err := s.Auth.Download(ctx, u, fmt.Sprintf("link:%s:%d", to.ID, t.ID), t.Size); errors.As(err, &known) {
+		} else if err := s.Auth.Download(ctx, u, fmt.Sprintf("link:%s:%d", strings.Join(append([]string{to.ID}, in.Route...), "/"), t.ID), t.Size); errors.As(err, &known) {
 			status = "asked"
 		} else if err != nil {
 			return err
 		}
 	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO network_copies (server_id, item_id, title, library_id, user_id, status, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		to.ID, t.ID, cmp.Or(t.Full, t.Title), lib, u.ID, status, t.Size, db.Now()); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO network_copies (server_id, item_id, title, library_id, user_id, status, size, created_at, route, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		to.ID, t.ID, cmp.Or(t.Full, t.Title), lib, u.ID, status, t.Size, db.Now(), string(path), got.Source); err != nil {
 		return err
 	}
 	if status == "asked" {
 		s.Hub.Publish(events.Event{Type: "network.asked", Audience: events.Admins, Data: events.Notice{
-			Title: u.Name + " asks for a copy", Body: t.Full + " from " + to.Name, URL: "/servers/copies"}})
+			Title: u.Name + " asks for a copy", Body: t.Full + " from " + cmp.Or(got.Source, to.Name), URL: "/servers/copies"}})
 	}
 	s.nudge()
 	return httpx.NoContent(w)
@@ -426,10 +461,14 @@ func clearParts(root string, id int64, list []PeerFile) {
 
 // fetchAll brings every file of a copy in, and continues where it stopped.
 func (s *service) fetchAll(ctx context.Context, id int64, set func(string, ...any) bool) (root string, list []PeerFile, lib int64, err error) {
-	var from, raw, kind string
+	var from, raw, kind, via string
+	var onward []string
 	var item int64
-	if err = s.DB.QueryRowContext(ctx, `SELECT c.server_id, c.item_id, c.library_id, c.root, c.files, l.kind FROM network_copies c JOIN libraries l ON l.id = c.library_id WHERE c.id = ?`, id).
-		Scan(&from, &item, &lib, &root, &raw, &kind); err != nil {
+	if err = s.DB.QueryRowContext(ctx, `SELECT c.server_id, c.item_id, c.library_id, c.root, c.files, l.kind, c.route FROM network_copies c JOIN libraries l ON l.id = c.library_id WHERE c.id = ?`, id).
+		Scan(&from, &item, &lib, &root, &raw, &kind, &via); err != nil {
+		return
+	}
+	if err = json.Unmarshal([]byte(via), &onward); err != nil {
 		return
 	}
 	if err = json.Unmarshal([]byte(raw), &list); err != nil {
@@ -444,7 +483,7 @@ func (s *service) fetchAll(ctx context.Context, id int64, set func(string, ...an
 		return
 	}
 	if len(list) == 0 {
-		if list, err = s.plan(ctx, to, item, kind); err != nil {
+		if list, err = s.plan(ctx, to, onward, item, kind); err != nil {
 			return
 		}
 		var size int64
@@ -469,7 +508,7 @@ func (s *service) fetchAll(ctx context.Context, id int64, set func(string, ...an
 	var done int64
 	for n, f := range list {
 		var saved time.Time
-		err = s.fetch(ctx, to, dir, f, partName(f, id, n), func(have int64) {
+		err = s.fetch(ctx, to, onward, dir, f, partName(f, id, n), func(have int64) {
 			if time.Since(saved) > time.Second {
 				saved = time.Now()
 				set(`done = ?`, done+have)
@@ -485,9 +524,12 @@ func (s *service) fetchAll(ctx context.Context, id int64, set func(string, ...an
 
 // plan asks for the files of a title and checks their names, because another
 // server must never decide where else, or what else, is written here.
-func (s *service) plan(ctx context.Context, to Server, item int64, kind string) ([]PeerFile, error) {
-	got, err := s.send(ctx, to, "peer/files", ask{Item: item})
+func (s *service) plan(ctx context.Context, to Server, onward []string, item int64, kind string) ([]PeerFile, error) {
+	got, err := s.send(ctx, to, "peer/files", ask{Item: item, Route: onward})
 	if err != nil {
+		return nil, err
+	}
+	if err := arrived(to, onward, got); err != nil {
 		return nil, err
 	}
 	allowed := s.Library.Extensions(kind)
@@ -563,7 +605,7 @@ func (s *service) folder(ctx context.Context, lib, size int64) (string, error) {
 
 // fetch brings one file in under a hidden name and then gives it its own. A
 // file that is already there is never replaced.
-func (s *service) fetch(ctx context.Context, to Server, dir *os.Root, f PeerFile, part string, report func(int64)) error {
+func (s *service) fetch(ctx context.Context, to Server, onward []string, dir *os.Root, f PeerFile, part string, report func(int64)) error {
 	rel, part := filepath.FromSlash(f.Rel), filepath.FromSlash(part)
 	if there, err := dir.Lstat(rel); err == nil {
 		if f.Sub != "" || there.Mode().IsRegular() && there.Size() == f.Size {
@@ -580,7 +622,7 @@ func (s *service) fetch(ctx context.Context, to Server, dir *os.Root, f PeerFile
 	if err != nil {
 		return err
 	}
-	err = s.fill(ctx, to, out, f, report)
+	err = s.fill(ctx, to, onward, out, f, report)
 	if e := out.Close(); err == nil {
 		err = e
 	}
@@ -597,7 +639,7 @@ func (s *service) fetch(ctx context.Context, to Server, dir *os.Root, f PeerFile
 	return dir.Rename(part, rel) // a disk without hard links
 }
 
-func (s *service) fill(ctx context.Context, to Server, out *os.File, f PeerFile, report func(int64)) error {
+func (s *service) fill(ctx context.Context, to Server, onward []string, out *os.File, f PeerFile, report func(int64)) error {
 	at, err := out.Seek(0, io.SeekEnd)
 	if err != nil {
 		return err
@@ -616,7 +658,7 @@ func (s *service) fill(ctx context.Context, to Server, out *os.File, f PeerFile,
 	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	in, err := s.envelope(ctx, to, "peer/file", ask{File: &f, Offset: at})
+	in, err := s.envelope(ctx, to, "peer/file", ask{File: &f, Offset: at, Route: onward})
 	if err != nil {
 		return err
 	}

@@ -72,6 +72,8 @@ The main host has the database, accounts and web app, and can use the owner's ow
 
 `internal/network/share.go` gives and `copy.go` takes. The taking server always connects, with requests signed by its key. The giving server checks the owner's choice, the weekly limit and the speed for every file, and sends one file at a time to each server. The taking server checks every path it is given, writes through `os.Root` under a hidden name, and never replaces a file.
 
+`relay.go` passes copies along a chain of up to four links. The far owner must tick "may pass on" and every owner between "pass on to", both off by default. A server in the middle streams the bytes on and stores none, applies its own weekly limit and speed, and cannot be made to loop. Relayed requests use `peer/passed/` paths, so older servers refuse them. Private, closed, photo and adult libraries are never offered, directly or relayed.
+
 Anything that lets a person keep a file calls `auth.Service.Download`, which counts it and applies their limit.
 
 ## Working on it
